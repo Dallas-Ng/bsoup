@@ -220,29 +220,44 @@ priv fn shows_one(size: str) -> bool {
 }
 
 /// Whether an option or a group is disabled by the group, select or fieldset it is in.
-priv fn in_disabled(s: Soup, at: u32) -> bool {
-    // What can still disable it: a group, then a select, then a fieldset.
-    let in_select = false
-    let in_group = !named(s, at, "option")
+priv fn in_disabled(mut m: Matcher, s: Soup, at: u32) -> bool {
+    // What can still disable it: a group (0), then a select (1), then a fieldset (2).
+    let state: u64 = if named(s, at, "option") { 0 } else { 1 }
+    // The tags passed, and the state each was reached in.
+    let passed: Vec<(u32, u64)> = []
+    let answer = NO
     let i = at
-    let up = parent_tag(s, i)
-    while up != NIL {
-        let disabled = has_css_attr(s, up, "disabled")
-        if in_select {
-            if disabled && named(s, up, "fieldset") && !is_first_legend(s, i) { return true }
-        } else if named(s, up, "select") {
-            if disabled { return true }
-            in_select = true
-        } else if named_one_of(s, up, ["hr", "datalist"]) {
-            return false
-        } else if !in_group && named(s, up, "optgroup") {
-            if disabled { return true }
-            in_group = true
+    loop {
+        let up = parent_tag(s, i)
+        if up == NIL { break }
+        // The first legend of a fieldset is not disabled by it, unlike everything else there.
+        if state == 2 && named(s, up, "fieldset") && is_first_legend(s, i) {
+            i = up
+            continue
         }
+        let known = recall(m, NOTES_DISABLED + state, up)
+        if known != 0 {
+            answer = known
+            break
+        }
+        passed.push((up, state))
+        if state == 2 {
+            if named(s, up, "fieldset") && has_css_attr(s, up, "disabled") { answer = YES }
+        } else if named(s, up, "select") {
+            if has_css_attr(s, up, "disabled") { answer = YES }
+            state = 2
+        } else if named_one_of(s, up, ["hr", "datalist"]) {
+            break
+        } else if state == 0 && named(s, up, "optgroup") {
+            if has_css_attr(s, up, "disabled") { answer = YES }
+            state = 1
+        }
+        if answer == YES { break }
         i = up
-        up = parent_tag(s, i)
+        continue
     }
-    false
+    for p in passed { remember(mut m, NOTES_DISABLED + p.1, p.0, answer) }
+    answer == YES
 }
 
 priv fn is_first_legend(s: Soup, at: u32) -> bool {

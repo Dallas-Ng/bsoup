@@ -4,6 +4,8 @@ namespace bsoup
 priv const NOTES_EDITABLE: u64 = 0
 priv const NOTES_DIRECTION: u64 = 1
 priv const NOTES_TEXT: u64 = 2
+// Three, one for each state of `in_disabled`.
+priv const NOTES_DISABLED: u64 = 3
 
 // What the notes of a compound say about a node. 0 is not known yet.
 priv const NO: u32 = 1
@@ -278,7 +280,7 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if k & IS_DEFAULT != 0 && !is_default(mut m, s, at) { return false }
     if k & IS_INDETERMINATE != 0 && radio_checked(mut m, s, at) != NIL { return false }
     if k & IS_CHECKED != 0 && !is_checked(mut m, s, at) { return false }
-    if k & IS_DISABLED != 0 && !in_disabled(s, at) { return false }
+    if k & IS_DISABLED != 0 && !in_disabled(mut m, s, at) { return false }
     if k & IS_LTR != 0 && direction(mut m, s, at) != LTR { return false }
     if k & IS_RTL != 0 && direction(mut m, s, at) != RTL { return false }
     for t in c.texts {

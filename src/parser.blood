@@ -206,6 +206,10 @@ priv struct Parser {
     // Where attributes were read in tags that turned out unfinished. Any tag whose attributes
     // reach one of these is unfinished too. Empty until there is such a tag.
     dead: Vec<u8> = []
+    // The last start tag's name: from where, and where it ended. A name that begins inside another
+    // ends where that one does.
+    name_from: u64 = 1
+    name_to: u64 = 0
 }
 
 /// The first `>` at or after `from`.
@@ -533,7 +537,13 @@ priv fn bare_value(src: str, name_to: u64, from: u64) -> AttrSpan {
 
 /// Reads the start tag at `i` and returns the offset after it, or `None` when it has no end.
 priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
-    let name_to = tag_name_end(src, i + 1)
+    if i < p.name_from || i >= p.name_to {
+        p.name_from = i
+        p.name_to = tag_name_end(src, i + 1)
+    }
+    let name_to = p.name_to
+    // Without a `>` there is no tag, whatever is in it. Only a NUL after the name ends it early.
+    if p.find_gt(src, i + 1) is .None && (name_to == src.len() || src.byte(name_to) != 0) { return .None }
     let name = lower(src[(i + 1)..name_to])
     let attrs: Vec<Attr> = []
     let places: std.BTreeMap<str, u64> = std.BTreeMap.new()

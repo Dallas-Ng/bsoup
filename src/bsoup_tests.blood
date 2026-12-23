@@ -194,9 +194,20 @@ test "deep documents and long selectors" {
 }
 
 test "input that never finishes what it starts stays fast" {
-    for bit in ["<!--", "<a ", "<a x='", "<![if ]", "<![cdata[ ]", "<!", "</", "<?", "<a =", "&#"] {
+    for bit in ["<!--", "<a ", "<a x='", "<![if ]", "<![cdata[ ]", "<!", "</", "<?", "<a =", "&#", "<a", "<a=&#/", "b<a"] {
         let markup = std.text.repeat(bit, 100000)
         let s = Soup.parse(markup)?
         assert !s.children(s.root()).is_empty()
     }
+}
+
+test "what a tag is disabled by is worked out once" {
+    let s = Soup.parse("<option>".repeat(100000))?
+    assert s.query(":disabled")?.is_empty()
+    let forms = Soup.parse("""
+        <fieldset disabled><legend><select><option id=a></select></legend><select><option id=b></select>
+        <legend><select><option id=c></select></legend></fieldset>
+        <select disabled><optgroup><option id=d></select><select><optgroup disabled><option id=e></select>
+        """)?
+    assert [forms.attr(n, "id") ?? "" for n in forms.query("option:disabled")?] == ["b", "c", "d", "e"]
 }

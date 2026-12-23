@@ -41,7 +41,7 @@ pub struct DecodeOptions {
 pub fn Soup.to_html(s: Soup, n: Node) -> str { s.decode(n, DecodeOptions {}) }
 
 /// `n` as markup with each tag and string on its own line. This adds whitespace, so use it to
-/// read a document, not to rewrite one.
+/// read a document, not to rewrite one. Deeply nested pages come out far longer than they went in.
 pub fn Soup.prettify(s: Soup, n: Node) -> str { s.decode(n, DecodeOptions { indent_level: .Some(0) }) }
 
 /// `prettify` with a formatter.

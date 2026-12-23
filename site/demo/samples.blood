@@ -13,22 +13,32 @@ pub fn samples() -> Vec<Sample> {
             name: "Shop"
             html: """
 <ul id="shelf">
-<li class="item"><a href="/apples">Apples</a> <b class="price">1.20</b></li>
-<li class="item sale"><a href="/pears">Pears</a> <b class="price">0.90</b></li>
-<li class="item"><a href="/plums">Plums</a> <b class="price">2.40</b></li>
+  <li class="item">
+    <a href="/apples">Apples</a>
+    <b class="price">1.20</b>
+  </li>
+  <li class="item sale">
+    <a href="/pears">Pears</a>
+    <b class="price">0.90</b>
+  </li>
+  <li class="item">
+    <a href="/plums">Plums</a>
+    <b class="price">2.40</b>
+  </li>
 </ul>
-<p class="note">Open <i>daily</i></p>
 """
-            selectors: ["li.item", ".sale > a", ".item:not(.sale) .price", "li:has(a[href$=ums])"]
+            selectors: ["li.item", ".price", ".sale > a", "a[href^='/p']", ".item:not(.sale) .price"]
         },
         Sample {
             name: "Table"
             html: """
 <table>
-<tr><th>Planet</th><th>Moons</th></tr>
-<tr><td>Earth</td><td>1</td></tr>
-<tr><td>Mars</td><td>2</td></tr>
-<tr><td>Neptune</td><td>16</td></tr>
+  <tr><th>Planet</th><th>Moons</th></tr>
+  <tr><td>Mercury</td><td>0</td></tr>
+  <tr><td>Venus</td><td>0</td></tr>
+  <tr><td>Earth</td><td>1</td></tr>
+  <tr><td>Mars</td><td>2</td></tr>
+  <tr><td>Neptune</td><td>16</td></tr>
 </table>
 """
             selectors: ["td:first-child", "tr:nth-child(odd)", "tr:has(td) > :last-child", "th"]
@@ -36,9 +46,13 @@ pub fn samples() -> Vec<Sample> {
         Sample {
             name: "Broken"
             html: """
-<h1>Soup of the day<div class=dish>Tomato <b>&amp; basil <i>hot</b></i></div>
+<h1>Soup of the day
+<div class=dish>Tomato
+  <b>&amp; basil <i>hot</b></i>
+</div>
 <div class="dish">Leek & potato<br>
-<img src=leek.jpg><td>Ask us<!-- nobody does -->
+  <img src=leek.jpg>
+  <td>Ask us<!-- nobody does -->
 <a href='/menu'>Full menu
 """
             selectors: [".dish", "b, i", "[src], [href]", "h1 > div"]

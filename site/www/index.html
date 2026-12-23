@@ -60,10 +60,10 @@ mark::before { content: ""; position: absolute; inset: .02em 0 0; z-index: -1; b
 .button:hover { background: var(--band); text-decoration: none } .button:active { transform: scale(.98) }
 .button.main { background: var(--ink); color: #fff } .button.main:hover { background: #33373f }
 
-#surface { position: relative; height: 700px; overflow: hidden; border-radius: 14px; background: var(--night); user-select: none; touch-action: pan-y }
+#surface { position: relative; height: 600px; overflow: hidden; border-radius: 14px; background: var(--night); user-select: none; touch-action: pan-y }
 #surface > canvas, #access, #access-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 :is(#access, #access-overlay) input { font-family: var(--mono) !important; color: var(--pale) !important; caret-color: var(--mark) }
-:is(#access, #access-overlay) input[aria-label="CSS selector"] { font-size: 18px !important }
+:is(#access, #access-overlay) input[aria-label="CSS selector"] { font-size: 20px !important }
 .wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); padding: 24px; text-align: center }
 .live .wait, .wait[hidden] { display: none }
 
@@ -126,7 +126,7 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
 @media (max-width: 900px) {
   .hero, .pair, .facts, .scraper { grid-template-columns: minmax(0, 1fr) }
   .hero { gap: 18px; padding-top: 8px }
-  #surface { height: 900px }
+  #surface { height: 640px }
 }
 @media (max-width: 680px) {
   .uses { grid-template-columns: minmax(0, 1fr); gap: 40px }
@@ -134,7 +134,7 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
   body { font-size: 16px }
   nav { gap: 18px; padding: 10px 0 } nav .far { display: none }
   section { padding: 64px 0 }
-  #surface { width: 100vw; margin-left: -16px; border-radius: 0 }
+  #surface { width: 100vw; height: 880px; margin-left: -16px; border-radius: 0 }
   pre { font-size: 12.5px; padding: 16px }
   .copy pre { padding: 14px 16px 58px } .copy button { top: auto; bottom: 10px; right: 10px; min-height: 40px }
   .ask { grid-template-columns: minmax(0, 1fr) }
@@ -178,7 +178,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
     </div>
   </div>
   <p class="hint">Try it: pick a page, type a selector, and see what it finds.</p>
-  <div id="surface" role="group" aria-label="Try bsoup: edit the markup or the selector">
+  <div id="surface" role="group" aria-label="Try bsoup: pick a page and type a selector">
     <canvas id="back"></canvas>
     <canvas id="labels"></canvas>
     <div id="access"></div>
@@ -642,17 +642,17 @@ try {
   error.hidden = false
   error.textContent = 'The live demo could not load. Everything else on this page still works.'
 }
-const replay = () => [...document.querySelectorAll('#access button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === 'Replay')
+const first = () => [...document.querySelectorAll('#access button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === 'li.item')
 const ready = new MutationObserver(() => {
-  if (!replay()) return
+  if (!first()) return
   ready.disconnect()
   surface.classList.add('live')
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  // Read the page from the top once, when most of the demo is on screen.
+  // Type the first selector once, when most of the demo is on screen.
   const seen = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) return
     seen.disconnect()
-    if (!surface.contains(document.activeElement)) replay()?.click()
+    if (!surface.contains(document.activeElement)) first()?.click()
   }, { threshold: 0.4 })
   seen.observe(surface)
 })

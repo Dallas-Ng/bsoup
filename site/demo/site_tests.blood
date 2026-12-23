@@ -17,41 +17,35 @@ test "the marks cover the start tags that matched" {
     assert [html[a..b].clone() for (a, b) in l.marks] == ["<p title='a>b' class=x>", "<b class=x>"]
 }
 
-test "a row's selector finds that row alone" {
-    for s in samples() {
-        for r in look(s.html.trim(), "").rows {
-            if !r.tag { continue }
-            let again = look(s.html.trim(), r.path)
-            assert [x.path.clone() for x in again.rows.filter { x => x.hit }] == [r.path.clone()]
-        }
-    }
-}
-
 test "half a page and a bad selector are shown, not failures" {
     let html = samples()[2].html.clone()
     for n in 0..html.len() { let _ = look(html[0..n], "b, i") }
     assert look("<p>", "p >").problem != ""
-    assert look("<p>", "p >").rows.len() == 1
 }
 
-test "the map puts a tag halfway down what it holds" {
-    let spots = map_spots(look("<ul><li>a</li><li>b</li><li>c</li></ul>", "").rows)
-    assert [s.y for s in spots] == [1.0, 0.0, 1.0, 2.0]
-    assert [s.parent for s in spots] == [0, 0, 0, 0]
+test "the line of Blood quotes the selector" {
+    assert program("a[href$=\"x\"]") == "soup.query_text(\"a[href\\$=\\\"x\\\"]\")?"
 }
 
-test "the window draws, takes clicks and changes the selector" {
-    for w in [390.0f32, 1200.0] {
-        let m = Model.new()
+test "a selector to try is typed out, or set at once for less motion" {
+    for still in [false, true] {
+        let m = Model.new(still)
+        let _ = on(mut m, .Try(2), ui.Cmds.new<Msg>())
+        assert m.selector == (if still { ".sale > a" } else { "" })
+        for _ in 0..20 { let _ = on(mut m, .Tick, ui.Cmds.new<Msg>()) }
+        assert m.selector == ".sale > a"
+        assert [h.text.clone() for h in m.look.hits] == ["Pears"]
+    }
+}
+
+test "the window draws every sample, and a bad selector" {
+    for w in [360.0f32, 1200.0] {
+        let m = Model.new(false)
         let scene = ui.Scene.open<Msg>(64, w, 800.0)
         let shell = ui.FakeShell {}
-        let _ = scene.step_with(m, mut shell, ui.OutlineText {}, draw)
-        let _ = on(mut m, .Pick(1), ui.Cmds.new<Msg>())
-        assert m.look.hits.len() == 1
-        let _ = on(mut m, .Shape(1), ui.Cmds.new<Msg>())
         for i in 0..4 {
             let _ = on(mut m, .Sample(i), ui.Cmds.new<Msg>())
-            let _ = on(mut m, .Answer(i % 3), ui.Cmds.new<Msg>())
+            if i == 3 { let _ = on(mut m, .Selector("p >"), ui.Cmds.new<Msg>()) }
             scene.invalidate()
             let _ = scene.step_with(m, mut shell, ui.OutlineText {}, draw)
         }

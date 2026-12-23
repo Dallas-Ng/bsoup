@@ -1,32 +1,24 @@
-/// The live demo: the markup, the tree that `bsoup` makes of it, a map of that tree, what a
-/// selector finds, and the page printed again. Every change parses the page again.
+/// The live demo: a page, a selector, what the selector finds, and the line of Blood that does it.
+/// Every change parses the page again.
 namespace site
 
 pub enum Msg {
-    Html(str)
     Selector(str)
     Sample(u64)
-    /// Read this much of the page, from 0 to 1.
-    Read(f32)
-    Play
+    /// Type this one of the page's selectors, a character at a time.
+    Try(u64)
     Tick
-    Shape(u64)
-    Answer(u64)
-    /// Use the selector for one row of the tree.
-    Pick(u64)
 }
 
 pub struct Model {
     html: str
     selector: str
     sample: u64
-    /// Characters read, and how many there are.
-    read: u64
-    length: u64
-    playing: bool
-    shape: u64
-    answer: u64
-    look: Look
+    /// What is left to type.
+    rest: str = ""
+    /// The visitor asked for less motion, so nothing is typed.
+    still: bool
+    look: Look = Look {}
 }
 
 priv const BG: u32 = 0x15171bu32
@@ -34,36 +26,25 @@ priv const PANEL: u32 = 0x1c1f24u32
 priv const EDGE: u32 = 0x31353du32
 priv const TEXT: u32 = 0xeceef1u32
 priv const MUTED: u32 = 0x9ba2adu32
-priv const DIM: u32 = 0x565c67u32
 priv const MARK: u32 = 0xf23b53u32
-priv const INK: u32 = 0x15171bu32
+/// The ground and the letters of a tag that matched.
+priv const GLOW: u32 = 0x4a1f2bu32
+priv const LIT: u32 = 0xff9daau32
+priv const WRONG: u32 = 0xffc9a8u32
 /// The width of a character of the code font, against its size.
 priv const ADVANCE: f32 = 0.6
-priv const CODE: f32 = 13.0
-priv const LINE: f32 = 21.0
-/// Ticks that a whole page takes to read.
-priv const TICKS: u64 = 80
+priv const HEAD: f32 = 60.0
 
 priv fn ink(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
-pub fn Model.new() -> Model {
+pub fn Model.new(still: bool) -> Model {
     let first = samples()[0]
-    let m = Model {
-        html: first.html.trim(), selector: first.selectors[0].clone(), sample: 0
-        read: 0, length: 0, playing: false, shape: 0, answer: 0, look: Look {}
-    }
-    m.whole()
+    let m = Model { html: first.html.trim(), selector: first.selectors[0].clone(), sample: 0, still }
+    m.refresh()
     m
 }
 
-priv fn Model.whole(mut m: Model) {
-    m.length = count(m.html)
-    m.read = m.length
-    m.playing = false
-    m.refresh()
-}
-
-priv fn Model.refresh(mut m: Model) { m.look = look(first_chars(m.html, m.read), m.selector) }
+priv fn Model.refresh(mut m: Model) { m.look = look(m.html, m.selector) }
 
 priv fn count(text: str) -> u64 {
     let n: u64 = 0
@@ -71,208 +52,147 @@ priv fn count(text: str) -> u64 {
     n
 }
 
-priv fn first_chars(text: str, limit: u64) -> str {
-    let out = ""
-    let n: u64 = 0
-    for c in text.chars() {
-        if n == limit { break }
-        out.push_char(c)
-        n += 1
-    }
-    out
-}
-
 pub fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
-        .Html(html) => {
-            m.html = html
-            m.sample = NONE
-            m.whole()
-        }
         .Selector(text) => {
+            m.rest = ""
             m.selector = text
             m.refresh()
         }
         .Sample(i) => {
             let all = samples()
             if i < all.len() {
+                m.rest = ""
                 m.sample = i
                 m.html = all[i].html.trim()
                 m.selector = all[i].selectors[0].clone()
-                m.whole()
+                m.refresh()
             }
         }
-        .Read(part) => {
-            m.playing = false
-            m.read = std.f32.round(part * m.length.to_f32()).to_u64()
-            m.refresh()
-        }
-        .Play => {
-            if !m.playing { cmds.after(std.time.millis(30), .Tick) }
-            m.playing = true
-            m.read = 0
-            m.refresh()
+        .Try(i) => {
+            let tries = samples()[m.sample].selectors.clone()
+            if i < tries.len() {
+                if m.still {
+                    m.selector = tries[i].clone()
+                    m.refresh()
+                } else {
+                    if m.rest.is_empty() { cmds.after(std.time.millis(55), .Tick) }
+                    m.selector = ""
+                    m.rest = tries[i].clone()
+                }
+            }
         }
         .Tick => {
-            if m.playing {
-                m.read = std.num.min<u64>(m.length, m.read + m.length / TICKS + 1)
-                m.playing = m.read < m.length
-                m.refresh()
-                if m.playing { cmds.after(std.time.millis(30), .Tick) }
-            }
-        }
-        .Shape(i) => m.shape = i
-        .Answer(i) => m.answer = i
-        .Pick(row) => {
-            if row < m.look.rows.len() {
-                m.selector = m.look.rows[row].path.clone()
-                m.refresh()
+            if !m.rest.is_empty() {
+                let rest = ""
+                let first = true
+                for c in m.rest.chars() {
+                    if first { m.selector.push_char(c) } else { rest.push_char(c) }
+                    first = false
+                }
+                m.rest = rest
+                // Half a selector is often not one: what the last good one found stays until then.
+                let next = look(m.html, m.selector)
+                if next.problem.is_empty() || m.rest.is_empty() { m.look = next }
+                if !m.rest.is_empty() { cmds.after(std.time.millis(55), .Tick) }
             }
         }
     }
     move cmds
 }
 
-/// No sample: the page is the visitor's own.
-priv const NONE: u64 = 99
-
 pub fn draw(m: Model, mut v: ui.View<Msg>) {
     let w = v.width()
-    let wide = w >= 900.0
-    let pad: f32 = if wide { 18.0 } else { 12.0 }
-    let inner = w - pad * 2.0
-    let root = v.style(ui.Style { bg: .Some(ink(BG)), pad: ui.Insets.all(pad) })
-    v.col("demo", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
-        draw_page(m, mut v, inner, wide)
-        draw_selector(m, mut v, inner)
+    let wide = w >= 800.0
+    let pad: f32 = if wide { 28.0 } else { 16.0 }
+    let root = v.style(ui.Style { bg: .Some(ink(BG)) })
+    v.col("demo", ui.Box { h: .Fill, style: root }) { mut v =>
+        draw_selector(m, mut v, w, pad)
+        line_across(mut v, "under")
         if wide {
-            let each = (inner - 24.0) / 3.0
-            v.row("panels", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
-                v.col("left", ui.Box { w: .Fixed { pt: each }, h: .Fill, gap: 12.0 }) { mut v =>
-                    draw_source(m, mut v, each, ui.Sizing.Fixed { pt: 252.0 })
-                    draw_tree(m, mut v, "map", 1, false, each, ui.Sizing.Fill)
-                }
-                draw_tree(m, mut v, "tree", 0, false, each, ui.Sizing.Fill)
-                v.col("right", ui.Box { w: .Fixed { pt: each }, h: .Fill, gap: 12.0 }) { mut v =>
-                    draw_answer(m, mut v, "answer", 0, "", each, ui.Sizing.Fixed { pt: 252.0 })
-                    draw_answer(m, mut v, "output", if m.answer == 2 { 2 } else { 1 }, "Mended|Code", each, ui.Sizing.Fill)
-                }
+            let left = std.f32.round(w * 0.54)
+            v.row("panes", ui.Box { h: .Fill }) { mut v =>
+                draw_page(m, mut v, left, pad, .Fill)
+                v.rect("between", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: v.style(ui.Style { bg: .Some(ink(EDGE)) }) })
+                draw_hits(m, mut v, w - left - 1.0, pad, .Fill)
             }
         } else {
-            draw_source(m, mut v, inner, ui.Sizing.Fixed { pt: 177.0 })
-            draw_tree(m, mut v, "tree", m.shape, true, inner, ui.Sizing.Fill)
-            draw_answer(m, mut v, "answer", m.answer, "Matches|Mended|Code", inner, ui.Sizing.Fixed { pt: 200.0 })
+            draw_page(m, mut v, w, pad, .Fixed { pt: 390.0 })
+            line_across(mut v, "between")
+            draw_hits(m, mut v, w, pad, .Fill)
         }
+        line_across(mut v, "over")
+        draw_program(m, mut v, w, pad)
     }
 }
 
-priv fn field_style(mut v: ui.View<Msg>, id: ui.Id, wrong: bool) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(ink(PANEL)), border_w: 1.0, border: .Some(ink(if wrong { 0xffc9a8u32 } else { EDGE })), radius: 7.0
-        pad: ui.Insets.xy(12.0, 8.0), color: .Some(ink(TEXT)), focus_for: id
-        font: ui.Font.sized(CODE, ui.FACE_MONO)
-    })
+priv fn line_across(mut v: ui.View<Msg>, key: str) {
+    v.rect(key, ui.Box { h: .Fixed { pt: 1.0 }, style: v.style(ui.Style { bg: .Some(ink(EDGE)) }) })
 }
 
-priv fn small(mut v: ui.View<Msg>, rgb: u32) -> ui.StyleId {
-    v.style(ui.Style { color: .Some(ink(rgb)), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
-}
-
-/// The pages to choose from, the markup itself, and how much of it to read.
-priv fn draw_page(m: Model, mut v: ui.View<Msg>, w: f32, wide: bool) {
-    let names = [s.name.clone() for s in samples()]
-    let pick = ui.Sizing.Fixed { pt: if wide { 216.0 } else { w } }
-    if wide {
-        v.row("page", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            v.col("samples", ui.Box { w: pick }) { mut v =>
-                ui.kit.segments(mut v, "pick", names, m.sample, 216.0, .Dark, { i => Msg.Sample(i) })
-            }
-            draw_markup(m, mut v)
-            draw_reader(m, mut v, 250.0)
-        }
-    } else {
-        ui.kit.segments(mut v, "pick", names, m.sample, w, .Dark, { i => Msg.Sample(i) })
-        draw_markup(m, mut v)
-        draw_reader(m, mut v, w)
-    }
-}
-
-priv fn draw_markup(m: Model, mut v: ui.View<Msg>) {
-    let id = v.scope_id().child("html")
-    let st = field_style(mut v, id, false)
-    v.field("html", "Page markup. Paste your own.", m.html, ui.FieldSpec { h: .Fixed { pt: 36.0 }, style: st }, { move t => Msg.Html(t) })
-}
-
-priv fn draw_reader(m: Model, mut v: ui.View<Msg>, w: f32) {
-    let part = if m.length == 0 { 1.0 } else { m.read.to_f32() / m.length.to_f32() }
-    v.row("reader", ui.Box { w: .Fixed { pt: w }, gap: 12.0, align: .Center }) { mut v =>
-        ui.kit.button(mut v, "play", "Replay", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, Msg.Play)
-        ui.kit.slider(mut v, "read", "How much of the page to read", part, ui.kit.SliderSpec { step: 0.01, width: w - 80.0 }, .Dark, { x => Msg.Read(x) })
-    }
+priv fn letters(mut v: ui.View<Msg>, rgb: u32, size: f32, face: u8) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(ink(rgb)), font: ui.Font.sized(size, face) })
 }
 
 /// The selector, and some to try.
-priv fn draw_selector(m: Model, mut v: ui.View<Msg>, w: f32) {
-    let id = v.scope_id().child("selector")
-    let st = v.style(ui.Style {
-        font: ui.Font.sized(17.0, ui.FACE_MONO)
-        ..v.lookup_style(field_style(mut v, id, !m.look.problem.is_empty()))
-    })
-    v.field("selector", "CSS selector", m.selector, ui.FieldSpec { h: .Fixed { pt: 46.0 }, style: st }, { move t => Msg.Selector(t) })
-    let tries: Vec<str> = if m.sample < samples().len() { samples()[m.sample].selectors.clone() } else { ["a[href]", "h1, h2", "img", "p"] }
-    v.row("tries", ui.Box { h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center }) { mut v =>
-        let left = w
-        for i in 0..tries.len() {
-            let need = count(tries[i]).to_f32() * 12.0 * ADVANCE + 22.0
-            // Those that don't fit on a phone are left out.
-            if need > left { break }
-            left = left - need - 6.0
-            let on = tries[i] == m.selector
-            let bg = if on { ink(MARK) } else { ink(PANEL) }
-            let chip = v.style(ui.Style {
-                bg: .Some(bg), radius: 14.0, pad: ui.Insets.xy(11.0, 5.0), color: .Some(ink(if on { INK } else { TEXT }))
-                hover_bg: .Some(if on { bg } else { ink(EDGE) }), font: ui.Font.sized(12.0, ui.FACE_MONO)
-            })
-            v.button_box("$i", tries[i], .Fixed { pt: need }, .Fixed { pt: 28.0 }, chip, Msg.Selector(tries[i].clone()))
+priv fn draw_selector(m: Model, mut v: ui.View<Msg>, w: f32, pad: f32) {
+    v.col("ask", ui.Box { gap: 14.0, pad: ui.Insets.xy(pad, pad * 0.5 + 8.0) }) { mut v =>
+        let id = v.scope_id().child("selector")
+        let wrong = m.rest.is_empty() && !m.look.problem.is_empty()
+        let st = v.style(ui.Style {
+            bg: .Some(ink(PANEL)), border_w: 1.0, border: .Some(ink(if wrong { WRONG } else { EDGE })), radius: 9.0
+            pad: ui.Insets.xy(16.0, 10.0), color: .Some(ink(TEXT)), focus_for: id, font: ui.Font.sized(20.0, ui.FACE_MONO)
+        })
+        v.field("selector", "CSS selector", m.selector, ui.FieldSpec { h: .Fixed { pt: 56.0 }, style: st }, { move t => Msg.Selector(t) })
+        let tries = samples()[m.sample].selectors.clone()
+        let goal = "${m.selector}${m.rest}"
+        v.row("tries", ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center }) { mut v =>
+            let left = w - pad * 2.0
+            for i in 0..tries.len() {
+                let need = count(tries[i]).to_f32() * 13.0 * ADVANCE + 26.0
+                // Those that don't fit on a phone are left out.
+                if need > left { break }
+                left = left - need - 8.0
+                let on = tries[i] == goal
+                let chip = v.style(ui.Style {
+                    bg: .Some(ink(if on { GLOW } else { BG })), border_w: 1.0, border: .Some(ink(if on { GLOW } else { EDGE })), radius: 16.0
+                    pad: ui.Insets.xy(12.0, 6.0), color: .Some(ink(if on { LIT } else { MUTED }))
+                    hover_bg: .Some(ink(if on { GLOW } else { EDGE })), font: ui.Font.sized(13.0, ui.FACE_MONO)
+                })
+                v.button_box("$i", tries[i], .Fixed { pt: need }, .Fixed { pt: 32.0 }, chip, Msg.Try(i))
+            }
         }
     }
 }
 
-priv fn panel_style(mut v: ui.View<Msg>) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(ink(PANEL)), border_w: 1.0, border: .Some(ink(EDGE)), radius: 9.0, clip_children: true
-        pad: ui.Insets { left: 1.0, top: 1.0, right: 1.0, bottom: 1.0 }
-    })
+priv fn head_box(pad: f32) -> ui.Box { ui.Box { h: .Fixed { pt: HEAD }, align: .Center, gap: 10.0, pad: ui.Insets.xy(pad, 0.0) } }
+
+priv fn body_box(pad: f32) -> ui.Box {
+    ui.Box { h: .Fill, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 16.0 } }
 }
 
-priv fn body_box(mut v: ui.View<Msg>, gap: f32) -> ui.Box {
-    ui.Box { h: .Fill, gap, style: v.style(ui.Style { pad: ui.Insets { left: 14.0, top: 2.0, right: 10.0, bottom: 14.0 } }) }
-}
-
-priv fn head_box() -> ui.Box { ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0) } }
-
-/// The markup in lines of a fixed width: what isn't read yet is dim, and matching tags are marked.
-priv fn draw_source(m: Model, mut v: ui.View<Msg>, w: f32, h: ui.Sizing) {
-    let panel = panel_style(mut v)
-    v.col("source", ui.Box { w: .Fixed { pt: w }, h, style: panel }) { mut v =>
-        v.row("head", head_box()) { mut v =>
-            v.text("title", "Markup", small(mut v, TEXT))
-            v.text("size", "${m.read} of ${m.length} characters read", small(mut v, MUTED))
+/// The page's markup, with the tags that matched lit.
+priv fn draw_page(m: Model, mut v: ui.View<Msg>, w: f32, pad: f32, h: ui.Sizing) {
+    let size: f32 = if w > 500.0 { 14.0 } else { 13.0 }
+    let high: f32 = if w > 500.0 { 23.0 } else { 21.0 }
+    v.col("page", ui.Box { w: .Fixed { pt: w }, h }) { mut v =>
+        v.row("head", head_box(pad)) { mut v =>
+            let names = [s.name.clone() for s in samples()]
+            ui.kit.segments(mut v, "pick", names, m.sample, 228.0, .Dark, { i => Msg.Sample(i) })
         }
-        v.scroll("body", body_box(mut v, 0.0)) { mut v =>
-            let wide = std.num.max<u64>(16, ((w - 28.0) / (CODE * ADVANCE)).to_u64())
-            let lines = source_lines(m.html, m.read, m.look.marks, wide)
+        v.scroll("body", body_box(pad)) { mut v =>
+            let wide = std.num.max<u64>(16, ((w - pad * 2.0) / (size * ADVANCE)).to_u64())
+            let lines = source_lines(m.html, m.look.marks, wide)
             for i in 0..lines.len() {
-                v.row_ix(i, ui.Box { h: .Fixed { pt: LINE } }) { mut v =>
+                v.row_ix(i, ui.Box { h: .Fixed { pt: high }, align: .Center }) { mut v =>
                     for k in 0..lines[i].len() {
                         let run = lines[i][k]
-                        let rgb = match run.look { .Unread => DIM, .Read => TEXT, .Match => INK }
-                        let st = v.style(ui.Style { color: .Some(ink(rgb)), font: ui.Font.sized(CODE, ui.FACE_MONO) })
+                        let st = letters(mut v, match run.look { .Tag => MUTED, .Text => TEXT, .Match => LIT }, size, ui.FACE_MONO)
                         // Text has no ground of its own.
-                        let ground = v.style(if run.look == .Match { ui.Style { bg: .Some(ink(MARK)), radius: 3.0 } } else { ui.Style.plain() })
-                        let long = ui.Sizing.Fixed { pt: count(run.text).to_f32() * CODE * ADVANCE }
-                        v.row_ix(k, ui.Box { w: long, h: .Fixed { pt: 19.0 }, style: ground }) { mut v =>
-                            v.text_box("run", run.text, long, .Fixed { pt: 19.0 }, st)
+                        let ground = v.style(if run.look == .Match { ui.Style { bg: .Some(ink(GLOW)), radius: 4.0 } } else { ui.Style.plain() })
+                        let long = ui.Sizing.Fixed { pt: count(run.text).to_f32() * size * ADVANCE }
+                        v.row_ix(k, ui.Box { w: long, h: .Fixed { pt: high - 2.0 }, style: ground }) { mut v =>
+                            v.text_box("run", run.text, long, .Fixed { pt: high - 2.0 }, st)
                         }
                     }
                 }
@@ -282,7 +202,7 @@ priv fn draw_source(m: Model, mut v: ui.View<Msg>, w: f32, h: ui.Sizing) {
 }
 
 @derive(Copy, Eq)
-pub enum Paint { Unread, Read, Match }
+pub enum Paint { Tag, Text, Match }
 
 pub struct Run {
     pub text: str
@@ -290,10 +210,11 @@ pub struct Run {
 }
 
 /// `html` cut into lines of at most `wide` characters, and each line into runs of one look.
-pub fn source_lines(html: str, read: u64, marks: Vec<(u64, u64)>, wide: u64) -> Vec<Vec<Run>> {
+pub fn source_lines(html: str, marks: Vec<(u64, u64)>, wide: u64) -> Vec<Vec<Run>> {
     let out: Vec<Vec<Run>> = [[]]
     let at: u64 = 0
     let column: u64 = 0
+    let tag = false
     for c in html.chars() {
         let here = at
         at += 1
@@ -302,7 +223,9 @@ pub fn source_lines(html: str, read: u64, marks: Vec<(u64, u64)>, wide: u64) -> 
             column = 0
             if c == '\n' { continue }
         }
-        let paint: Paint = if here >= read { .Unread } else if marks.any({ m => here >= m.0 && here < m.1 }) { .Match } else { .Read }
+        if c == '<' { tag = true }
+        let paint: Paint = if marks.any({ m => here >= m.0 && here < m.1 }) { .Match } else if tag { .Tag } else { .Text }
+        if c == '>' { tag = false }
         let line = out.len() - 1
         let last = out[line].len()
         if last == 0 || out[line][last - 1].look != paint {
@@ -315,119 +238,31 @@ pub fn source_lines(html: str, read: u64, marks: Vec<(u64, u64)>, wide: u64) -> 
     out
 }
 
-/// The tree, as an outline (shape 0) or as a map (shape 1), with a switch between them if there's
-/// room for only one.
-priv fn draw_tree(m: Model, mut v: ui.View<Msg>, key: str, shape: u64, switch: bool, w: f32, h: ui.Sizing) {
-    let panel = panel_style(mut v)
-    let tags = m.look.rows.filter { r => r.tag }.len()
-    v.col(key, ui.Box { w: .Fixed { pt: w }, h, style: panel }) { mut v =>
-        v.row("head", head_box()) { mut v =>
-            if switch {
-                ui.kit.segments(mut v, "shape", ["Tree", "Map"], shape, 128.0, .Dark, { i => Msg.Shape(i) })
-            } else {
-                v.text("title", if shape == 0 { "Tree" } else { "Map" }, small(mut v, TEXT))
-            }
-            v.text("size", "$tags tags", small(mut v, MUTED))
+/// What the selector found: the text of each match, then its tag and its link.
+priv fn draw_hits(m: Model, mut v: ui.View<Msg>, w: f32, pad: f32, h: ui.Sizing) {
+    let n = m.look.hits.len()
+    let bad = !m.look.problem.is_empty()
+    v.col("hits", ui.Box { w: .Fixed { pt: w }, h }) { mut v =>
+        v.row("head", head_box(pad)) { mut v =>
+            let title = if bad { "Not a selector yet" } else if n == 1 { "1 match" } else { "$n matches" }
+            v.text("title", title, letters(mut v, if bad { WRONG } else { TEXT }, 15.0, ui.FACE_MEDIUM))
         }
-        v.scroll("body", body_box(mut v, 0.0)) { mut v =>
-            if shape == 0 { draw_outline(m, mut v, w - 26.0) } else { draw_map(m, mut v, w - 26.0) }
-        }
-    }
-}
-
-priv fn draw_outline(m: Model, mut v: ui.View<Msg>, w: f32) {
-    let step: f32 = 16.0
-    let guide = v.style(ui.Style { bg: .Some(ink(EDGE)) })
-    for i in 0..m.look.rows.len() {
-        let r = m.look.rows[i]
-        let bg = if r.hit { ink(MARK) } else { ui.Color.clear() }
-        let rgb = if r.hit { INK } else if r.tag { TEXT } else { MUTED }
-        let face = if r.tag { ui.FACE_MONO } else { ui.FACE_REGULAR }
-        let deep = std.num.min<u64>(r.depth, 12)
-        let room = w - deep.to_f32() * step
-        v.row_ix(i, ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v =>
-            for d in 0..deep {
-                v.col_ix(d, ui.Box { w: .Fixed { pt: step }, h: .Fill, pad: ui.Insets { left: 5.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.rect("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: guide })
-                }
+        v.scroll("body", body_box(pad)) { mut v =>
+            let room = w - pad * 2.0
+            if bad {
+                let quiet = letters(mut v, MUTED, 14.0, ui.FACE_REGULAR)
+                v.text("problem", short(m.look.problem, (room / 7.6).to_u64()), quiet)
             }
-            let need = std.num.min<f32>(room, std.num.max<f32>(26.0, count(r.label).to_f32() * CODE * ADVANCE + 14.0))
-            let st = v.style(ui.Style {
-                bg: .Some(bg), hover_bg: .Some(if r.hit { bg } else { ink(EDGE) }), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0)
-                color: .Some(ink(rgb)), font: ui.Font.sized(CODE, face), fade_enter: true
-            })
-            if r.tag {
-                v.button_box("tag", r.label, .Fixed { pt: need }, .Fixed { pt: 24.0 }, st, Msg.Pick(i))
-            } else {
-                let fits = std.num.max<u64>(4, ((room - 12.0) / 7.0).to_u64())
-                let plain = v.style(ui.Style { color: .Some(ink(MUTED)), font: ui.Font.sized(CODE, face), pad: ui.Insets.xy(6.0, 2.0), fade_enter: true })
-                v.text_box("text", short(r.label, fits), .Fixed { pt: room }, .Fixed { pt: 22.0 }, plain)
-            }
-        }
-    }
-}
-
-/// Draws one box at a place in the stack around it.
-priv fn place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, st: ui.StyleId) {
-    v.col(key, ui.Box { pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
-        v.rect("box", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: st })
-    }
-}
-
-/// The tags as dots, a column for each depth, with lines from each to what it holds.
-priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
-    let spots = map_spots(m.look.rows)
-    let deep: u64 = 1
-    let low: f32 = 0.0
-    for s in spots {
-        deep = std.num.max<u64>(deep, s.depth + 1)
-        low = std.num.max<f32>(low, s.y)
-    }
-    let across = std.num.min<f32>(110.0, (w - 16.0) / deep.to_f32())
-    let down: f32 = 34.0
-    let line = v.style(ui.Style { bg: .Some(ink(DIM)), fade_enter: true })
-    let named = across > 58.0
-    v.stack("map", ui.Box { h: .Fixed { pt: (low + 1.0) * down + 10.0 } }) { mut v =>
-        // It shows what the outline does, which is the one for a keyboard or a screen reader.
-        v.decorative()
-        v.stack("lines", ui.Box.fill()) { mut v =>
-            for i in 0..spots.len() {
-                let s = spots[i]
-                if s.parent == i { continue }
-                let p = spots[s.parent]
-                let (px, py) = (p.depth.to_f32() * across + 9.0, p.y * down + 16.0)
-                let (x, y) = (s.depth.to_f32() * across + 9.0, s.y * down + 16.0)
-                let mid = x - across * 0.28
-                place(mut v, "a$i", px, py, mid - px, 1.0, line)
-                place(mut v, "b$i", mid, std.num.min<f32>(py, y), 1.0, std.f32.abs(y - py) + 1.0, line)
-                place(mut v, "c$i", mid, y, x - mid, 1.0, line)
-            }
-        }
-        for i in 0..spots.len() {
-            let s = spots[i]
-            let r = m.look.rows[s.row]
-            let size: f32 = if r.hit { 18.0 } else { 11.0 }
-            let x = s.depth.to_f32() * across + 9.0
-            let y = s.y * down + 16.0
-            let dot = v.style(ui.Style {
-                bg: .Some(ink(if r.hit { MARK } else { TEXT })), corners: .Circle, transition: .Curve(ui.motion.POP.enter)
-                fade_enter: true, border_w: 3.0, border: .Some(ink(PANEL))
-            })
-            v.stack("dot$i", ui.Box { pad: ui.Insets { left: x - 9.0, top: y - 9.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                v.row("spot", ui.Box { w: .Fixed { pt: across - 4.0 }, h: .Fixed { pt: 18.0 }, align: .Center }) { mut v =>
-                    v.on_click(Msg.Pick(s.row))
-                    v.stack("hold", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, pad: ui.Insets.all((18.0 - size) / 2.0) }) { mut v =>
-                        v.rect("mark", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: dot })
-                    }
-                    if named {
-                        let st = v.style(ui.Style { color: .Some(ink(if r.hit { TEXT } else { MUTED })), font: ui.Font.sized(11.0, ui.FACE_MONO) })
-                        // Hides the line that runs under the name.
-                        let ground = v.style(ui.Style { bg: .Some(ink(PANEL)) })
-                        let name = short(name_only(r.label), 6)
-                        let long = ui.Sizing.Fixed { pt: count(name).to_f32() * 11.0 * ADVANCE + 4.0 }
-                        v.row("ground", ui.Box { w: .Hug, h: .Fixed { pt: 14.0 }, pad: ui.Insets { left: 4.0, top: 0.0, right: 0.0, bottom: 0.0 }, style: ground }) { mut v =>
-                            v.text_box("name", name, long, .Fixed { pt: 14.0 }, st)
-                        }
+            for i in 0..n {
+                let hit = m.look.hits[i]
+                let row = v.style(ui.Style { fade_enter: true })
+                v.col_ix(i, ui.Box { style: row }) { mut v =>
+                    line_across(mut v, "line")
+                    v.col("words", ui.Box { gap: 3.0, pad: ui.Insets.xy(0.0, 10.0) }) { mut v =>
+                        let text = if hit.text.is_empty() { "(no text)" } else { short(hit.text, (room / 9.0).to_u64()) }
+                        v.text("text", text, letters(mut v, if hit.text.is_empty() { MUTED } else { TEXT }, 17.0, ui.FACE_MEDIUM))
+                        let about = if hit.link.is_empty() { hit.name.clone() } else { "${hit.name}  ${hit.link}" }
+                        v.text("about", short(about, (room / 7.8).to_u64()), letters(mut v, MUTED, 13.0, ui.FACE_MONO))
                     }
                 }
             }
@@ -435,130 +270,16 @@ priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
     }
 }
 
-/// `li` from `li#a.b`.
-priv fn name_only(label: str) -> str {
-    let end = label.len()
-    for i in 0..label.len() {
-        let c = label.byte(i)
-        if c == '#' || c == '.' { end = i; break }
-    }
-    label[0..end].clone()
-}
-
-@derive(Copy)
-pub struct Spot {
-    pub row: u64
-    /// The spot that this one hangs from, or itself at the top.
-    pub parent: u64
-    pub depth: u64
-    pub y: f32
-}
-
-/// A place for each tag: leaves one below another, and the rest halfway down what they hold.
-pub fn map_spots(rows: Vec<Row>) -> Vec<Spot> {
-    let out: Vec<Spot> = []
-    let spot_of: Vec<u64> = []
-    for i in 0..rows.len() {
-        spot_of.push(out.len())
-        if !rows[i].tag { continue }
-        let up = if rows[i].parent == i { out.len() } else { spot_of[rows[i].parent] }
-        out.push(Spot { row: i, parent: up, depth: rows[i].depth, y: -1.0 })
-    }
-    let next: f32 = 0.0
-    // A spot is a leaf if the one after it isn't inside it.
-    for i in 0..out.len() {
-        let leaf = i + 1 == out.len() || out[i + 1].depth <= out[i].depth
-        if leaf {
-            out[i].y = next
-            next += 1.0
-        }
-    }
-    for back in 0..out.len() {
-        let i = out.len() - 1 - back
-        if out[i].y >= 0.0 { continue }
-        let top: f32 = -1.0
-        let low: f32 = 0.0
-        for k in i + 1..out.len() {
-            if out[k].depth <= out[i].depth { break }
-            if out[k].parent != i { continue }
-            if top < 0.0 { top = out[k].y }
-            low = out[k].y
-        }
-        out[i].y = (top + low) / 2.0
-    }
-    out
-}
-
-/// What the selector found (answer 0), the page printed again (1), or the program that does this
-/// (2). `choices` names those that the panel offers, up to the last one.
-priv fn draw_answer(m: Model, mut v: ui.View<Msg>, key: str, answer: u64, choices: str, w: f32, h: ui.Sizing) {
-    let panel = panel_style(mut v)
-    v.col(key, ui.Box { w: .Fixed { pt: w }, h, style: panel }) { mut v =>
-        v.row("head", head_box()) { mut v =>
-            if choices.is_empty() {
-                v.text("title", "Matches", small(mut v, TEXT))
-            } else {
-                let names = choices.split("|")
-                let skipped = 3 - names.len()
-                ui.kit.segments(mut v, "what", names, answer - skipped, names.len().to_f32() * 76.0, .Dark, { i => Msg.Answer(i + skipped) })
-            }
-            if answer == 0 { v.text("size", "${m.look.hits.len()}", small(mut v, MARK)) }
-        }
-        v.scroll("body", body_box(mut v, if answer == 0 { 8.0 } else { 0.0 })) { mut v =>
-            if answer == 0 {
-                draw_hits(m, mut v, w - 26.0)
-            } else {
-                draw_code(if answer == 1 { m.look.mended.clone() } else { program(m.selector) }, mut v, w - 26.0)
-            }
-        }
+/// The line that does this.
+priv fn draw_program(m: Model, mut v: ui.View<Msg>, w: f32, pad: f32) {
+    v.row("program", ui.Box { h: .Fixed { pt: 56.0 }, align: .Center, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+        let fits = ((w - pad * 2.0) / (13.0 * ADVANCE)).to_u64()
+        v.text("line", short(program(m.selector), fits), letters(mut v, TEXT, 13.0, ui.FACE_MONO))
     }
 }
 
-priv fn draw_hits(m: Model, mut v: ui.View<Msg>, w: f32) {
-    if !m.look.problem.is_empty() {
-        draw_lines("${m.look.problem}", 0xffc9a8u32, mut v, w)
-        return
-    }
-    if m.look.hits.is_empty() { draw_lines("Nothing matches yet.", MUTED, mut v, w) }
-    let card = v.style(ui.Style { bg: .Some(ink(BG)), radius: 7.0, pad: ui.Insets.xy(12.0, 9.0), fade_enter: true, animate: true })
-    for i in 0..m.look.hits.len() {
-        let hit = m.look.hits[i]
-        let fits = std.num.max<u64>(8, ((w - 24.0) / 7.6).to_u64())
-        v.col_ix(i, ui.Box { gap: 3.0, style: card }) { mut v =>
-            v.text("name", short(hit.name, fits), v.style(ui.Style { color: .Some(ink(MARK)), font: ui.Font.sized(12.0, ui.FACE_MONO) }))
-            v.text("text", if hit.text.is_empty() { "(no text)" } else { short(hit.text, fits) }, v.style(ui.Style { color: .Some(ink(TEXT)), font: ui.Font.sized(15.0, ui.FACE_MEDIUM) }))
-            if !hit.link.is_empty() {
-                v.text("link", short(hit.link, fits), v.style(ui.Style { color: .Some(ink(MUTED)), font: ui.Font.sized(12.0, ui.FACE_MONO) }))
-            }
-        }
-    }
-}
-
-priv fn draw_code(text: str, mut v: ui.View<Msg>, w: f32) { draw_lines(text, TEXT, mut v, w) }
-
-priv fn draw_lines(text: str, rgb: u32, mut v: ui.View<Msg>, w: f32) {
-    let st = v.style(ui.Style { color: .Some(ink(rgb)), font: ui.Font.sized(12.5, ui.FACE_MONO) })
-    let wide = std.num.max<u64>(12, (w / (12.5 * ADVANCE)).to_u64())
-    let lines = source_lines(text, std.u64.MAX, [], wide)
-    for i in 0..lines.len() {
-        v.row_ix(i, ui.Box { h: .Fixed { pt: 20.0 } }) { mut v =>
-            if lines[i].len() > 0 { v.text_box("line", lines[i][0].text, .Fixed { pt: w }, .Fixed { pt: 20.0 }, st) }
-        }
-    }
-}
-
-/// The Blood that finds what `selector` does here.
+/// The Blood that gets the text of what `selector` finds.
 pub fn program(selector: str) -> str {
     let quoted = selector.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
-    """
-let s = bsoup.Soup.parse(page)?
-
-for n in s.select(
-    s.root(),
-    "$quoted",
-)? {
-    let text = s.text(n)
-    let link = s.attr(n, "href")
-}
-"""
+    "soup.query_text(\"$quoted\")?"
 }

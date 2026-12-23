@@ -271,3 +271,63 @@ test "searches still find what is left after tags are taken out" {
     s.append(got(s.query_one("div")?)?, all[0])?
     assert ids(s, s.query("i")?) == "4 1 5" && s.text(root) == ""
 }
+
+/// `Entities.Html` or `Html5`, a character at a time.
+priv fn plain_named(text: str, names: std.BTreeMap<u64, u64>, every_amp: bool) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let end = i + scalar_len(text.byte(i))
+        let c = std.text.scalar_at(text, i).to_u64()
+        let next: u64 = if end < text.len() { std.text.scalar_at(text, end).to_u64() } else { 0 }
+        let pair = if next >= 0x80 { names.get_cloned((c << 32) | next) ?? NOWHERE } else { NOWHERE }
+        let one = names.get_cloned(c << 32) ?? NOWHERE
+        if c == '&' && !every_amp && reference_end(text, i, text.len()) is .None { one = NOWHERE }
+        let k = if pair != NOWHERE { pair } else { one }
+        if k == NOWHERE {
+            out.push(text[i..end])
+        } else {
+            out.push("&${ESCAPE_NAMES[ESCAPE_NAMES_AT[k].to_u64()..ESCAPE_NAMES_AT[k + 1].to_u64()]};")
+        }
+        i = if pair != NOWHERE { end + scalar_len(text.byte(end)) } else { end }
+    }
+    out
+}
+
+test "named entities, wherever they fall" {
+    let names: std.BTreeMap<u64, u64> = std.BTreeMap.new()
+    for k in 0..ESCAPE_KEYS.len() { names.insert(ESCAPE_KEYS[k], k) }
+    let bits = ["a", " and some more words that fill a step", "=\u{20e5}", "<\u{20d2}", "<", ">\u{338}", "é", "&", "&eacute;", "&é;", "&#12;", "&#x", "Привет", "中文", "\u{205f}\u{200a}", "\u{2242}\u{338}", "\u{1d538}", "\u{338}", "="]
+    for a in bits {
+        for b in bits {
+            for c in ["", "x", "é", "&lt;", "\u{338}", "\u{20e5}"] {
+                let text = "$a$b$c"
+                assert Entities.Html.escape(text) == plain_named(text, names, true)
+                assert Entities.Html5.escape(text) == plain_named(text, names, false)
+            }
+        }
+    }
+    // What `escape_name` and the tests before it take for granted about the table.
+    for k in 0..ESCAPE_KEYS.len() {
+        let key = ESCAPE_KEYS[k]
+        assert escape_name(key) == .Some(k)
+        assert !never_named(key >> 32) && ((key & 0xffffffff) == 0 || ends_pair(key & 0xffffffff))
+        assert (key & 0xffffffff) == 0 || (key >> 32) != '&' && (key >> 32) != ';' && (key >> 32) != '"'
+    }
+    for c in 0..0x3000u64 {
+        if escape_name(c << 32) is .Some(k) { assert ESCAPE_KEYS[k] == c << 32 }
+    }
+}
+
+test "printing with named entities" {
+    let s = Soup.parse("<a b=\"1\" c=\"é&quot;'\" d=\"\" class=\"\" é=\"ü\">\u{a0}x\u{a0}</a><b z=\"&amp;lt; ok\" y=\"&\"> \u{2003}</b>")?
+    let root = s.root()
+    let want = "<a b=\"1\" c=\"&eacute;&quot;'\" class=\"\" d=\"\" é=\"&uuml;\">&nbsp;x&nbsp;</a><b y=\"&amp;\" z=\"&amp;lt; ok\"> &emsp;</b>"
+    assert s.decode(root, DecodeOptions { formatter: Formatter.html() }) == want
+    let short = "<a b=\"1\" c=\"&eacute;&quot;'\" class=\"\" d é=\"&uuml;\">&nbsp;x&nbsp;</a><b y=\"&\" z=\"&amp;lt; ok\"> &emsp;</b>"
+    assert s.decode(root, DecodeOptions { formatter: Formatter.html5() }) == short
+    assert s.prettify_with(got(s.query_one("b")?)?, Formatter.html()) == "<b y=\"&amp;\" z=\"&amp;lt; ok\">\n &emsp;\n</b>\n"
+    assert s.prettify(root).ends_with("\">\n x\n</a>\n<b y=\"&amp;\" z=\"&amp;lt; ok\">\n</b>\n")
+    let odd = Soup.parse("<!DOCTYPE html>\n<p><!-- a --> \u{a0}b <pre> c </pre>")?
+    assert odd.prettify(odd.root()) == "<!DOCTYPE html>\n<p>\n <!-- a -->\n b\n <pre> c </pre>\n</p>\n"
+}

@@ -38,7 +38,7 @@ pub struct DecodeOptions {
 }
 
 /// `n` as markup: Python's `str(tag)`. A `<meta>` that names an encoding will name UTF-8.
-pub fn Soup.to_html(s: Soup, n: Node) -> str { s.decode(n, DecodeOptions {}) }
+pub fn Soup.to_html(s: Soup, n: Node) -> str { write_tree(s, n.at, USUAL, true) }
 
 /// `n` as markup with each tag and string on its own line. This adds whitespace, so use it to
 /// read a document, not to rewrite one. Deeply nested pages come out far longer than they went in.
@@ -53,36 +53,52 @@ pub fn Soup.prettify_with(s: Soup, n: Node, move formatter: Formatter) -> str {
 pub fn Soup.decode(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, true) }
 
 /// What is inside `n` as markup, without `n`'s own tag.
-pub fn Soup.inner_html(s: Soup, n: Node) -> str { s.decode_contents(n, DecodeOptions {}) }
+pub fn Soup.inner_html(s: Soup, n: Node) -> str { write_tree(s, n.at, USUAL, false) }
 
 /// `inner_html`, with options.
-pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, false) }
+pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str {
+    write_tree(s, n.at, options, false)
+}
+
+/// The options of `to_html`, made once.
+priv const USUAL: DecodeOptions = DecodeOptions {}
 
 priv struct Writer {
     out: Sink
     level: u64 = 0
-    // The indentation of the deepest level so far.
+    // The indentation of the deepest level so far, and `STEP` bytes more so that `put` can copy it.
     margin: str = ""
     // The `<pre>` or `<textarea>` being written, whose contents get no whitespace.
     literal: u32 = NIL
-    // The names of `Formatter.raw_text_tags` that the page uses.
-    raw: Vec<u32>
 }
 
 @derive(Copy, Eq)
-priv enum Part { Open, Close, Void, Str }
+priv enum Part { Open, Close, Void }
 
 priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
-    let raw = [known_name(s.tag_names, name) for name in o.formatter.raw_text_tags]
-    let w = Writer { out: new_sink(if top == 0 { s.pool.len() } else { 256 }), level: o.indent_level ?? 0, raw: move raw }
-    if o.indent_level is .None {
-        write_plain(mut w, s, top, o, whole)
-        return finish(move w.out)
+    // The names of `Formatter.raw_text_tags` that the page uses.
+    let tags = o.formatter.raw_text_tags
+    if tags.len() == 2 {
+        let raw: [u32; 2] = [known_name(s.tag_names, tags[0]), known_name(s.tag_names, tags[1])]
+        return write_nodes(s, top, o, whole, raw)
     }
+    let raw = [known_name(s.tag_names, name) for name in tags]
+    write_nodes(s, top, o, whole, raw)
+}
+
+priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]) -> str {
+    if o.indent_level is .None {
+        let out = new_sink(if top == 0 { s.pool.len() } else { 256 })
+        write_plain(mut out, s, top, o, whole, raw)
+        return finish(move out)
+    }
+    // Most nodes get a line of their own.
+    let room = if top == 0 { s.pool.len() + s.cells.len() * 16 } else { 256 }
+    let w = Writer { out: new_sink(room), level: o.indent_level ?? 0 }
     let i = if whole { top } else { s.cells[top].first }
     while i != NIL {
         if !s.cells[i].kind.is_tag() {
-            write_part(mut w, s, i, o, .Str)
+            write_line(mut w, s, i, o, raw)
         } else if s.cells[i].first == NIL && s.cells[i].can_be_void {
             write_part(mut w, s, i, o, .Void)
         } else {
@@ -101,44 +117,45 @@ priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
         if i == top { break }
         i = s.cells[i].next
     }
-    finish(move w.out)
+    let Writer { out, .. } = move w
+    finish(move out)
 }
 
-/// `write_tree` without the indentation.
-priv fn write_plain(mut w: Writer, s: Soup, top: u32, o: DecodeOptions, whole: bool) {
+/// `write_nodes` without the indentation.
+priv fn write_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]) {
     let i = if whole { top } else { s.cells[top].first }
     while i != NIL {
         let c = s.cells[i]
         if c.kind is .Tag {
-            write_tag(mut w.out, s, i, o, if c.first != NIL || !c.can_be_void { .Open } else { .Void })
+            write_tag(mut out, s, i, o, if c.first != NIL || !c.can_be_void { .Open } else { .Void })
             if c.first != NIL {
                 i = c.first
                 continue
             }
-            if !c.can_be_void { write_tag(mut w.out, s, i, o, .Close) }
+            if !c.can_be_void { write_tag(mut out, s, i, o, .Close) }
         } else if c.kind is .Document {
             if c.first != NIL {
                 i = c.first
                 continue
             }
         } else {
-            write_string(mut w.out, s, i, o.formatter, w.raw)
+            write_string(mut out, s, i, s.cells[i].held, o.formatter, raw)
         }
         // Close every tag this was the last node of.
         while i != top && s.cells[i].next == NIL {
             i = s.cells[i].parent
-            if (i != top || whole) && s.cells[i].kind is .Tag { write_tag(mut w.out, s, i, o, .Close) }
+            if (i != top || whole) && s.cells[i].kind is .Tag { write_tag(mut out, s, i, o, .Close) }
         }
         if i == top { break }
         i = s.cells[i].next
     }
 }
 
+/// Writes a tag's start or end for `prettify`.
 priv fn write_part(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, part: Part) {
     // The document has no tag of its own and adds no level.
     if s.cells[at].kind is .Document { return }
-    let pretty = o.indent_level is .Some(_)
-    if part is .Close && pretty { w.level -= 1 }
+    if part is .Close { w.level -= 1 }
     let before = w.literal == NIL
     let after = before
     if part is .Open && w.literal == NIL && s.tags[s.cells[at].name.to_u64()].keeps_space {
@@ -148,40 +165,58 @@ priv fn write_part(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, part: Part
         after = true
         w.literal = NIL
     }
-    if part is .Str {
-        if pretty && (before || after) {
-            // Escaping can hide a space, such as the one that prints as `&nbsp;`, so it goes first.
-            let text = new_sink(s.cells[at].held.len.to_u64() + 16)
-            write_string(mut text, s, at, o.formatter, w.raw)
-            let whole = finish(move text)
-            let kept = strip(whole)
-            if !kept.is_empty() {
-                write_indent(mut w, o.formatter)
-                put_str(mut w.out, kept)
-                put_byte(mut w.out, '\n')
-            }
-        } else {
-            write_string(mut w.out, s, at, o.formatter, w.raw)
-        }
+    if before { write_indent(mut w, o.formatter) }
+    write_tag(mut w.out, s, at, o, part)
+    if after { put_byte(mut w.out, '\n') }
+    if part is .Open { w.level += 1 }
+}
+
+/// Writes a string for `prettify`: without the whitespace around it, and not at all when it is blank.
+priv fn write_line(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, raw: [u32]) {
+    let held = s.cells[at].held
+    if w.literal != NIL {
+        write_string(mut w.out, s, at, held, o.formatter, raw)
         return
     }
-    if pretty && before { write_indent(mut w, o.formatter) }
-    write_tag(mut w.out, s, at, o, part)
-    if pretty && after { put_byte(mut w.out, '\n') }
-    if part is .Open && pretty { w.level += 1 }
+    let begun = w.out.len
+    // Named entities can hide a space, such as the one that prints as `&nbsp;`, so it is too early.
+    if !(o.formatter.entities is .Html | .Html5) && !is_preformatted(s.cells[at].kind) {
+        let data = text_at(s, held)
+        let from = skip_space(data, 0)
+        if from == data.len() { return }
+        held = Span { at: held.at + from.to_u32(), len: strip(data).len().to_u32() }
+    }
+    write_indent(mut w, o.formatter)
+    let from = w.out.len
+    write_string(mut w.out, s, at, held, o.formatter, raw)
+    if strip_from(mut w.out, from) {
+        put_byte(mut w.out, '\n')
+    } else {
+        w.out.len = begun
+    }
 }
 
 priv fn write_indent(mut w: Writer, f: Formatter) {
     let width = w.level * f.indent.len()
-    while w.margin.len() < width { w.margin.push(f.indent) }
-    put_str(mut w.out, w.margin[0..width])
+    if width == 0 { return }
+    while w.margin.len() < width + STEP { w.margin.push(f.indent) }
+    put(mut w.out, w.margin, 0, width)
 }
 
-/// Writes a string node, with the marks around a comment or a CDATA section. `raw` has the names of
-/// the tags whose text is not escaped.
+/// Whether `id` is in `ids`.
 @inline
-priv fn write_string(mut out: Sink, s: Soup, at: u32, f: Formatter, raw: Vec<u32>) {
-    let (from, to) = bounds(s.cells[at].held)
+priv fn is_any(ids: [u32], id: u32) -> bool {
+    for x in ids {
+        if x == id { return true }
+    }
+    false
+}
+
+/// Writes `held`, the text of the string node at `at`, with the marks around a comment or a CDATA
+/// section. `raw` has the names of the tags whose text is not escaped.
+@inline
+priv fn write_string(mut out: Sink, s: Soup, at: u32, held: Span, f: Formatter, raw: [u32]) {
+    let (from, to) = bounds(held)
     let (opening, closing) = match s.cells[at].kind {
         .CData => ("<![CDATA[", "]]>")
         .Comment => ("<!--", "-->")
@@ -190,12 +225,12 @@ priv fn write_string(mut out: Sink, s: Soup, at: u32, f: Formatter, raw: Vec<u32
         .Doctype => ("<!DOCTYPE ", ">\n")
         _ => {
             let up = s.cells[at].parent
-            if up != NIL && raw.contains(s.cells[up].name) {
+            if up != NIL && is_any(raw, s.cells[up].name) {
                 put(mut out, s.pool, from, to)
             } else if f.entities is .Minimal {
                 put_escaped(mut out, s.pool, from, to)
             } else {
-                escape_into(mut out, data_at(s, at), f.entities)
+                escape_into(mut out, s.pool, from, to, f.entities)
             }
             return
         }
@@ -205,21 +240,17 @@ priv fn write_string(mut out: Sink, s: Soup, at: u32, f: Formatter, raw: Vec<u32
     put_str(mut out, closing)
 }
 
-/// Whether a tag's attributes are already in name order, as one or none always is.
-@inline
-priv fn in_name_order(s: Soup, attrs: [AttrCell]) -> bool {
-    for i in 1..attrs.len() {
-        if comes_after(s, attrs[i - 1], attrs[i]) { return false }
-    }
-    true
-}
-
 /// Whether the name of `a` sorts after that of `b`.
 @inline
 priv fn comes_after(s: Soup, a: AttrCell, b: AttrCell) -> bool {
     let x = s.attr_info[a.name.to_u64()].key
     let y = s.attr_info[b.name.to_u64()].key
-    x > y || (x == y && std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()]) is .Greater)
+    x > y || (x == y && names_compare(s, a, b) is .Greater)
+}
+
+@inline(never)
+priv fn names_compare(s: Soup, a: AttrCell, b: AttrCell) -> Ordering {
+    std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()])
 }
 
 /// Tags with more attributes than this are sorted in a `Vec`.
@@ -256,42 +287,73 @@ priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part)
 
 /// Writes the attributes in name order, as Beautiful Soup does.
 priv fn write_attrs(mut out: Sink, s: Soup, attrs: [AttrCell], o: DecodeOptions) {
-    if in_name_order(s, attrs) {
-        for a in attrs { write_attr(mut out, s, a, o) }
-    } else if attrs.len() <= FEW_ATTRS {
-        let order: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
-        for i in 1..attrs.len() {
-            let k = i
-            while k > 0 && comes_after(s, attrs[order[k - 1]], attrs[i]) {
-                order[k] = order[k - 1]
-                k -= 1
-            }
-            order[k] = i
-        }
-        for i in 0..attrs.len() { write_attr(mut out, s, attrs[order[i]], o) }
-    } else {
-        let order: Vec<AttrCell> = attrs.to_vec()
-        order.sort_by { a, b => std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()]) }
-        for a in order { write_attr(mut out, s, a, o) }
+    if attrs.len() > FEW_ATTRS {
+        let sorted: Vec<AttrCell> = attrs.to_vec()
+        sorted.sort_by { a, b => names_compare(s, a, b) }
+        let run = Run {}
+        for a in sorted { write_attr(mut out, mut run, s, a, o) }
+        end_run(mut out, mut run, s, o)
+        return
     }
+    let order: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+    for i in 1..attrs.len() {
+        let k = i
+        while k > 0 && comes_after(s, attrs[order[k - 1]], attrs[i]) {
+            order[k] = order[k - 1]
+            k -= 1
+        }
+        order[k] = i
+    }
+    let run = Run {}
+    for i in 0..attrs.len() { write_attr(mut out, mut run, s, attrs[order[i]], o) }
+    end_run(mut out, mut run, s, o)
+}
+
+/// Attributes to write that are side by side in `Soup.pool`, as they print, so that they go in one step.
+@derive(Copy)
+priv struct Run {
+    from: u64 = 0
+    to: u64 = 0
 }
 
 @inline
-priv fn write_attr(mut out: Sink, s: Soup, a: AttrCell, o: DecodeOptions) {
-    if a.written > 0 && o.formatter.entities is .Minimal && !o.formatter.empty_attrs_as_names && a.form <= LIST {
-        // The name has nothing to escape.
-        let (from, to) = bounds(a.text)
-        put_escaped(mut out, s.pool, from - a.written.to_u64(), to + 1)
+priv fn write_attr(mut out: Sink, mut run: Run, s: Soup, a: AttrCell, o: DecodeOptions) {
+    if a.written > 0 && a.form <= LIST && !(o.formatter.empty_attrs_as_names && a.text.len == 0) && names_print_as_written(s, o.formatter.entities) {
+        let (at, end) = bounds(a.text)
+        let from = at - a.written.to_u64()
+        if from != run.to {
+            end_run(mut out, mut run, s, o)
+            run.from = from
+        }
+        run.to = end + 1
         return
     }
+    end_run(mut out, mut run, s, o)
     write_attr_anew(mut out, s, a, o)
 }
 
+/// Whether escaping the attribute names with the values would leave the names alone. They have none of
+/// the characters that `Minimal` escapes when `AttrCell.written` is set.
+@inline
+priv fn names_print_as_written(s: Soup, e: Entities) -> bool { e is .Minimal | .Raw || !s.attr_names.mixed_case }
+
+@inline
+priv fn end_run(mut out: Sink, mut run: Run, s: Soup, o: DecodeOptions) {
+    if run.from == run.to { return }
+    if o.formatter.entities is .Minimal {
+        put_escaped(mut out, s.pool, run.from, run.to)
+    } else {
+        escape_into(mut out, s.pool, run.from, run.to, o.formatter.entities)
+    }
+    run.from = run.to
+}
+
 priv fn write_attr_anew(mut out: Sink, s: Soup, a: AttrCell, o: DecodeOptions) {
-    put_byte(mut out, ' ')
-    put_str(mut out, s.attr_names.texts[a.name.to_u64()])
-    if o.formatter.empty_attrs_as_names && a.text.len == 0 && !is_list(a) { return }
-    put_byte(mut out, '=')
+    let bare = o.formatter.empty_attrs_as_names && a.text.len == 0 && !is_list(a)
+    // Where ` name="` is.
+    let mark = s.attr_info[a.name.to_u64()].mark.to_u64()
+    put(mut out, s.pool, mark, mark + s.attr_names.texts[a.name.to_u64()].len() + (if bare { 1 } else { 2 }))
+    if bare { return }
     let text = text_at(s, a.text)
     let e = o.formatter.entities
     if a.form == CHARSET {

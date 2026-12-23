@@ -13,6 +13,9 @@ let root = s.root()
 `Soup.parse` accepts anything and closes what was left open. The one thing that it refuses, as Python
 does, is a malformed `<![...]>` section, with `ParseError`.
 
+A tag ends at its own end tag, or when a tag around it ends. Unlike a browser, this parser doesn't know
+that a new `<li>` or `<p>` ends the last one, so `<li>a<li>b` puts the second inside the first.
+
 To keep only part of a page, which is faster on a big one, pass a filter:
 
 ```blood

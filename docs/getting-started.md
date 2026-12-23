@@ -13,7 +13,7 @@ A `Soup` is a parsed document. It owns every node, and a `Node` is a small handl
 to it. So where Python says `tag.parent`, you say `s.parent(tag)`.
 
 ```blood
-let s = bsoup.Soup.parse("<title>Shop</title><ul><li id=a>Apple<li id=p>Pear</ul>")?
+let s = bsoup.Soup.parse("<title>Shop</title><ul><li id=a>Apple</li><li id=p>Pear</ul>")?
 let root = s.root()
 
 if s.find_tag(root, "title") is .Some(title) {

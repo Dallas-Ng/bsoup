@@ -170,9 +170,9 @@ priv fn list_tags(attr: str) -> ListTags {
 /// Whether attribute `attr`, whose `list_tags` is `Some`, is a list in tag `tag`.
 priv fn is_list_attr(tag: str, attr: str) -> bool {
     match attr {
-        "rel" => one_of(tag, ["a", "link", "area"])
-        "rev" => one_of(tag, ["a", "link"])
-        "headers" => one_of(tag, ["td", "th"])
+        "rel" => tag == "a" || tag == "link" || tag == "area"
+        "rev" => tag == "a" || tag == "link"
+        "headers" => tag == "td" || tag == "th"
         "accept-charset" => tag == "form"
         "archive" => tag == "object"
         "sizes" => tag == "icon"

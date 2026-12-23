@@ -9,6 +9,8 @@ tree from the same markup, because it follows the same rules for mending it, and
 the Python original on random documents. It is written only in Blood and asks for no capabilities, so
 it can't touch your files or the network.
 
+The [landing page](https://dallas-ng.github.io/bsoup/) has a live demo that runs in your browser.
+
 This is an independent port, not made or endorsed by the authors of Beautiful Soup.
 
 ## Install
@@ -44,6 +46,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError,
 This prints `the docs: /docs`.
 
 - [Getting started](docs/getting-started.md): a first program, step by step
+- [Reading a page from the web](docs/fetching.md): downloading with Blood's `http`
 - [Guide](docs/guide.md): parsing, searching, selectors, editing, printing and encodings
 - [Coming from Python](docs/from-python.md): what each call is here, and what differs
 - [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
@@ -97,7 +100,8 @@ Version 0.1.0. The API may still change. There is one parser, the equivalent of 
 `html.parser`, so no XML mode, and multi-byte East Asian encodings aren't read yet.
 [Coming from Python](docs/from-python.md#differences) lists every known difference.
 
-To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
+To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
 ## Licence
 

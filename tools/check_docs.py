@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Uses this package from a new project, as the docs say to, and runs every sample in them.
 
-usage: python3 tools/check_docs.py
+usage: python3 tools/check_docs.py [--network]
 
+--network also runs the program that downloads a page.
 It takes the package from the last commit, so commit first. Needs `blood` and `git`.
 """
 import html
@@ -14,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ["docs/getting-started.md", "docs/guide.md", "skills/bsoup/SKILL.md"]
+FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
 
 
@@ -55,6 +57,22 @@ def main():
         out = blood("run", "app.main", cwd=app)
         assert out.endswith("the docs: /docs\n"), out
         print(blood("test", cwd=app).strip())
+
+        # Fetching has a program and a manifest of its own. Its test doesn't use the network.
+        for old in app.glob("*_tests.blood"):
+            old.unlink()
+        program, = samples(FETCHING)
+        (app / "main.blood").write_text(program)
+        extra = re.search(r"```text\n    deps: \[\n(.*?)    \]\n(.*?)```", (ROOT / FETCHING).read_text(), re.S)
+        manifest = app / "package.blood"
+        text, n = re.subn(r"deps: \[\s*(.*?),?\s*\]\s*\}\s*$", lambda m: f"deps: [\n        {m[1]},\n{extra[1]}    ]\n{extra[2]}}}\n", manifest.read_text(), flags=re.S)
+        assert n == 1, manifest.read_text()
+        manifest.write_text(text)
+        blood("pkg", "lock", cwd=app)
+        print(blood("check", cwd=app).strip())
+        print(blood("test", cwd=app).strip())
+        if "--network" in sys.argv:
+            print(blood("run", "app.main", cwd=app).strip())
     print("ok: a new project can use the package, and every sample works")
 
 

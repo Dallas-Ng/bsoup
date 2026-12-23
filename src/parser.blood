@@ -41,13 +41,14 @@ priv struct Builder {
     options: ParseOptions
     // The open tags, outermost first. The document is always at the bottom.
     stack: Vec<u64>
-    // How many tags of each name are open.
-    open: Map<str, u64>
+    // How many tags of each name are open. The page picks the names, and could pick ones that
+    // collide in a `Map`, whose hash has no secret. A tree has no such worst case.
+    open: std.BTreeMap<str, u64>
     // Text since the last tag. `pending` tells an empty piece of text from none.
     text: str
     pending: bool
     // Void tags closed at once, by name, each of which excuses one later end tag.
-    closed_void: Map<str, u64>
+    closed_void: std.BTreeMap<str, u64>
     // How many `<pre>` and `<textarea>` are open.
     preserving: u64
     // The kinds of the open tags that hold special text, innermost last.
@@ -59,10 +60,10 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         soup: Soup.new(),
         options: move options,
         stack: [0],
-        open: Map.new(),
+        open: std.BTreeMap.new(),
         text: "",
         pending: false,
-        closed_void: Map.new(),
+        closed_void: std.BTreeMap.new(),
         preserving: 0,
         containers: [],
     }
@@ -71,7 +72,7 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
 /// Whether a tag keeps its whitespace.
 priv fn preserves_space(name: str) -> bool { name == "pre" || name == "textarea" }
 
-priv fn count_of(m: Map<str, u64>, name: str) -> u64 { m.get_str(name) ?? 0 }
+priv fn count_of(m: std.BTreeMap<str, u64>, name: str) -> u64 { m.get_cloned(name) ?? 0 }
 
 priv fn Builder.push_text(mut b: Builder, text: str) {
     b.text.push(text)
@@ -524,7 +525,7 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let name_to = tag_name_end(src, i + 1)
     let name = lower(src[(i + 1)..name_to])
     let attrs: Vec<Attr> = []
-    let places: Map<str, u64> = Map.new()
+    let places: std.BTreeMap<str, u64> = std.BTreeMap.new()
     let k = skip_filler(src, name_to)
     while attr_at(src, k) is .Some(a) {
         if k < p.dead.len() && p.dead[k] == 1 { break }
@@ -568,8 +569,8 @@ priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64) -> Option<u64> 
 priv const MANY_ATTRS: u64 = 16
 
 /// Adds an attribute, or settles a repeated one. `places` is where each name is, once there are
-/// `MANY_ATTRS` of them.
-priv fn add_attr(mut attrs: Vec<Attr>, mut places: Map<str, u64>, move name: str, move value: str, on_duplicate: DuplicateAttr) {
+/// `MANY_ATTRS` of them: a tree, as for `Builder.open`.
+priv fn add_attr(mut attrs: Vec<Attr>, mut places: std.BTreeMap<str, u64>, move name: str, move value: str, on_duplicate: DuplicateAttr) {
     let at = NIL
     if attrs.len() < MANY_ATTRS {
         at = attrs.find_index({ a => a.name == name }) ?? NIL
@@ -577,7 +578,7 @@ priv fn add_attr(mut attrs: Vec<Attr>, mut places: Map<str, u64>, move name: str
         if places.is_empty() {
             for i in 0..attrs.len() { places.insert(attrs[i].name.clone(), i) }
         }
-        at = places.get_cloned_str(name) ?? NIL
+        at = places.get_cloned(name) ?? NIL
     }
     if at != NIL {
         if on_duplicate is .Replace { attrs[at].value = .One(move value) }

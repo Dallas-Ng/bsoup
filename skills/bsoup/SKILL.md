@@ -7,7 +7,7 @@ description: Parse, search, edit and print HTML in Blood with the bsoup package,
 
 Beautiful Soup 4 for Blood. Add it with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0` (Blood 0.0.19).
 It asks for no capabilities: it can't fetch a page or open a file, so get the HTML some other way and
-pass it in. Every signature: `blood map bsoup --sig`, or `--docs` for what each one does.
+pass it in ([with Blood's `http`](https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md), say). Every signature: `blood map bsoup --sig`, or `--docs` for what each one does.
 
 ## The one idea
 

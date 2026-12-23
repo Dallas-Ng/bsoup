@@ -830,7 +830,7 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let name_to = i + 1
     if i + 9 <= d.len() {
         let word = std.bytes.load_u64_le(d, i + 1)
-        let ends = same_bytes(word, ' ') | same_bytes(word, '>')
+        let ends = same_bytes(word, ' ') | same_bytes(word, '>') | same_bytes(word, '/')
         if ends != 0 { id = learnt(p.tag_words, name_word(word, ends)) }
         if id != NIL { name_to += ends.trailing_zeros() / 8 }
     }

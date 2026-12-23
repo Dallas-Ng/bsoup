@@ -19,6 +19,8 @@ priv struct Names {
     places: std.BTreeMap<str, u32>
     // The last name used with each `quick_hash`, to answer most lookups without the tree.
     recent: Vec<u32>
+    // Whether any name has a capital or a letter past ASCII. The parser's never have capitals.
+    mixed_case: bool = false
 }
 
 /// The name of a string node.
@@ -36,6 +38,7 @@ priv fn new_names() -> Names {
 
 priv fn add_name(mut n: Names, name: str) -> u32 {
     let id = n.list.len().to_u32()
+    if !is_ascii_lower(name) { n.mixed_case = true }
     n.list.push(Name {
         text: name.clone(),
         texts: container_kind(name),
@@ -55,6 +58,12 @@ priv fn name_id(mut n: Names, name: str) -> u32 {
     let id = n.places.get_cloned(name) ?? add_name(mut n, name)
     n.recent[slot] = id
     id
+}
+
+/// The number for `name`, if the document has ever used it.
+priv fn known_name(n: Names, name: str) -> Option<u32> {
+    let guess = n.recent[quick_hash(name)]
+    if n.list[guess.to_u64()].text == name { .Some(guess) } else { n.places.get_cloned(name) }
 }
 
 /// Tells the common tag names apart, which is all it has to do.

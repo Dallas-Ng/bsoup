@@ -94,14 +94,20 @@ pub fn Soup.select_one(s: Soup, n: Node, css: str) -> Option<Node> fails { Selec
 priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
     if !s.is_tag(n) { return out }
+    // A tag to look for says which name nearly every other node can be skipped by.
+    let name = NO_NAME
+    if sel.list.items.len() == 1 && !sel.list.negate && !sel.list.items[0].tag.is_empty() && !s.names.mixed_case {
+        name = known_name(s.names, sel.list.items[0].tag) ?? return out
+    }
     let m = matcher(sel, s, n)
     let i = next_in(s, n.at, n.at)
     while i != NIL {
-        if s.cells[i].kind is .Tag && list_holds(mut m, s, i, sel.list) {
+        let is_tag = s.cells[i].kind is .Tag
+        if is_tag && (name == NO_NAME || name == s.cells[i].name) && list_holds(mut m, s, i, sel.list) {
             out.push(Node { at: i })
             if out.len() == limit { break }
         }
-        i = if is_template(s, i) { next_after(s, i, n.at) } else { next_in(s, i, n.at) }
+        i = if is_tag && is_template(s, i) { next_after(s, i, n.at) } else { next_in(s, i, n.at) }
     }
     out
 }
@@ -134,7 +140,9 @@ priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
     }
     let k = (at - m.start).to_u64()
     while m.notes.len() <= id { m.notes.push([]) }
-    while m.notes[id].len() <= k { m.notes[id].push(0) }
+    let len = m.notes[id].len()
+    // Doubling keeps the growing cheap.
+    if k >= len { m.notes[id].append_move(Vec.filled(std.num.max(k + 1 - len, len), 0u32)) }
     m.notes[id][k] = what
 }
 

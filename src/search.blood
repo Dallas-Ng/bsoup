@@ -3,9 +3,16 @@ namespace bsoup
 /// Every match along `axis` from `n`, nearest first, stopping after `limit` unless it is 0.
 pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
+    // One plain name to look for is a number to compare. A colon could be a prefix's.
+    let name = NO_NAME
+    if f.names.len() == 1 {
+        if f.names[0] is .Exactly(want) {
+            if find_byte(want, 0, ':') is .None { name = known_name(s.names, want) ?? return out }
+        }
+    }
     let i = step(s, n.at, n.at, axis)
     while i != NIL {
-        if f.matches(s, Node { at: i }) {
+        if (name == NO_NAME || name == s.cells[i].name) && f.matches(s, Node { at: i }) {
             out.push(Node { at: i })
             if out.len() == limit { break }
         }

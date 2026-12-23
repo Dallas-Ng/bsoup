@@ -10,13 +10,11 @@ import json
 import re
 from pathlib import Path
 
-from bench import NAMES, ms, shared_table, steps_table, summary
+from bench import ms, shared_table, steps_table, summary
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
 STAR = "`*`: another answer than Beautiful Soup's, from another tree or other rules for text.\n"
-# Said wherever the huge page's figures are, so that nobody takes them for the usual gain.
-SQUARE = "Beautiful Soup’s time to parse grows with the square of a page this big, so its first figure says little about ordinary pages."
 
 
 def put(path, text):
@@ -44,59 +42,62 @@ def machine_table(data, machine):
     return "| | |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in facts.items())
 
 
-def code(text):
-    return re.sub("`(.*?)`", r"<code>\1</code>", text)
+# The landing page's chart: what to call each library there, and the jobs to choose from.
+SHORT = {
+    "bsoup": ("bsoup", "Blood"),
+    "html.parser": ("Beautiful Soup", "Python"),
+    "bs4-lxml": ("Beautiful Soup + lxml", "Python and C"),
+    "lxml": ("lxml", "C, for Python"),
+    "selectolax": ("selectolax", "C, for Python"),
+    "scraper": ("scraper", "Rust"),
+    "goquery": ("goquery", "Go"),
+    "jsoup": ("jsoup", "Java"),
+    "cheerio": ("cheerio + parse5", "JavaScript"),
+    "cheerio-htmlparser2": ("cheerio + htmlparser2", "JavaScript"),
+}
+JOBS = [("parse", "Read page"), ("select", "Find links"), ("print", "Write HTML"), ("memory", "Memory")]
 
 
-def bars(result):
-    """Every step against Beautiful Soup. Each bar is Python's time, with ours marked on it."""
-    middle, _ = summary(result)
-    rows = []
-    for s in result["answers"]["bsoup"]:
-        if not result["answers"]["bsoup"][s]:
-            continue
-        ours, theirs = middle["bsoup"][s], middle["html.parser"][s]
-        rows.append(f'          <div class="race" role="row"><span role="cell">{s}</span><span class="bar" role="cell" style="--of:{ours / theirs:.4f}"></span>'
-                    f'<span role="cell">{ms(ours)}</span><span class="py" role="cell">{ms(theirs)}</span><strong role="cell">{theirs / ours:,.0f}x</strong></div>\n')
-    return ('        <div class="races" role="table" aria-label="Milliseconds for each step">\n'
-            '          <div class="race head" role="row"><span role="columnheader">Step</span><span class="bar" role="columnheader">ms</span><span role="columnheader">bsoup</span>'
-            '<span class="py" role="columnheader">Python</span><span role="columnheader">Faster</span></div>\n' + "".join(rows) + "        </div>\n")
+def against(theirs, ours, more, less):
+    """How a library compares with bsoup, in words."""
+    ratio = theirs / ours if theirs >= ours else ours / theirs
+    return "about the same" if ratio < 1.05 else f"{ratio:,.{0 if ratio >= 10 else 1}f}x {more if theirs > ours else less}"
 
 
-def libraries(result):
-    """Every library's time to parse, select and print."""
-    middle, _ = summary(result)
-    order = sorted(middle, key=lambda e: middle[e]["parse"])
-    most = middle[order[-1]]["parse"]
-    rows = "".join(
-        f'          <div class="race lib{" us" if e == "bsoup" else ""}" role="row"><span role="rowheader">{code(NAMES[e][0])}<i>{NAMES[e][1]}</i></span>'
-        f'<span class="bar" role="cell" style="--of:{middle[e]["parse"] / most:.4f}"></span>'
-        + "".join(f'<span role="cell">{ms(middle[e][s])}</span>' for s in ["parse", "select", "print"]) + "</div>\n" for e in order)
-    return ('        <div class="races" role="table" aria-label="Milliseconds for each library">\n'
-            '          <div class="race lib head" role="row"><span role="columnheader">Library</span><span class="bar" role="columnheader">ms</span>'
-            '<span role="columnheader">parse</span><span role="columnheader">select</span><span role="columnheader">print</span></div>\n' + rows + "        </div>\n"
-            f'        <p class="note">Most of these follow the HTML5 rules and build a browser’s tree, which is more work than building Python’s, as bsoup does. All on the Wikipedia page.</p>\n')
+def chart(figures, unit, more, less):
+    """A bar for each library, best first."""
+    most = max(figures.values())
+    rows = ""
+    for e in sorted(figures, key=figures.get):
+        name, language = SHORT[e]
+        kind = {"bsoup": " us", "html.parser": " them"}.get(e, "")
+        words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
+        value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
+        rows += (f'          <li class="lib{kind}"><span class="who">{name} <i>{language}</i></span>'
+                 f'<span class="bar" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
+    return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
-def page(real, made):
-    """The landing page's section. The heading is about the real page, which is the fair one to quote."""
-    middle, _ = summary(real)
+def page(real):
+    """The landing page's section, on the real page, which is the fair one to quote."""
+    middle, peak = summary(real)
     ratio = middle["html.parser"]["parse"] / middle["bsoup"]["parse"]
-    panels = [("real", "Wikipedia", bars(real)),
-              ("made", f"{made['bytes'] / 1e6:.0f} MB page", bars(made) + f'        <p class="note">{SQUARE}</p>\n'),
-              ("libs", "Other libraries", libraries(real))]
-    tabs = "".join(f'        <button type="button" role="tab" id="t-{i}" aria-controls="p-{i}" aria-selected="{str(k == 0).lower()}"{"" if k == 0 else " tabindex=" + chr(34) + "-1" + chr(34)}><span>{name}</span></button>\n'
-                   for k, (i, name, _) in enumerate(panels))
-    shown = "".join(f'      <div role="tabpanel" id="p-{i}" aria-labelledby="t-{i}"{"" if k == 0 else " hidden"}>\n{body}      </div>\n' for k, (i, _, body) in enumerate(panels))
+    tabs = panels = ""
+    for k, (job, name) in enumerate(JOBS):
+        figures = peak if job == "memory" else {e: m[job] for e, m in middle.items()}
+        off = "" if k == 0 else ' tabindex="-1"'
+        tabs += f'        <button type="button" role="tab" id="t-{job}" aria-controls="p-{job}" aria-selected="{str(k == 0).lower()}"{off}><span>{name}</span></button>\n'
+        panels += (f'      <div role="tabpanel" id="p-{job}" aria-labelledby="t-{job}"{"" if k == 0 else " hidden"}>\n'
+                   + (chart(figures, "MB", "more", "less") if job == "memory" else chart(figures, "ms", "slower", "faster")) + "      </div>\n")
     return f'''    <div class="top">
-      <h2>{ratio:.0f} times faster than Python on a real page</h2>
-      <p class="lead">That is the time to parse Wikipedia’s article on World War II, {real['bytes'] / 1e6:.1f} MB. bsoup and Beautiful Soup do the same jobs, and have to give the same answers. Each figure is the median of {len(real['ns']['bsoup'])} runs.</p>
-      <p><a class="go" href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How it was measured, and how to run it</a></p>
+      <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
+      <p class="lead">Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">
 {tabs}      </div>
-{shown}    </div>
+{panels}    </div>
+    <p class="note">bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of {len(real['ns']['bsoup'])} runs. <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">See how it was measured, and a 50 MB page</a>.</p>
 '''
 
 
@@ -111,7 +112,7 @@ def main():
     put("docs/benchmarks.md", machine_table(data, a.machine) + "\nEverything below is in milliseconds. " + STAR
         + "".join(f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}" for r in [real, made]))
     put("README.md", f"{title(real)}:\n\n{steps_table(real)}\nThe same page in other libraries:\n\n{shared_table(real)}\n{STAR}")
-    put("site/www/index.html", page(real, made))
+    put("site/www/index.html", page(real))
 
 
 if __name__ == "__main__":

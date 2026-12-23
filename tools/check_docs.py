@@ -7,6 +7,7 @@ usage: python3 tools/check_docs.py [--network]
 It takes the package from the last commit, so commit first. Needs `blood` and `git`.
 """
 import html
+import json
 import re
 import subprocess
 import sys
@@ -32,7 +33,12 @@ def samples(path):
 
 def site_samples():
     found = re.findall(r'<code class="blood">(.*?)</code>', (ROOT / SITE).read_text(), re.S)
-    return [html.unescape(re.sub(r"</?b>", "", code)) for code in found]
+    out = [html.unescape(re.sub(r"</?b>", "", code)) for code in found]
+    # What the page says broken markup turns into.
+    for pair in re.findall(r'<code class="before">(.*?)</code><code class="after">(.*?)</code>', (ROOT / SITE).read_text()):
+        before, after = (json.dumps(html.unescape(x)) for x in pair)
+        out.append(f"let s = bsoup.Soup.parse({before})?\nassert s.to_html(s.root()) == {after}\n")
+    return out
 
 
 def main():

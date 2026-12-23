@@ -316,6 +316,8 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
     let tags = Vec.filled(other.tag_names.texts.len(), NIL)
     let names = Vec.filled(other.attr_names.texts.len(), NIL)
     for c in mut cells {
+        // It isn't in this document's markup.
+        c.from = 0
         c.name = adopt_tag_name(mut s, mut tags, other, c.name)
         c.prefix = adopt_tag_name(mut s, mut tags, other, c.prefix)
         if c.kind is .Tag {

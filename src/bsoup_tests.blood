@@ -402,7 +402,7 @@ test "copies of part of a tree" {
     for n in [s.copy_tree(div), s.copy_tree(got(s.query_one("p")?)?), s.copy_tree(got(s.first_child(div))?)] {
         assert s.same_tree(n, n) && s.parent(n) is .None
         let moved = other.adopt(s, n)
-        assert other.to_html(moved) == s.to_html(n)
+        assert other.to_html(moved) == s.to_html(n) && other.position(moved) is .None
         assert other.descendants(moved).len() == s.descendants(n).len()
     }
     assert s.to_html(s.copy_tree(div)) == s.to_html(div) && s.to_html(twin) == html

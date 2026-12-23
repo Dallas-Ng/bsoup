@@ -360,11 +360,9 @@ priv fn write_string(mut out: Sink, s: Soup, at: u32, held: Span, f: Formatter, 
     put_str(mut out, closing)
 }
 
-/// Whether the name of `a` sorts after that of `b`.
+/// Whether the name of `a` sorts after that of `b`. `x` and `y` are their `AttrInfo.key`.
 @inline
-priv fn comes_after(s: Soup, a: AttrCell, b: AttrCell) -> bool {
-    let x = s.attr_info[a.name.to_u64()].key
-    let y = s.attr_info[b.name.to_u64()].key
+priv fn comes_after(s: Soup, a: AttrCell, x: u64, b: AttrCell, y: u64) -> bool {
     x > y || (x == y && names_compare(s, a, b) is .Greater)
 }
 
@@ -415,23 +413,24 @@ priv fn write_attrs(mut out: Sink, s: Soup, attrs: [AttrCell], o: DecodeOptions)
         end_run(mut out, mut run, s, o)
         return
     }
-    // They often are in order already.
-    let next: u64 = 1
-    while next < attrs.len() && !comes_after(s, attrs[next - 1], attrs[next]) { next += 1 }
-    if next >= attrs.len() {
+    if attrs.len() == 1 {
         let run = Run {}
-        for a in attrs { write_attr(mut out, mut run, s, a, o) }
+        write_attr(mut out, mut run, s, attrs[0], o)
         end_run(mut out, mut run, s, o)
         return
     }
-    let order: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
-    for i in 1..attrs.len() {
+    let order: [u64; 8] = [0; 8]
+    let keys: [u64; 8] = [0; 8]
+    for i in 0..attrs.len() {
+        let key = s.attr_info[attrs[i].name.to_u64()].key
         let k = i
-        while k > 0 && comes_after(s, attrs[order[k - 1]], attrs[i]) {
+        while k > 0 && comes_after(s, attrs[order[k - 1]], keys[k - 1], attrs[i], key) {
             order[k] = order[k - 1]
+            keys[k] = keys[k - 1]
             k -= 1
         }
         order[k] = i
+        keys[k] = key
     }
     let run = Run {}
     for i in 0..attrs.len() { write_attr(mut out, mut run, s, attrs[order[i]], o) }

@@ -31,19 +31,29 @@ priv fn steps_fit(o: Sink, d: [u8], from: u64, n: u64) -> bool {
 }
 
 /// Adds `d[from..to]`.
-@inline
+@inline(always)
 @overflow(wrap)
 priv fn put(mut o: Sink, d: [u8], from: u64, to: u64) {
+    // Most are short enough for one step.
+    if to - from <= STEP && from + STEP <= d.len() && o.len + STEP <= o.data.len() {
+        put_step(mut o, d, from, to - from)
+    } else {
+        put_steps(mut o, d, from, to)
+    }
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn put_steps(mut o: Sink, d: [u8], from: u64, to: u64) {
     let n = to - from
     if !steps_fit(o, d, from, n) {
         put_long(mut o, d, from, to)
         return
     }
+    let room: [u8] = o.data.slice_mut(o.len, o.len + n + STEP)
     let i: u64 = 0
     while i < n {
-        let v = std.simd.u8x32.load(d, from + i)
-        let room: [u8] = o.data.slice_mut(o.len + i, o.len + i + STEP)
-        std.simd.u8x32.store(v, mut room, 0)
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut room, i)
         i += STEP
     }
     o.len += n

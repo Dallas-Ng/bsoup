@@ -1,12 +1,13 @@
 namespace bsoup
 
-// Memo tables with an id below this belong to no compound.
-priv const MEMO_EDITABLE: u64 = 0
-priv const MEMO_DIRECTION: u64 = 1
+// The notes that belong to no part of the selector. The ids of its parts come after these.
+priv const NOTES_EDITABLE: u64 = 0
+priv const NOTES_DIRECTION: u64 = 1
+priv const NOTES_TEXT: u64 = 2
 
-// What a memo table says about a node. 0 is not known yet.
-priv const NO: u8 = 1
-priv const YES: u8 = 2
+// What the notes of a compound say about a node. 0 is not known yet.
+priv const NO: u32 = 1
+priv const YES: u32 = 2
 
 /// Matches one selector against one tree, remembering what it works out along the way.
 priv struct Matcher {
@@ -16,9 +17,15 @@ priv struct Matcher {
     root: u32
     // The element `:scope` means, or `NIL`.
     scope: u32
-    memo: Vec<Vec<u8>>
-    // For each nth test, one more than the place of each node, or 0 when not known.
-    places: Vec<Vec<u32>>
+    // The tag being searched. A page's nodes are numbered in order, so what is inside it nearly
+    // always has higher numbers, close together.
+    start: u32
+    // By the id of a part of the selector, what it has worked out about each node from `start` on.
+    // For a compound that is `YES` or `NO`, and for an nth test one more than the node's place.
+    notes: Vec<Vec<u32>> = []
+    // The same for the nodes before `start`, by id and node. A search of a small tag would
+    // otherwise need tables as long as the document.
+    far: Map<(u64, u32), u32> = Map.new()
     texts: Vec<TextIndex> = []
     langs: Vec<str> = []
     lang_of: Map<u32, u64> = Map.new()
@@ -109,22 +116,26 @@ priv fn matcher(sel: Selector, s: Soup, n: Node) -> Matcher {
     }
     let at_document = s.cells[n.at].kind is .Document
     if at_document { highest = tag_from(s, s.cells[n.at].first) }
-    let memo: Vec<Vec<u8>> = []
-    let places: Vec<Vec<u32>> = []
-    for _ in 0..sel.ids {
-        memo.push([])
-        places.push([])
-    }
-    Matcher { top, root: highest, scope: if at_document { highest } else { n.at }, memo, places }
+    Matcher { top, root: highest, scope: if at_document { highest } else { n.at }, start: n.at }
 }
 
+/// What the notes with this id say about the node at `at`, or 0.
 @inline
-priv fn recall(m: Matcher, id: u64, at: u32) -> u8 { if at.to_u64() < m.memo[id].len() { m.memo[id][at] } else { 0 } }
+priv fn recall(m: Matcher, id: u64, at: u32) -> u32 {
+    if at < m.start { return m.far.get_cloned((id, at)) ?? 0 }
+    let k = (at - m.start).to_u64()
+    if id < m.notes.len() && k < m.notes[id].len() { m.notes[id][k] } else { 0 }
+}
 
-@inline
-priv fn remember(mut m: Matcher, id: u64, at: u32, what: u8) {
-    if at.to_u64() >= m.memo[id].len() { m.memo[id].resize_u8(at.to_u64() + 1, 0) }
-    m.memo[id][at] = what
+priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
+    if at < m.start {
+        m.far.insert((id, at), what)
+        return
+    }
+    let k = (at - m.start).to_u64()
+    while m.notes.len() <= id { m.notes.push([]) }
+    while m.notes[id].len() <= k { m.notes[id].push(0) }
+    m.notes[id][k] = what
 }
 
 // Moving between tags
@@ -432,8 +443,7 @@ priv fn nth_holds(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> bool {
 priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
     let up = s.cells[at].parent
     if up == NIL { return if n.of.is_empty() || list_holds(mut m, s, at, n.of[0]) { 1 } else { 0 } }
-    if m.places[n.id].is_empty() { m.places[n.id] = Vec.filled(s.cells.len(), 0) }
-    if m.places[n.id][at] == 0 {
+    if recall(m, n.id, at) == 0 {
         let count: u32 = 0
         // By name in lower case. A tree, as for `Names.places`.
         let by_name: std.BTreeMap<str, u32> = std.BTreeMap.new()
@@ -444,18 +454,18 @@ priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
                     let name = std.text.ascii_lower_str(s.names.list[s.cells[i].name.to_u64()].text)
                     count = (by_name.get_cloned(name) ?? 0) + 1
                     by_name.insert(move name, count)
-                    m.places[n.id][i] = count + 1
+                    remember(mut m, n.id, i, count + 1)
                 } else if n.of.is_empty() || list_holds(mut m, s, i, n.of[0]) {
                     count += 1
-                    m.places[n.id][i] = count + 1
+                    remember(mut m, n.id, i, count + 1)
                 } else {
-                    m.places[n.id][i] = 1
+                    remember(mut m, n.id, i, 1)
                 }
             }
             i = if n.from_end { s.cells[i].prev } else { s.cells[i].next }
         }
     }
-    m.places[n.id][at].to_i64() - 1
+    recall(m, n.id, at).to_i64() - 1
 }
 
 /// Whether `at` is the top tag and has no text or tags beside it.
@@ -499,23 +509,27 @@ priv fn is_defined(s: Soup, at: u32) -> bool {
 /// All the text of a tree in one string, and which part of it each node holds. A template holds
 /// none; what is inside it comes later in the string, on its own.
 priv struct TextIndex {
-    flat: str
-    from: Vec<u64>
-    to: Vec<u64>
+    flat: str = ""
+    // From where to where. `NOTES_TEXT` has one more than the place of each node's span.
+    spans: Vec<(u64, u64)> = []
     // Where each text that was looked for starts.
     hits: Map<str, Vec<u64>> = Map.new()
 }
 
-priv fn index_text(s: Soup, top: u32) -> TextIndex {
-    let out = TextIndex { flat: "", from: Vec.filled(s.cells.len(), 0), to: Vec.filled(s.cells.len(), 0) }
+priv fn index_text(mut m: Matcher, s: Soup, top: u32) -> TextIndex {
+    let out = TextIndex {}
     let trees: Vec<u32> = [top]
     let t: u64 = 0
+    // The spans of the tags the walk is inside.
+    let open: Vec<u64> = []
     while t < trees.len() {
         let start = trees[t]
         t += 1
         let i = start
         loop {
-            out.from[i] = out.flat.len()
+            open.push(out.spans.len())
+            out.spans.push((out.flat.len(), 0))
+            remember(mut m, NOTES_TEXT, i, out.spans.len().to_u32())
             if is_template(s, i) {
                 let child = s.cells[i].first
                 while child != NIL {
@@ -527,10 +541,10 @@ priv fn index_text(s: Soup, top: u32) -> TextIndex {
                 continue
             }
             if is_content(s.cells[i].kind) { out.flat.push(s.cells[i].text) }
-            out.to[i] = out.flat.len()
+            out.spans[open.pop() ?? 0].1 = out.flat.len()
             while i != start && s.cells[i].next == NIL {
                 i = s.cells[i].parent
-                out.to[i] = out.flat.len()
+                out.spans[open.pop() ?? 0].1 = out.flat.len()
             }
             if i == start { break }
             i = s.cells[i].next
@@ -550,9 +564,16 @@ priv fn text_holds(mut m: Matcher, s: Soup, at: u32, t: TextTest) -> bool {
         }
         return false
     }
-    if m.texts.is_empty() { m.texts.push(index_text(s, m.top)) }
-    let from = m.texts[0].from[at]
-    let to = m.texts[0].to[at]
+    // What is being searched is enough, unless the selector asks about a tag around it.
+    if m.texts.is_empty() {
+        let index = index_text(mut m, s, m.start)
+        m.texts.push(move index)
+    }
+    if recall(m, NOTES_TEXT, at) == 0 {
+        let index = index_text(mut m, s, m.top)
+        m.texts = [move index]
+    }
+    let (from, to) = m.texts[0].spans[recall(m, NOTES_TEXT, at) - 1]
     for text in t.texts {
         if text.is_empty() { return true }
         let k = m.texts[0].hits.index_of_opt(text) ?? NOWHERE

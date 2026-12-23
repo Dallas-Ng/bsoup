@@ -2,6 +2,6 @@
 Package {
     name: "bench"
     entry: "bench.main"
-    deps: [Dep { name: "bsoup" }]
+    deps: [Dep { name: "bsoup" }, Dep { name: "regex", source: .Blood, caps: [] }]
     caps: [.Clock, .Env, .Fs, .Stdio]
 }

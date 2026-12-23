@@ -98,8 +98,6 @@ priv const IS_DISABLED: u32 = 0x2000
 /// A compiled CSS selector. Compile once to use it on many documents.
 pub struct Selector {
     priv list: SelectorList
-    // One more than the highest id in `list`.
-    priv ids: u64
 }
 
 /// Compiles `text`. Everything Soup Sieve supports for HTML works, except custom selectors.
@@ -108,7 +106,7 @@ pub fn Selector.compile(text: str) -> Selector fails { SelectorError } { Selecto
 /// `compile`, with the namespaces that prefixes such as `html|a` stand for. Every tag that this
 /// parser makes is in `http://www.w3.org/1999/xhtml`.
 pub fn Selector.compile_with(text: str, namespaces: Map<str, str>) -> Selector fails { SelectorError } {
-    let ids = MEMO_DIRECTION
+    let ids = NOTES_TEXT
     let budget = MAX_PARTS
     let list = parse_selectors(text.replace("\0", "\u{fffd}"), .Plain, namespaces, mut ids, mut budget)?
     // The default namespace applies even where no tag is written.
@@ -117,7 +115,7 @@ pub fn Selector.compile_with(text: str, namespaces: Map<str, str>) -> Selector f
             if !c.tagged && uri != XHTML { c.never = true }
         }
     }
-    Selector { list, ids: ids + 1 }
+    Selector { list }
 }
 
 /// Escapes `ident` so it can go into a selector as a name: `Selector.escape("1a")` is `\31 a`.

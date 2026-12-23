@@ -258,9 +258,9 @@ priv fn is_first_legend(s: Soup, at: u32) -> bool {
 /// Whether `contenteditable` on `at` or around it makes it editable.
 priv fn is_editable(mut m: Matcher, s: Soup, at: u32) -> bool {
     let i = at
-    let answer: u8 = 0
+    let answer: u32 = 0
     loop {
-        answer = recall(m, MEMO_EDITABLE, i)
+        answer = recall(m, NOTES_EDITABLE, i)
         if answer == 0 && has_css_attr(s, i, "contenteditable") {
             let state = keyword(s, i, "contenteditable")
             if state.is_empty() || state == "true" || state == "plaintext-only" { answer = YES }
@@ -277,7 +277,7 @@ priv fn is_editable(mut m: Matcher, s: Soup, at: u32) -> bool {
     }
     let j = at
     loop {
-        remember(mut m, MEMO_EDITABLE, j, answer)
+        remember(mut m, NOTES_EDITABLE, j, answer)
         if j == i { break }
         j = parent_tag(s, j)
         continue

@@ -119,8 +119,8 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
     ""
 }
 
-priv const LTR: u8 = 1
-priv const RTL: u8 = 2
+priv const LTR: u32 = 1
+priv const RTL: u32 = 2
 
 /// The inputs whose `value` isn't text to read.
 priv const TYPES_WITHOUT_DIRECTION: [str; 12] = [
@@ -128,11 +128,11 @@ priv const TYPES_WITHOUT_DIRECTION: [str; 12] = [
 ]
 
 /// `LTR` or `RTL`.
-priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u8 {
+priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u32 {
     let i = at
-    let answer: u8 = 0
+    let answer: u32 = 0
     loop {
-        answer = recall(m, MEMO_DIRECTION, i)
+        answer = recall(m, NOTES_DIRECTION, i)
         if answer == 0 { answer = own_direction(s, i) }
         if answer != 0 { break }
         let up = parent_tag(s, i)
@@ -145,7 +145,7 @@ priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u8 {
     }
     let j = at
     loop {
-        remember(mut m, MEMO_DIRECTION, j, answer)
+        remember(mut m, NOTES_DIRECTION, j, answer)
         if j == i { break }
         j = parent_tag(s, j)
         continue
@@ -154,7 +154,7 @@ priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u8 {
 }
 
 /// The direction `at` sets for itself, or 0 when it takes its parent's.
-priv fn own_direction(s: Soup, at: u32) -> u8 {
+priv fn own_direction(s: Soup, at: u32) -> u32 {
     let dir = keyword(s, at, "dir")
     if dir == "ltr" { return LTR }
     if dir == "rtl" { return RTL }
@@ -184,7 +184,7 @@ priv fn own_direction(s: Soup, at: u32) -> u8 {
 }
 
 /// The direction of the first character that has one.
-priv fn text_direction(text: str) -> Option<u8> {
+priv fn text_direction(text: str) -> Option<u32> {
     for c in text.chars() {
         let n: u32 = c
         if n < 0x41 { continue }
@@ -194,7 +194,7 @@ priv fn text_direction(text: str) -> Option<u8> {
             let mid = lo + (hi - lo) / 2
             if BIDI_STARTS[mid] <= n { lo = mid + 1 } else { hi = mid }
         }
-        if BIDI_KINDS[lo - 1] != 0 { return .Some(BIDI_KINDS[lo - 1]) }
+        if BIDI_KINDS[lo - 1] != 0 { return .Some(BIDI_KINDS[lo - 1].to_u32()) }
     }
     .None
 }

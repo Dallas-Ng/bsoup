@@ -2,7 +2,7 @@ namespace bench
 
 /// Each step's best time in nanoseconds, with a count that has to match Python's.
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails {
-    std.sys.IoError, std.Malformed, bsoup.ParseError, bsoup.SelectorError,
+    std.sys.IoError, std.Malformed, bsoup.ParseError, bsoup.SelectorError, regex.Refused,
 } {
     let args = std.os.args()
     let page = std.sys.Fs.read_text(args[0])?
@@ -13,7 +13,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdi
         let s = bsoup.Soup.new()
         for k in 0..STEPS.len() {
             let start = std.sys.Clock.now()
-            if k == 0 { s = bsoup.Soup.parse(page)? } else { counts[k] = run(s, k)? }
+            if k == 0 { s = bsoup.Soup.parse(page)? } else { counts[k] = run(s, STEPS[k])? }
             best[k] = std.num.min(best[k], std.sys.Clock.now() - start)
             if k == 0 { counts[0] = s.descendants(s.root()).len() }
         }
@@ -24,15 +24,78 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdi
     0
 }
 
-priv const STEPS: [str; 6] = ["parse", "find_all", "select", "text", "print", "prettify"]
+priv const STEPS: [str; 12] = [
+    "parse", "find_all", "find_regex", "select", "select_hard", "links", "cards", "tables", "comments", "text", "print",
+    "prettify",
+]
 
-priv fn run(s: bsoup.Soup, step: u64) -> u64 fails { bsoup.SelectorError } {
+priv fn run(s: bsoup.Soup, step: str) -> u64 fails { bsoup.SelectorError, regex.Refused } {
     let root = s.root()
     match step {
-        1 => s.find_all_tags(root, "a").len()
-        2 => s.select(root, "div p > a[href]:not(.external)")?.len()
-        3 => s.text(root).len()
-        4 => s.to_html(root).len()
+        "find_all" => s.find_all_tags(root, "a").len()
+        "find_regex" => {
+            let f = bsoup.Filter.tag("a").with_attr_rule("href", bsoup.Rule.regex("^https?://")?)
+            s.find_all(root, f).len()
+        }
+        "select" => s.select(root, "div p > a[href]:not(.external)")?.len()
+        "select_hard" => s.select(root, "section:has(> h2[id]) p:nth-of-type(2n+1):not(.note, :empty)")?.len()
+        "links" => links(s)?
+        "cards" => cards(s)?
+        "tables" => tables(s)
+        "comments" => comments(s)?
+        "text" => s.text(root).len()
+        "print" => s.to_html(root).len()
         _ => s.prettify(root).len()
     }
+}
+
+// Whole jobs, as a scraper would write them. Each returns how many bytes it collected.
+
+priv fn links(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
+    let total: u64 = 0
+    for a in s.select(s.root(), "a[href]")? { total += (s.attr(a, "href") ?? "").len() + s.text(a).len() }
+    total
+}
+
+/// The number, name, price and tags of every product card.
+priv fn cards(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
+    let name = bsoup.Selector.compile("h3 > a")?
+    let price = bsoup.Selector.compile("span.price")?
+    let tag = bsoup.Selector.compile(".tags li")?
+    let total: u64 = 0
+    for card in s.select(s.root(), "article.product:not(.sold-out)")? {
+        total += (s.attr(card, "data-sku") ?? "").len()
+        if name.select_one(s, card) is .Some(n) { total += s.text(n).len() }
+        if price.select_one(s, card) is .Some(n) { total += s.text(n).len() }
+        for n in tag.select(s, card) { total += s.text(n).len() }
+    }
+    total
+}
+
+/// Every table as rows of cells.
+priv fn tables(s: bsoup.Soup) -> u64 {
+    let cell = bsoup.Filter.tags(["td", "th"])
+    let total: u64 = 0
+    for table in s.find_all(s.root(), bsoup.Filter.tag("table").with_class("data")) {
+        for row in s.find_all_tags(table, "tr") {
+            let cells: Vec<str> = []
+            for c in s.find_all(row, cell) { cells.push(s.text_with(c, "", true)) }
+            total += std.text.join(cells, ",").len()
+        }
+    }
+    total
+}
+
+/// Who wrote each comment, how many comments it is inside, and what it says.
+priv fn comments(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
+    let around = bsoup.Filter.tag("li").with_class("comment")
+    let user = bsoup.Selector.compile(":scope > .meta > a.user")?
+    let body = bsoup.Selector.compile(":scope > .body")?
+    let total: u64 = 0
+    for c in s.select(s.root(), "li.comment")? {
+        total += s.find_parents(c, around).len()
+        if user.select_one(s, c) is .Some(n) { total += s.text(n).len() }
+        if body.select_one(s, c) is .Some(n) { total += s.text_with(n, " ", true).len() }
+    }
+    total
 }

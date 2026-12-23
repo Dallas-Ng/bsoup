@@ -109,7 +109,7 @@ def page(real):
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of {len(real['ns']['bsoup'])} runs.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark, and what it doesn’t show</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">

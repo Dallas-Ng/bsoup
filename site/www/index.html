@@ -37,7 +37,7 @@ h1, h2 { font-weight: 700; letter-spacing: -.032em; line-height: 1.05; text-wrap
 h1 { font-size: clamp(46px, 6.05vw, 88px) } h1 em { font-style: normal }
 h2 { font-size: clamp(31px, 2.8vw, 40px) }
 h3 { font-size: 18px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3 }
-p { text-wrap: pretty }
+p { text-wrap: pretty } p a { white-space: nowrap }
 .skip { position: absolute; left: -999px } .skip:focus { left: 24px; top: 12px; background: var(--mark); color: var(--on); padding: 8px 12px; z-index: 5 }
 
 nav { display: flex; align-items: center; gap: 28px; padding: 20px 0 }
@@ -141,9 +141,11 @@ thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { bor
 .next { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
 .next span { text-wrap: balance } .next a { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; min-height: 176px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); text-decoration: none; color: var(--soft); transition: border-color .15s, background .15s }
 .next a:hover { border-color: var(--mark); background: #1d2025 } .next b { color: var(--ink); font-size: 21px; font-weight: 650; letter-spacing: -.018em; line-height: 1.2; text-wrap: balance }
-.next em { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-style: normal; font-weight: 600; color: var(--red) }
-.next em::after { content: ""; width: 18px; height: 12px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 6h16M11 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .15s }
-@media (hover: hover) and (pointer: fine) { .next a:hover em::after { transform: translateX(4px) } }
+.go { display: grid; justify-items: start; margin-top: 4px } .go a { padding: 8px 0; text-decoration: none }
+.next em { margin-top: 14px }
+.next em, .go a { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; color: var(--red) }
+.next em::after, .go a::after { content: ""; width: 18px; height: 12px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 6h16M11 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .15s }
+@media (hover: hover) and (pointer: fine) { .next a:hover em::after, .go a:hover::after { transform: translateX(4px) } }
 
 /* Goes along while the visitor steps through the matches. */
 .trip { position: fixed; z-index: 4; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: #23262c; box-shadow: 0 12px 40px #000a; transition: opacity .2s, transform .25s cubic-bezier(.23, 1, .32, 1), visibility .2s }
@@ -271,7 +273,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
     <div class="about stay">
       <h2>From a web page to the data in it</h2>
       <p>Collect prices, links or tables from sites with no API, or clean up HTML you already have. bsoup does every step after the download.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/guide.md">Read the guide</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/guide.md">Read the guide</a></p>
     </div>
     <table class="job">
       <tbody>
@@ -291,7 +293,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
       <h2>32 times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same 2.1 MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of 3 runs.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark, and what it doesn’t show</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">
@@ -382,8 +384,8 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
   <div class="wrap row">
     <div class="about stay">
       <h2>If you know Beautiful Soup, you know this</h2>
-      <p>The steps are the same, and most names are close to the ones you use. <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md">See what every Python call is here</a>.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/tree/main/examples">More examples, on GitHub</a></p>
+      <p>The steps are the same, and most names are close to the ones you use.</p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md">Compare every call</a><a href="https://github.com/Dallas-Ng/bsoup/tree/main/examples">More examples</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="Examples">
@@ -499,7 +501,7 @@ assert s.text(s.root()) == "Суп"
     <div class="about stay">
       <h2>Tested against Beautiful Soup itself</h2>
       <p>A script makes up random, broken pages, gives each to bsoup and <a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a>, and compares the answers exactly. A full run is 100,000 cases for each suite.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md">How we test, and what it can’t show</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md">How we test</a></p>
     </div>
     <div>
       <table>
@@ -522,7 +524,7 @@ assert s.text(s.root()) == "Суп"
     <div class="about stay">
       <h2>Made for pages you don’t trust</h2>
       <p>A scraper reads whatever a stranger’s server sends. bsoup is built to do that without putting your program at risk.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/SECURITY.md">Read the security notes</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/SECURITY.md">Read the security notes</a></p>
     </div>
     <div class="facts">
       <div><h3>No access to your files or network</h3><p><a href="https://github.com/anomalyco/blood">Blood</a> makes a package ask for that, and bsoup asks for nothing. You <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md">download the page</a>, and bsoup reads it.</p></div>
@@ -538,7 +540,7 @@ assert s.text(s.root()) == "Суп"
     <div class="about stay">
       <h2>What it doesn’t do</h2>
       <p>Know these before you choose it.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md#differences">Every difference from Beautiful Soup</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md#differences">See every difference</a></p>
     </div>
     <table>
       <tbody>

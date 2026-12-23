@@ -333,17 +333,17 @@ priv struct Parser {
     attr_words: Vec<Word>
 }
 
-/// A short name as `name_word` gives it, and its number.
+/// A name as `name_word` or `long_word` gives it, and its number.
 @derive(Copy)
 priv struct Word {
     word: u64 = 0
     id: u32 = 0
 }
 
-/// Remembers a name that has just been looked up, if it is short.
+/// Remembers a name that has just been looked up.
 priv fn learn(mut words: Vec<Word>, name: view str, id: u32) {
-    if name.len() >= 8 { return }
-    let word = first_bytes(name) | (0xffffffffffffffff << (name.len() * 8))
+    let d: [u8] = name
+    let word = if d.len() < 8 { first_bytes(name) | (0xffffffffffffffff << (d.len() * 8)) } else { long_word(d, 0, d.len()) }
     words[word_place(word)] = Word { word, id }
 }
 
@@ -352,6 +352,25 @@ priv fn learn(mut words: Vec<Word>, name: view str, id: u32) {
 priv fn learnt(words: Vec<Word>, word: u64) -> u32 {
     let w = words[word_place(word)]
     if w.word == word { w.id } else { NIL }
+}
+
+/// What stands for the name from `from` to `to` when it has eight bytes or more. Several names can share
+/// one, but none does with a short name, whose top bit is always set.
+@inline
+priv fn long_word(d: [u8], from: u64, to: u64) -> u64 {
+    let last = std.bytes.load_u64_le(d, to - 8)
+    (std.bytes.load_u64_le(d, from) ^ last.wrapping_mul(0x9e3779b97f4a7c15)) & 0x7fffffffffffffff
+}
+
+/// The number for the attribute name of eight bytes or more at `k`, or `NIL` if it has to be looked up.
+@inline(never)
+priv fn Parser.long_name(p: Parser, d: [u8], k: u64) -> u32 {
+    let to = k + 8
+    while to < d.len() && to < k + SPAN && d[to] != '=' { to += 1 }
+    let id = learnt(p.attr_words, long_word(d, k, to))
+    if id == NIL { return NIL }
+    let want: [u8] = p.build.soup.attr_names.texts[id.to_u64()]
+    if d[k..to] == want { id } else { NIL }
 }
 
 @inline
@@ -686,20 +705,26 @@ priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
     .Some(AttrSpan { name_to, value_from: NOWHERE, value_to: NOWHERE, has_reference: false, end: skip_filler(src, name_to) })
 }
 
-/// Reads attributes from `i` on for as long as each is ` name="value"`, with a short name seen before and
+/// Reads attributes from `i` on for as long as each is ` name="value"`, with a name seen before and
 /// no references in the value. Nearly all are, so this does no more than it has to. Returns where it
 /// stopped, for `usual_attr` and `attr_at` to go on from.
 @inline(never)
 priv fn Parser.usual_attrs(mut p: Parser, d: [u8], i: u64) -> u64 {
     if !p.dead.is_empty() { return i }
     let k = i
-    while k + SPAN * 2 <= d.len() && d[k - 1] == ' ' {
+    while k + SPAN * 3 <= d.len() && d[k - 1] == ' ' {
         let word = std.bytes.load_u64_le(d, k)
         let equals = same_bytes(word, '=')
-        if equals == 0 { break }
-        let name = learnt(p.attr_words, name_word(word, equals))
+        let name = NIL
+        let from = k + 2
+        if equals != 0 {
+            name = learnt(p.attr_words, name_word(word, equals))
+            from += equals.trailing_zeros() / 8
+        } else {
+            name = p.long_name(d, k)
+            if name != NIL { from += p.build.soup.attr_names.texts[name.to_u64()].len() }
+        }
         if name == NIL { break }
-        let from = k + equals.trailing_zeros() / 8 + 2
         if d[from - 1] != '"' || p.build.soup.attr_info[name.to_u64()].tag == p.tag { break }
         let close = from
         loop {

@@ -67,6 +67,7 @@ mark::before { content: ""; position: absolute; inset: .02em 0 0; z-index: -1; b
 .wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); padding: 24px; text-align: center }
 .live .wait, .wait[hidden] { display: none }
 
+main > .wrap { padding-bottom: clamp(40px, 5vw, 72px) }
 section { padding: clamp(72px, 9vw, 128px) 0 }
 .top { display: grid; gap: 18px; margin-bottom: clamp(32px, 4vw, 56px) }
 .band { background: var(--band) }
@@ -152,8 +153,8 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
 <header class="wrap">
   <nav aria-label="Main">
     <a class="name" href="#main">bsoup</a>
-    <a class="far" href="#scrape">Try it</a>
     <a class="far" href="#speed">Speed</a>
+    <a class="far" href="#scrape">Try it</a>
     <a class="far" href="#use">Code</a>
     <a href="#start">Get started</a>
     <a href="https://github.com/Dallas-Ng/bsoup">GitHub</a>
@@ -184,45 +185,6 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
     <p class="wait" id="error" role="alert" hidden></p>
   </div>
 </div>
-
-<section id="scrape">
-  <div class="wrap">
-    <div class="top">
-      <h2>Scrape a real page, right here</h2>
-      <p class="lead">bsoup runs in your browser as WebAssembly. The page comes straight to you, and nothing you open is sent anywhere.</p>
-    </div>
-    <div class="scraper">
-      <form id="scraper">
-        <div>
-          <div class="ask">
-            <label>Wikipedia article or web address<input type="text" id="from" value="World War II" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
-            <button class="button main" type="submit">Scrape</button>
-          </div>
-          <div class="tries">
-            <button type="button" data-from="Soup">Soup</button>
-            <button type="button" data-from="List of chemical elements">Chemical elements</button>
-            <button type="button" id="made">A 10 MB page</button>
-            <button type="button" id="open">Open a file</button>
-            <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" hidden>
-          </div>
-        </div>
-        <div>
-          <label>What to find<input type="text" id="css" value="h2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
-          <div class="tries">
-            <button type="button" data-css="h2">h2</button>
-            <button type="button" data-css="a[href]">a[href]</button>
-            <button type="button" data-css="img[src]">img[src]</button>
-            <button type="button" data-css="tr:has(th) > td:first-of-type">tr:has(th) &gt; td:first-of-type</button>
-          </div>
-        </div>
-      </form>
-      <div class="report">
-        <p class="sum" id="sum" role="status"><span class="big">Ready when you are</span>Press Scrape to download the article and search it.</p>
-        <ol class="results" id="results" tabindex="0" aria-label="What was found"></ol>
-      </div>
-    </div>
-  </div>
-</section>
 
 <section id="speed" class="band">
   <div class="wrap speed">
@@ -290,7 +252,46 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
   </div>
 </section>
 
-<section id="tough">
+<section id="scrape">
+  <div class="wrap">
+    <div class="top">
+      <h2>Scrape a real page, right here</h2>
+      <p class="lead">bsoup runs in your browser as WebAssembly. The page comes straight to you, and nothing you open is sent anywhere.</p>
+    </div>
+    <div class="scraper">
+      <form id="scraper">
+        <div>
+          <div class="ask">
+            <label>Wikipedia article or web address<input type="text" id="from" value="World War II" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+            <button class="button main" type="submit">Scrape</button>
+          </div>
+          <div class="tries">
+            <button type="button" data-from="Soup">Soup</button>
+            <button type="button" data-from="List of chemical elements">Chemical elements</button>
+            <button type="button" id="made">A 10 MB page</button>
+            <button type="button" id="open">Open a file</button>
+            <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" hidden>
+          </div>
+        </div>
+        <div>
+          <label>What to find<input type="text" id="css" value="h2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+          <div class="tries">
+            <button type="button" data-css="h2">h2</button>
+            <button type="button" data-css="a[href]">a[href]</button>
+            <button type="button" data-css="img[src]">img[src]</button>
+            <button type="button" data-css="tr:has(th) > td:first-of-type">tr:has(th) &gt; td:first-of-type</button>
+          </div>
+        </div>
+      </form>
+      <div class="report">
+        <p class="sum" id="sum" role="status"><span class="big">Ready when you are</span>Press Scrape to download the article and search it.</p>
+        <ol class="results" id="results" tabindex="0" aria-label="What was found"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tough" class="band">
   <div class="wrap">
     <div class="top">
       <h2>Pages made to break a parser</h2>
@@ -306,7 +307,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
   </div>
 </section>
 
-<section id="use" class="band">
+<section id="use">
   <div class="wrap">
     <div class="top">
       <h2>Small jobs stay small</h2>
@@ -393,7 +394,7 @@ assert s.text(s.root()) == "Суп"
   </div>
 </section>
 
-<section id="same">
+<section id="same" class="band">
   <div class="wrap">
     <div class="top"><h2>The same soup, checked against the original</h2></div>
     <div class="facts">

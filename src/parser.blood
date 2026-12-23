@@ -153,10 +153,15 @@ priv fn Builder.mix(mut b: Builder) {
     b.mixed = true
 }
 
-/// Adds the pending text as a node of kind `kind`. Blank text shrinks to one newline or space
-/// outside `<pre>` and `<textarea>`.
+/// Adds the pending text, if there is any, as a node of kind `kind`.
+@inline
 priv fn Builder.flush(mut b: Builder, kind: Kind) {
-    if !b.pending { return }
+    if b.pending { b.add_pending(kind) }
+}
+
+/// Adds the pending text. Blank text shrinks to one newline or space outside `<pre>` and `<textarea>`.
+@inline(never)
+priv fn Builder.add_pending(mut b: Builder, kind: Kind) {
     b.pending = false
     let held = Span { at: b.from.to_u32(), len: (b.to - b.from).to_u32() }
     if b.mixed {
@@ -172,8 +177,19 @@ priv fn Builder.flush(mut b: Builder, kind: Kind) {
     }
     let real = kind
     if kind is .Text && !b.containers.is_empty() { real = b.containers[b.containers.len() - 1] }
-    let at = add_string(mut b.soup, real, held)
-    link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
+    let _ = b.add_node(Cell { kind: real, held })
+}
+
+/// Adds a node as the last child of the innermost open tag.
+@inline
+priv fn Builder.add_node(mut b: Builder, node: Cell) -> u32 {
+    let at = b.soup.cells.len().to_u32()
+    let parent = b.stack[b.stack.len() - 1]
+    let prev = b.soup.cells[parent].last
+    b.soup.cells[parent].last = at
+    if prev == NIL { b.soup.cells[parent].first = at } else { b.soup.cells[prev].next = at }
+    b.soup.cells.push(Cell { parent, prev, ..node })
+    at
 }
 
 /// `held`, or one newline or space when that is all there is in it.
@@ -181,6 +197,7 @@ priv fn shrink_blank(mut s: Soup, held: Span) -> Span {
     let newline = NOWHERE
     let space = NOWHERE
     let b: [u8] = s.pool
+    if held.len > 0 && b[held.at.to_u64()] > ' ' { return held }
     for i in held.at.to_u64()..(held.at.to_u64() + held.len.to_u64()) {
         let c = b[i]
         if c == '\n' {
@@ -219,15 +236,22 @@ priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, start: u64) -> bo
             }
         }
     }
-    let at = add_tag(mut b.soup, name, from)
-    b.soup.cells[at].from = start.to_u32() + 1
+    let many = b.soup.attrs.len() - from
+    if many > 0 { type_attrs(mut b.soup, name, from) }
+    let texts = b.soup.tags[k].texts
+    let at = b.add_node(Cell {
+        kind: .Tag,
+        name,
+        held: Span { at: from.to_u32(), len: many.to_u32() },
+        texts,
+        can_be_void: b.soup.tags[k].is_void,
+        from: start.to_u32() + 1,
+    })
     b.soup.tags[k].tags.push(at)
-    link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
     b.stack.push(at)
     b.tallies[k].open += 1
     if b.soup.tags[k].keeps_space { b.preserving += 1 }
-    let kind = b.soup.tags[k].texts
-    if !(kind is .Text) { b.containers.push(kind) }
+    if !(texts is .Text) { b.containers.push(texts) }
     true
 }
 
@@ -284,20 +308,10 @@ priv fn Builder.close_tag(mut b: Builder, name: u32) {
     }
 }
 
-/// Links a detached node as the last child of `parent`.
-@inline
-priv fn link_last(mut s: Soup, parent: u32, at: u32) {
-    let prev = s.cells[parent].last
-    s.cells[at].parent = parent
-    s.cells[at].prev = prev
-    if prev == NIL { s.cells[parent].first = at } else { s.cells[prev].next = at }
-    s.cells[parent].last = at
-}
-
 priv struct Parser {
     build: Builder
-    // The `<script>` or `<style>` whose text is being read, or empty.
-    raw_tag: str = ""
+    // The name of the `<script>` or `<style>` whose text is being read, or `NO_NAME`.
+    raw_tag: u32 = NO_NAME
     // Where the last `>` is.
     last_gt: u64
     // What a search has already failed to find in the rest of the input. The scan only moves
@@ -352,27 +366,30 @@ priv fn Parser.find_gt(p: Parser, src: str, from: u64) -> Option<u64> {
 /// construct the end of the input cuts short. This follows `HTMLParser.goahead` step by step,
 /// including where it gives up on a stray `&`, so the trees agree on broken markup too.
 priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails { ParseError } {
-    let n = src.len()
+    let d: [u8] = src
+    let n = d.len()
     let i = from
     while i < n {
-        let j = n
-        if p.raw_tag.is_empty() {
-            j = std.bytes.find_byte2(src, i, n, '&', '<')
-        } else {
-            let close = find_raw_close(src, i, p.raw_tag)
+        if p.raw_tag != NO_NAME {
+            let close = find_raw_close(src, i, p.build.soup.tag_names.texts[p.raw_tag.to_u64()])
             if close == NOWHERE { break }
-            j = close
+            if i < close { p.build.push_markup(i, close) }
+            i = close
+        } else if d[i] != '<' {
+            let end = text_end(d, i)
+            if i < end { p.build.push_markup(i, end) }
+            i = end
+            if i == n { break }
         }
-        if i < j { p.build.push_markup(i, j) }
-        i = j
-        if i == n { break }
-        if src.byte(i) == '<' {
-            let next = peek(src, i + 1)
+        if d[i] == '<' {
+            let next = if i + 1 < n { d[i + 1] } else { 0 }
             let k: Option<u64> = .None
             if std.text.is_ascii_alpha(next) {
                 k = p.start_tag(src, i)
             } else if next == '/' {
-                k = p.end_tag(src, i)
+                // Most end tags close the last one that opened.
+                k = if p.raw_tag == NO_NAME { p.build.closes_last(d, i) } else { .None }
+                if k is .None { k = p.end_tag(src, i) }
             } else if next == '!' {
                 k = p.declaration(src, i)?
             } else if next == '?' {
@@ -432,11 +449,22 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
             break
         }
     }
-    if last && i < n && p.raw_tag.is_empty() {
+    if last && i < n && p.raw_tag == NO_NAME {
         p.build.push_markup(i, n)
         i = n
     }
     i
+}
+
+/// The first `&` or `<` at or after `from`, or the end.
+@inline
+priv fn text_end(d: [u8], from: u64) -> u64 {
+    if from + SPAN <= d.len() {
+        let v = std.simd.u8x32.load(d, from)
+        let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('<')) | (v == std.simd.u8x32.splat('&')))
+        if marks != 0 { return from + marks.trailing_zeros().to_u64() }
+    }
+    std.bytes.find_byte2(d, from, d.len(), '&', '<')
 }
 
 /// Where the end tag that closes `<name>` starts, or `NOWHERE`.
@@ -815,7 +843,7 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
         }
         p.build.start_tag(id, from, i)
         // Unlike a `<template>`, these hold no tags.
-        if p.build.soup.tags[id.to_u64()].texts is .Script | .Stylesheet { p.raw_tag = p.build.soup.tag_names.texts[id.to_u64()].clone() }
+        if p.build.soup.tags[id.to_u64()].texts is .Script | .Stylesheet { p.raw_tag = id }
         return .Some(k + 1)
     }
     if b == '=' || std.text.is_ascii_alpha(b) { return p.unfinished(src, name_to, from) }
@@ -873,15 +901,13 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
 }
 
 /// Reads the end tag at `i` and returns the offset after it, or `None` when it has no `>`.
+@inline(never)
 priv fn Parser.end_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
-    let d: [u8] = src
-    // Most end tags close the last one that opened.
-    if p.raw_tag.is_empty() && p.build.closes_last(d, i) is .Some(end) { return .Some(end) }
     let .Some(gt) = p.find_gt(src, i + 1) else { return .None }
     // Inside a script the scan only stops at the matching end tag, so this one closes it.
-    if !p.raw_tag.is_empty() {
-        let name = std.mem.take(mut p.raw_tag)
-        p.build.end_tag(name)
+    if p.raw_tag != NO_NAME {
+        p.build.close_tag(p.raw_tag)
+        p.raw_tag = NO_NAME
         return .Some(gt + 1)
     }
     let from = skip_space(src, i + 2)

@@ -8,17 +8,23 @@
 <meta property="og:title" content="bsoup: Beautiful Soup for Blood">
 <meta property="og:description" content="Parse any HTML in Blood, find what you need with CSS selectors, edit it and print it again.">
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315171b'/%3E%3Cpath d='M12 9l-6 7 6 7M20 9l6 7-6 7' fill='none' stroke='%23ffd54a' stroke-width='3.4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315171b'/%3E%3Cpath d='M12 9l-6 7 6 7M20 9l6 7-6 7' fill='none' stroke='%23f23b53' stroke-width='3.4'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://dallas-ng.github.io/bsoup/">
+<link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: "Schibsted Grotesk"; src: url(fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2"); font-weight: 400 900; font-display: swap }
 @font-face { font-family: "IBM Plex Mono"; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap }
 @font-face { font-family: "IBM Plex Mono"; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap }
-:root { --ink: #15171b; --soft: #565d68; --line: #dfe2e7; --band: #f2f4f6; --mark: #ffd54a; --night: #15171b; --panel: #1c1f24; --pale: #eceef1; --mute: #9ba2ad;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace }
+/* System fonts sized like ours, so nothing moves when ours arrive. */
+@font-face { font-family: "Body stand-in"; src: local("Arial"), local("Roboto"), local("Liberation Sans"); font-weight: 400 599; size-adjust: 104.32%; ascent-override: 93.61%; descent-override: 24.71%; line-gap-override: 0% }
+@font-face { font-family: "Body stand-in"; src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"); font-weight: 600 900; size-adjust: 101.96%; ascent-override: 95.78%; descent-override: 25.29%; line-gap-override: 0% }
+@font-face { font-family: "Mono stand-in"; src: local("Menlo"), local("Courier New"), local("Roboto Mono"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0% }
+:root { --ink: #15171b; --soft: #565d68; --line: #dfe2e7; --band: #f2f4f6; --mark: #f23b53; --red: #c0142d; --night: #15171b; --panel: #1c1f24; --pale: #eceef1; --mute: #9ba2ad;
+  --mono: "IBM Plex Mono", "Mono stand-in", ui-monospace, Menlo, monospace }
 * { box-sizing: border-box }
 html { scroll-behavior: smooth; scroll-padding-top: 24px }
-body { margin: 0; font: 400 17px/1.55 "Schibsted Grotesk", system-ui, sans-serif; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased }
+body { margin: 0; font: 400 17px/1.55 "Schibsted Grotesk", "Body stand-in", system-ui, sans-serif; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased }
 .wrap { width: min(1280px, 100% - 48px); margin-inline: auto }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px }
 a:hover { text-decoration-thickness: 2px }
@@ -38,8 +44,17 @@ nav .name { font: 500 20px/1 var(--mono); letter-spacing: -.03em; margin-right: 
 
 .hero { padding: 22px 0 26px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px 64px; align-items: end }
 h1 { font-size: clamp(44px, 6.1vw, 84px) }
-mark { display: inline-block; line-height: .98; background: var(--mark); color: inherit; border-radius: .09em; padding: 0 .09em .05em; margin: 0 -.05em }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px }
+mark { position: relative; isolation: isolate; display: inline-block; line-height: .98; background: none; color: inherit; padding: 0 .09em .05em; margin: 0 -.05em }
+mark::before { content: ""; position: absolute; inset: .02em 0 0; z-index: -1; background: var(--mark); filter: url(#rough) }
+.go::after { content: " ↗"; font-family: var(--mono) }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 22px }
+.tabs button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); cursor: pointer; font: 500 14px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase }
+.tabs button span { display: block; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.tabs button:hover { color: var(--ink) }
+.tabs [aria-selected=true] { color: var(--ink) } .tabs [aria-selected=true] span { border-bottom: 3px solid var(--mark); padding-bottom: 4px }
+.night .tabs button { color: var(--mute) } .night .tabs [aria-selected=true] { color: var(--pale) }
+.install { margin-top: 14px } .install .copy { margin-top: 6px } .install .copy pre { background: var(--band); color: var(--ink) }
+.links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 10px } .links a { padding: 8px 0; color: var(--red); font-weight: 600; text-decoration: none } .links a:hover { text-decoration: underline }
 .button { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 8px; font: inherit; font-weight: 600; text-decoration: none; border: 1px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; transition: background .15s, transform .1s }
 .button:hover { background: var(--band); text-decoration: none } .button:active { transform: scale(.98) }
 .button.main { background: var(--ink); color: #fff } .button.main:hover { background: #33373f }
@@ -54,60 +69,91 @@ mark { display: inline-block; line-height: .98; background: var(--mark); color: 
 section { padding: clamp(72px, 9vw, 128px) 0 }
 .top { display: grid; gap: 18px; margin-bottom: clamp(32px, 4vw, 56px) }
 .band { background: var(--band) }
-.uses { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 32px }
+.uses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 52px 28px }
 .uses > * { min-width: 0; display: grid; grid-template-rows: auto auto 1fr; gap: 8px }
 .uses p { color: var(--soft) }
-pre { overflow-x: auto; background: var(--night); color: var(--pale); border-radius: 10px; padding: 20px 22px; font-size: 14px; line-height: 1.62; tab-size: 4 }
+pre { overflow-x: auto; background: var(--night); color: var(--pale); border-radius: 10px; padding: 18px 20px; font-size: 13px; line-height: 1.65; tab-size: 4 }
 .uses pre { margin-top: 10px }
-pre b { font-weight: 400; color: var(--mark) }
+pre b { font-weight: 400; color: #ff7183 }
 
-.speed { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 40px 72px }
+.scraper { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 56px; align-items: start }
+.scraper form { display: grid; gap: 22px }
+.scraper label { display: grid; gap: 6px; font-weight: 600 }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end }
+.ask .button { justify-content: center }
+input[type=text] { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid #868d98; border-radius: 8px; background: #fff; color: var(--ink); font: 400 16px/1.3 var(--mono) }
+.tries { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.tries button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: var(--ink); font: 500 14px/1 var(--mono); cursor: pointer }
+.tries button:hover { border-color: var(--ink) } .tries [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff }
+.report { border-radius: 12px; background: var(--night); color: var(--pale); min-height: 420px; display: grid; grid-template-rows: auto 1fr; overflow: hidden }
+.report .sum { padding: 20px 22px; border-bottom: 1px solid #31353d; color: var(--mute) }
+.report .big { display: block; margin-bottom: 6px; color: var(--pale); font-size: clamp(24px, 3vw, 34px); font-weight: 700; letter-spacing: -.02em; line-height: 1.2 }
+.report mark { color: var(--ink) }
+.results { list-style: none; margin: 0; padding: 6px 0; max-height: 420px; overflow: auto; font: 400 13px/1.5 var(--mono) }
+.results li { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 0 14px; padding: 8px 22px; overflow-wrap: anywhere }
+.results b { font-weight: 400; color: #ff7183 } .results i { display: block; font-style: normal; color: var(--mute) }
+
+.speed { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 36px 64px }
 .speed .top { align-content: start; margin: 0 }
-.chart { display: grid; gap: 30px }
-.chart h3 { margin-bottom: 8px }
-.bar { display: grid; grid-template-columns: 132px 1fr; align-items: center; gap: 12px; font-size: 15px; line-height: 26px }
-.bar dd { display: flex; align-items: center; gap: 10px; white-space: nowrap }
-.bar dd::before { content: ""; height: 16px; flex: 0 0 auto; width: calc((100% - 84px) * var(--of)); min-width: 2px; background: #b3b9c3; border-radius: 0 3px 3px 0 }
-.bar.us { font-weight: 650 } .bar.us dd::before { background: var(--ink) }
+.race { display: grid; grid-template-columns: 170px minmax(0, 1fr) 104px 74px 84px; align-items: center; gap: 14px; padding: 9px 0; font: 400 14px/1.4 var(--mono); font-variant-numeric: tabular-nums }
+.race > :nth-child(n+3) { text-align: right } .race strong { font-weight: 500; color: var(--red) } .race .py, .race.head { color: var(--soft) }
+.race.lib { grid-template-columns: 210px minmax(0, 1fr) 64px 64px 64px } .race i { display: block; font-style: normal; font-size: 13px; color: var(--soft) } .race.us { font-weight: 500 }
+.lib:not(.us) .bar::before { background: #6b727d } .note { margin-top: 14px; font-size: 15px; color: var(--soft); max-width: 62ch }
+[role=tabpanel] .races { margin-top: 12px }
+.race .bar { height: 16px; background: repeating-linear-gradient(-45deg, #b9bfc8 0 1px, transparent 1px 5px) }
+.race .bar::before { content: ""; display: block; height: 100%; width: calc(100% * var(--of)); min-width: 3px; background: var(--mark) }
+.race.head .bar { height: auto; background: none; text-align: right } .race.head .bar::before { display: none }
 
+.trial { display: grid; grid-template-columns: 250px minmax(0, 1fr) 90px 110px; gap: 4px 24px; align-items: baseline; padding: 15px 0; border-top: 1px solid var(--line) }
+.trial:last-of-type { border-bottom: 1px solid var(--line) }
+.trial code { color: var(--soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.trial output { font: 500 15px/1.4 var(--mono); text-align: right; color: var(--red) } .trial .size { font: 400 14px/1.4 var(--mono); color: var(--soft); text-align: right }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 48px }
 .facts > div { border-top: 1px solid var(--ink); padding-top: 18px; display: grid; gap: 8px; align-content: start }
 .facts p { color: var(--soft) }
 
 .night { background: var(--night); color: var(--pale) }
-.night .lead { color: var(--mute) }
-.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 48px }
-.ways > div { min-width: 0; display: grid; gap: 14px; align-content: start }
-.ways p { color: var(--mute) }
-.copy { position: relative } .copy pre { background: #24282f; padding-right: 92px; white-space: pre-wrap; overflow-wrap: anywhere }
-.copy button { position: absolute; top: 10px; right: 10px; min-height: 36px; min-width: 70px; border: 0; border-radius: 6px; background: var(--mark); color: var(--ink); font: 600 14px/1 "Schibsted Grotesk", system-ui, sans-serif; cursor: pointer; transition: transform .1s }
-.copy button:hover { background: #ffe07a } .copy button:active { transform: scale(.97) }
+.night .lead, .night .facts p { color: var(--mute) } .night .facts > div { border-color: #31353d }
+.copy { position: relative } .copy pre { padding-right: 92px; white-space: pre-wrap; overflow-wrap: anywhere }
+.copy button { position: absolute; top: 10px; right: 10px; min-height: 36px; min-width: 70px; border: 0; border-radius: 6px; background: var(--mark); color: var(--ink); font: 600 14px/1 "Schibsted Grotesk", "Body stand-in", system-ui, sans-serif; cursor: pointer; transition: transform .1s }
+.copy button:hover { background: #ff5a6e } .copy button:active { transform: scale(.97) }
 footer { background: var(--night); color: var(--mute); font-size: 15px; padding: 0 0 48px }
 footer .wrap { border-top: 1px solid #31353d; padding-top: 28px; display: flex; flex-wrap: wrap; gap: 12px 28px }
 footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
 
+@media (max-width: 1100px) { .uses { grid-template-columns: 1fr 1fr } }
 @media (max-width: 900px) {
-  .hero, .uses, .speed, .ways, .facts { grid-template-columns: minmax(0, 1fr) }
-  .hero { gap: 20px; padding-top: 12px }
-  #surface { height: 1130px }
+  .hero, .speed, .facts, .scraper { grid-template-columns: minmax(0, 1fr) }
+  .hero { gap: 18px; padding-top: 8px }
+  #surface { height: 900px }
 }
-@media (max-width: 600px) {
+@media (max-width: 680px) {
+  .uses { grid-template-columns: minmax(0, 1fr); gap: 40px }
   .wrap { width: calc(100% - 32px) }
-  nav { gap: 18px } nav .far { display: none }
+  body { font-size: 16px }
+  nav { gap: 18px; padding: 10px 0 } nav .far { display: none }
+  section { padding: 64px 0 }
   #surface { width: 100vw; margin-left: -16px; border-radius: 0 }
-  .bar { grid-template-columns: 96px 1fr; font-size: 14px }
-  pre { font-size: 13px; padding: 16px }
+  pre { font-size: 12.5px; padding: 16px }
+  .copy pre { padding: 14px 16px 58px } .copy button { top: auto; bottom: 10px; right: 10px; min-height: 40px }
+  .ask { grid-template-columns: minmax(0, 1fr) }
+  .race { grid-template-columns: minmax(0, 1fr) 52px 62px 52px; gap: 4px 10px; font-size: 13px } .race .bar { grid-column: 1 / -1; grid-row: 2; height: 10px } .race.head .bar { display: none }
+  .race.lib { grid-template-columns: minmax(0, 1fr) 52px 52px 52px }
+  .trial { grid-template-columns: minmax(0, 1fr) auto } .trial code { grid-column: 1; grid-row: 2 } .trial output { grid-column: 2; grid-row: 2 }
+  .results li { grid-template-columns: minmax(0, 1fr) }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough" x="-4%" y="-12%" width="108%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".055 .16" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Skip to the content</a>
 <header class="wrap">
   <nav aria-label="Main">
     <a class="name" href="#main">bsoup</a>
-    <a class="far" href="#use">Use it</a>
+    <a class="far" href="#scrape">Try it</a>
     <a class="far" href="#speed">Speed</a>
+    <a class="far" href="#use">Code</a>
     <a href="#start">Get started</a>
     <a href="https://github.com/Dallas-Ng/bsoup">GitHub</a>
   </nav>
@@ -118,9 +164,14 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
     <h1>Find <mark>anything</mark> in any web page</h1>
     <div>
       <p class="lead">bsoup is Beautiful Soup for the Blood language. Give it HTML, however broken, and search it with CSS selectors, edit it and print it again.</p>
-      <div class="actions">
-        <a class="button main" href="#start">Get started</a>
-        <a class="button" href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/guide.md">Read the guide</a>
+      <div class="install" data-tabs>
+        <div class="tabs" role="tablist" aria-label="How to add bsoup">
+          <button type="button" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true"><span>Agent</span></button>
+          <button type="button" role="tab" id="t-terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1"><span>Terminal</span></button>
+        </div>
+        <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code id="prompt">Add bsoup (Beautiful Soup for Blood) to this project with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`. Before you write code with it, read https://raw.githubusercontent.com/Dallas-Ng/bsoup/v0.1.0/skills/bsoup/SKILL.md</code></pre><button type="button">Copy</button></div>
+        <div class="copy" role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code>blood new app &amp;&amp; cd app
+blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div>
       </div>
     </div>
   </div>
@@ -133,62 +184,40 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
   </div>
 </div>
 
-<section id="use">
+<section id="scrape">
   <div class="wrap">
     <div class="top">
-      <h2>Four jobs, a few lines each</h2>
-      <p class="lead">If you know Beautiful Soup, you know most of this already. <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md">See what each Python call is here.</a></p>
+      <h2>Scrape a real page, right here</h2>
+      <p class="lead">bsoup runs in your browser as WebAssembly. The page comes straight to you, and nothing you open is sent anywhere.</p>
     </div>
-    <div class="uses">
-      <div>
-        <h3>Select with CSS</h3>
-        <p>The selectors that Beautiful Soup takes, up to <code>:has()</code> and <code>:nth-child(2n of S)</code>.</p>
-<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
-    "&lt;nav&gt;&lt;a href=/docs&gt;Docs&lt;/a&gt;&lt;a href=/blog&gt;Blog&lt;/a&gt;&lt;/nav&gt;",
-)?
-let links = s.query(<b>"nav &gt; a[href]"</b>)?
-
-assert [s.text(a) for a in links] == ["Docs", "Blog"]
-assert s.attr(links[0], "href") == .Some("/docs")
-</code></pre>
-      </div>
-      <div>
-        <h3>Search with filters</h3>
-        <p>By name, class, attribute, text, a regular expression or a function of your own.</p>
-<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
-    "&lt;h1&gt;Soup&lt;/h1&gt;&lt;p class=dish&gt;Leek&lt;/p&gt;&lt;h2&gt;Bread&lt;/h2&gt;",
-)?
-let heading = bsoup.Filter.name_rule(bsoup.Rule.regex(<b>"^h[1-6]$"</b>)?)
-
-assert s.find_all(s.root(), heading).len() == 2
-assert s.find_all(s.root(), bsoup.Filter.tag("p")).len() == 1
-</code></pre>
-      </div>
-      <div>
-        <h3>Edit and print</h3>
-        <p>Add, move, wrap and remove tags. What comes out is well formed and escaped.</p>
-<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
-    "&lt;p&gt;Fish &amp; chips&lt;script&gt;track()&lt;/script&gt;",
-)?
-for n in s.query(<b>"script"</b>)? { s.decompose(n) }
-let .Some(p) = s.query_one("p")? else { return }
-s.set_attr(p, "class", "dish")
-
-assert s.to_html(s.root()) ==
-    "&lt;p class=\"dish\"&gt;Fish &amp;amp; chips&lt;/p&gt;"
-</code></pre>
-      </div>
-      <div>
-        <h3>Read old encodings</h3>
-        <p>Pass the bytes you downloaded. The encoding comes from the byte order mark or the page itself.</p>
-<pre tabindex="0"><code class="blood">let s = bsoup.Soup.from_bytes(
-    b"&lt;meta charset=windows-1251&gt;&lt;p&gt;\xcf\xf0\xe8\xe2\xe5\xf2",
-    bsoup.ByteOptions {},
-)?
-
-assert s.original_encoding() == .Some(<b>"windows-1251"</b>)
-assert s.text(s.root()) == "Привет"
-</code></pre>
+    <div class="scraper">
+      <form id="scraper">
+        <div>
+          <div class="ask">
+            <label>Wikipedia article or web address<input type="text" id="from" value="World War II" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+            <button class="button main" type="submit">Scrape</button>
+          </div>
+          <div class="tries">
+            <button type="button" data-from="Soup">Soup</button>
+            <button type="button" data-from="List of chemical elements">Chemical elements</button>
+            <button type="button" id="made">A 10 MB page</button>
+            <button type="button" id="open">Open a file</button>
+            <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" hidden>
+          </div>
+        </div>
+        <div>
+          <label>What to find<input type="text" id="css" value="h2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+          <div class="tries">
+            <button type="button" data-css="h2">h2</button>
+            <button type="button" data-css="a[href]">a[href]</button>
+            <button type="button" data-css="img[src]">img[src]</button>
+            <button type="button" data-css="tr:has(th) > td:first-of-type">tr:has(th) &gt; td:first-of-type</button>
+          </div>
+        </div>
+      </form>
+      <div class="report">
+        <p class="sum" id="sum" role="status"><span class="big">Ready when you are</span>Press Scrape to download the article and search it.</p>
+        <ol class="results" id="results" tabindex="0" aria-label="What was found"></ol>
       </div>
     </div>
   </div>
@@ -196,35 +225,168 @@ assert s.text(s.root()) == "Привет"
 
 <section id="speed" class="band">
   <div class="wrap speed">
+<!-- figures: written by tools/publish_bench.py -->
     <div class="top">
-      <h2>20 times faster than Python on a real page</h2>
-      <p class="lead">Wikipedia’s article on World War II, 2.1 MB of HTML, on an Apple M3 Pro. Each figure is the best of three rounds, and both sides have to give the same answers.</p>
-      <p><a href="https://github.com/Dallas-Ng/bsoup#benchmarks">See every step, and a 5.2 MB page</a></p>
+      <h2>32 times faster than Python on a real page</h2>
+      <p class="lead">That is the time to parse Wikipedia’s article on World War II, 2.1 MB. bsoup and Beautiful Soup do the same jobs, and have to give the same answers. Each figure is the median of 3 runs.</p>
+      <p><a class="go" href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How it was measured, and how to run it</a></p>
     </div>
-    <div class="chart">
+    <div data-tabs>
+      <div class="tabs" role="tablist" aria-label="What to compare">
+        <button type="button" role="tab" id="t-real" aria-controls="p-real" aria-selected="true"><span>Wikipedia</span></button>
+        <button type="button" role="tab" id="t-made" aria-controls="p-made" aria-selected="false" tabindex="-1"><span>50 MB page</span></button>
+        <button type="button" role="tab" id="t-libs" aria-controls="p-libs" aria-selected="false" tabindex="-1"><span>Other libraries</span></button>
+      </div>
+      <div role="tabpanel" id="p-real" aria-labelledby="t-real">
+        <div class="races" role="table" aria-label="Milliseconds for each step">
+          <div class="race head" role="row"><span role="columnheader">Step</span><span class="bar" role="columnheader">ms</span><span role="columnheader">bsoup</span><span class="py" role="columnheader">Python</span><span role="columnheader">Faster</span></div>
+          <div class="race" role="row"><span role="cell">parse</span><span class="bar" role="cell" style="--of:0.0314"></span><span role="cell">5.8</span><span class="py" role="cell">184</span><strong role="cell">32x</strong></div>
+          <div class="race" role="row"><span role="cell">find_all</span><span class="bar" role="cell" style="--of:0.0835"></span><span role="cell">0.16</span><span class="py" role="cell">1.9</span><strong role="cell">12x</strong></div>
+          <div class="race" role="row"><span role="cell">find_regex</span><span class="bar" role="cell" style="--of:0.0292"></span><span role="cell">0.25</span><span class="py" role="cell">8.5</span><strong role="cell">34x</strong></div>
+          <div class="race" role="row"><span role="cell">select</span><span class="bar" role="cell" style="--of:0.0147"></span><span role="cell">0.34</span><span class="py" role="cell">23.1</span><strong role="cell">68x</strong></div>
+          <div class="race" role="row"><span role="cell">links</span><span class="bar" role="cell" style="--of:0.0361"></span><span role="cell">0.55</span><span class="py" role="cell">15.2</span><strong role="cell">28x</strong></div>
+          <div class="race" role="row"><span role="cell">text</span><span class="bar" role="cell" style="--of:0.0746"></span><span role="cell">0.20</span><span class="py" role="cell">2.7</span><strong role="cell">13x</strong></div>
+          <div class="race" role="row"><span role="cell">print</span><span class="bar" role="cell" style="--of:0.0273"></span><span role="cell">2.6</span><span class="py" role="cell">95.0</span><strong role="cell">37x</strong></div>
+          <div class="race" role="row"><span role="cell">prettify</span><span class="bar" role="cell" style="--of:0.0288"></span><span role="cell">3.1</span><span class="py" role="cell">107</span><strong role="cell">35x</strong></div>
+        </div>
+      </div>
+      <div role="tabpanel" id="p-made" aria-labelledby="t-made" hidden>
+        <div class="races" role="table" aria-label="Milliseconds for each step">
+          <div class="race head" role="row"><span role="columnheader">Step</span><span class="bar" role="columnheader">ms</span><span role="columnheader">bsoup</span><span class="py" role="columnheader">Python</span><span role="columnheader">Faster</span></div>
+          <div class="race" role="row"><span role="cell">parse</span><span class="bar" role="cell" style="--of:0.0012"></span><span role="cell">216</span><span class="py" role="cell">180,862</span><strong role="cell">836x</strong></div>
+          <div class="race" role="row"><span role="cell">find_all</span><span class="bar" role="cell" style="--of:0.0645"></span><span role="cell">10.4</span><span class="py" role="cell">162</span><strong role="cell">16x</strong></div>
+          <div class="race" role="row"><span role="cell">find_regex</span><span class="bar" role="cell" style="--of:0.0435"></span><span role="cell">21.0</span><span class="py" role="cell">482</span><strong role="cell">23x</strong></div>
+          <div class="race" role="row"><span role="cell">select</span><span class="bar" role="cell" style="--of:0.0336"></span><span role="cell">27.4</span><span class="py" role="cell">818</span><strong role="cell">30x</strong></div>
+          <div class="race" role="row"><span role="cell">select_hard</span><span class="bar" role="cell" style="--of:0.0285"></span><span role="cell">26.4</span><span class="py" role="cell">926</span><strong role="cell">35x</strong></div>
+          <div class="race" role="row"><span role="cell">links</span><span class="bar" role="cell" style="--of:0.0546"></span><span role="cell">32.6</span><span class="py" role="cell">597</span><strong role="cell">18x</strong></div>
+          <div class="race" role="row"><span role="cell">cards</span><span class="bar" role="cell" style="--of:0.0265"></span><span role="cell">26.2</span><span class="py" role="cell">988</span><strong role="cell">38x</strong></div>
+          <div class="race" role="row"><span role="cell">tables</span><span class="bar" role="cell" style="--of:0.0285"></span><span role="cell">33.1</span><span class="py" role="cell">1,162</span><strong role="cell">35x</strong></div>
+          <div class="race" role="row"><span role="cell">comments</span><span class="bar" role="cell" style="--of:0.0313"></span><span role="cell">52.3</span><span class="py" role="cell">1,672</span><strong role="cell">32x</strong></div>
+          <div class="race" role="row"><span role="cell">text</span><span class="bar" role="cell" style="--of:0.0741"></span><span role="cell">18.1</span><span class="py" role="cell">244</span><strong role="cell">13x</strong></div>
+          <div class="race" role="row"><span role="cell">print</span><span class="bar" role="cell" style="--of:0.0189"></span><span role="cell">90.3</span><span class="py" role="cell">4,772</span><strong role="cell">53x</strong></div>
+          <div class="race" role="row"><span role="cell">prettify</span><span class="bar" role="cell" style="--of:0.0224"></span><span role="cell">125</span><span class="py" role="cell">5,560</span><strong role="cell">45x</strong></div>
+        </div>
+        <p class="note">Beautiful Soup’s time to parse grows with the square of a page this big, so its first figure says little about ordinary pages.</p>
+      </div>
+      <div role="tabpanel" id="p-libs" aria-labelledby="t-libs" hidden>
+        <div class="races" role="table" aria-label="Milliseconds for each library">
+          <div class="race lib head" role="row"><span role="columnheader">Library</span><span class="bar" role="columnheader">ms</span><span role="columnheader">parse</span><span role="columnheader">select</span><span role="columnheader">print</span></div>
+          <div class="race lib us" role="row"><span role="rowheader">bsoup<i>Blood</i></span><span class="bar" role="cell" style="--of:0.0314"></span><span role="cell">5.8</span><span role="cell">0.34</span><span role="cell">2.6</span></div>
+          <div class="race lib" role="row"><span role="rowheader">selectolax (lexbor)<i>C, from Python</i></span><span class="bar" role="cell" style="--of:0.0336"></span><span role="cell">6.2</span><span role="cell">0.45</span><span role="cell">5.0</span></div>
+          <div class="race lib" role="row"><span role="rowheader">jsoup<i>Java</i></span><span class="bar" role="cell" style="--of:0.0448"></span><span role="cell">8.3</span><span role="cell">0.94</span><span role="cell">11.0</span></div>
+          <div class="race lib" role="row"><span role="rowheader">scraper (html5ever)<i>Rust</i></span><span class="bar" role="cell" style="--of:0.0837"></span><span role="cell">15.4</span><span role="cell">0.24</span><span role="cell">2.2</span></div>
+          <div class="race lib" role="row"><span role="rowheader">goquery<i>Go</i></span><span class="bar" role="cell" style="--of:0.0950"></span><span role="cell">17.5</span><span role="cell">0.57</span><span role="cell">3.7</span></div>
+          <div class="race lib" role="row"><span role="rowheader">lxml<i>C, from Python</i></span><span class="bar" role="cell" style="--of:0.1011"></span><span role="cell">18.6</span><span role="cell">3.0</span><span role="cell">13.7</span></div>
+          <div class="race lib" role="row"><span role="rowheader">cheerio (htmlparser2)<i>JavaScript</i></span><span class="bar" role="cell" style="--of:0.1157"></span><span role="cell">21.3</span><span role="cell">1.8</span><span role="cell">11.5</span></div>
+          <div class="race lib" role="row"><span role="rowheader">cheerio (parse5)<i>JavaScript</i></span><span class="bar" role="cell" style="--of:0.3006"></span><span role="cell">55.4</span><span role="cell">1.9</span><span role="cell">9.4</span></div>
+          <div class="race lib" role="row"><span role="rowheader">Beautiful Soup, <code>lxml</code><i>Python and C</i></span><span class="bar" role="cell" style="--of:0.7353"></span><span role="cell">135</span><span role="cell">22.9</span><span role="cell">93.8</span></div>
+          <div class="race lib" role="row"><span role="rowheader">Beautiful Soup, <code>html.parser</code><i>Python</i></span><span class="bar" role="cell" style="--of:1.0000"></span><span role="cell">184</span><span role="cell">23.1</span><span role="cell">95.0</span></div>
+        </div>
+        <p class="note">Most of these follow the HTML5 rules and build a browser’s tree, which is more work than building Python’s, as bsoup does. All on the Wikipedia page.</p>
+      </div>
+    </div>
+<!-- /figures -->
+  </div>
+</section>
+
+<section id="tough">
+  <div class="wrap">
+    <div class="top">
+      <h2>Pages made to break a parser</h2>
+      <p class="lead">Markup like this can hang a scraper or run it out of stack. These run in your browser when you get here, and each time is what yours took to read the page.</p>
+    </div>
+    <div id="trials">
+      <div class="trial"><h3>Tags inside tags</h3><code>&lt;i&gt;&lt;i&gt;&lt;i&gt;&lt;i&gt;&lt;i&gt;&lt;i&gt; and 100,000 more</code><span class="size">0.3 MB</span><output data-trial="deep">not run</output></div>
+      <div class="trial"><h3>Comments that never end</h3><code>&lt;!--&lt;!--&lt;!--&lt;!--&lt;!--</code><span class="size">1.0 MB</span><output data-trial="comments">not run</output></div>
+      <div class="trial"><h3>Quotes that never close</h3><code>&lt;a x='&lt;a x='&lt;a x='&lt;a x='</code><span class="size">1.0 MB</span><output data-trial="quotes">not run</output></div>
+      <div class="trial"><h3>One tag, 100,000 attributes</h3><code>&lt;p a0=1 a1=1 a2=1 a3=1 a4=1</code><span class="size">0.9 MB</span><output data-trial="attrs">not run</output></div>
+      <div class="trial"><h3>Tags that cross</h3><code>&lt;b&gt;&lt;i&gt;x&lt;/b&gt;&lt;/i&gt;&lt;b&gt;&lt;i&gt;x&lt;/b&gt;&lt;/i&gt;</code><span class="size">1.0 MB</span><output data-trial="crossed">not run</output></div>
+    </div>
+  </div>
+</section>
+
+<section id="use" class="band">
+  <div class="wrap">
+    <div class="top">
+      <h2>Small jobs stay small</h2>
+      <p class="lead">If you know Beautiful Soup, you know most of this already. <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md">See what each Python call is here.</a></p>
+    </div>
+    <div class="uses">
       <div>
-        <h3>Parse</h3>
-        <dl>
-          <div class="bar us"><dt>bsoup</dt><dd style="--of:.0503">9.4 ms</dd></div>
-          <div class="bar"><dt>Python, lxml</dt><dd style="--of:.738">138 ms</dd></div>
-          <div class="bar"><dt>html.parser</dt><dd style="--of:1">187 ms</dd></div>
-        </dl>
+        <h3>Turn a list into rows</h3>
+        <p>Text comes back tidy, in page order.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse("""
+&lt;ul&gt;&lt;li&gt;&lt;h3&gt;Leek&lt;/h3&gt;&lt;i&gt;1.20&lt;/i&gt;&lt;/li&gt;
+&lt;li&gt;&lt;h3&gt;Plum&lt;/h3&gt;&lt;i&gt;0.80&lt;/i&gt;&lt;/li&gt;&lt;/ul&gt;
+""")?
+let names = s.query_text(<b>"li &gt; h3"</b>)?
+let prices = s.query_text(<b>"li &gt; i"</b>)?
+
+assert names == ["Leek", "Plum"]
+assert prices == ["1.20", "0.80"]
+</code></pre>
       </div>
       <div>
-        <h3>Select with CSS</h3>
-        <dl>
-          <div class="bar us"><dt>bsoup</dt><dd style="--of:.0027">0.5 ms</dd></div>
-          <div class="bar"><dt>Python, lxml</dt><dd style="--of:.123">23 ms</dd></div>
-          <div class="bar"><dt>html.parser</dt><dd style="--of:.123">23 ms</dd></div>
-        </dl>
+        <h3>Collect every link</h3>
+        <p>Entities are read, and a missing attribute is skipped.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse("""
+&lt;a href=/soup&gt;Soup&lt;/a&gt; &lt;a id=top&gt;&lt;/a&gt;
+&lt;a href="/bread?a=1&amp;amp;b=2"&gt;Bread&lt;/a&gt;
+""")?
+let links = s.query_attr(<b>"a", "href"</b>)?
+
+assert links ==
+    ["/soup", "/bread?a=1&amp;b=2"]
+</code></pre>
       </div>
       <div>
-        <h3>Print</h3>
-        <dl>
-          <div class="bar us"><dt>bsoup</dt><dd style="--of:.0219">4.1 ms</dd></div>
-          <div class="bar"><dt>Python, lxml</dt><dd style="--of:.513">96 ms</dd></div>
-          <div class="bar"><dt>html.parser</dt><dd style="--of:.519">97 ms</dd></div>
-        </dl>
+        <h3>Mend broken markup</h3>
+        <p>Crossed and unclosed tags come out well formed.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
+    <b>"&lt;p&gt;Fish &amp; &lt;b&gt;&lt;i&gt;hot&lt;/b&gt;&lt;/i&gt;"</b>,
+)?
+
+assert s.to_html(s.root()) ==
+    "&lt;p&gt;Fish &amp;amp; &lt;b&gt;&lt;i&gt;hot&lt;/i&gt;&lt;/b&gt;&lt;/p&gt;"
+</code></pre>
+      </div>
+      <div>
+        <h3>Change a page</h3>
+        <p>Add, move, wrap and remove tags, then print it.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
+    "&lt;h1&gt;Soup&lt;/h1&gt;&lt;script&gt;spy()&lt;/script&gt;",
+)?
+for n in s.query(<b>"script"</b>)? {
+    s.decompose(n)
+}
+
+assert s.to_html(s.root()) ==
+    "&lt;h1&gt;Soup&lt;/h1&gt;"
+</code></pre>
+      </div>
+      <div>
+        <h3>Search with filters</h3>
+        <p>By name, class, attribute, text or a regular expression.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
+    "&lt;h1&gt;Soup&lt;/h1&gt;&lt;p&gt;Leek&lt;/p&gt;&lt;h2&gt;Bread&lt;/h2&gt;",
+)?
+let name = bsoup.Rule.regex(<b>"^h[1-6]$"</b>)?
+let heading = bsoup.Filter.name_rule(name)
+let found = s.find_all(s.root(), heading)
+
+assert found.len() == 2
+</code></pre>
+      </div>
+      <div>
+        <h3>Read old encodings</h3>
+        <p>Pass the bytes. The page says what they are.</p>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.from_bytes(
+    b"&lt;meta charset=<b>koi8-r</b>&gt;&lt;p&gt;\xf3\xd5\xd0",
+    bsoup.ByteOptions {},
+)?
+
+assert s.text(s.root()) == "Суп"
+</code></pre>
       </div>
     </div>
   </div>
@@ -236,7 +398,7 @@ assert s.text(s.root()) == "Привет"
     <div class="facts">
       <div><h3>It builds Python’s tree</h3><p>bsoup is a port of Beautiful Soup 4 and Soup Sieve. A script compares the two on random pages, selectors and edits, and <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md#differences">the few differences are listed</a>.</p></div>
       <div><h3>It can’t touch your files</h3><p>The package asks Blood for no capabilities, so it has no way to open a file or the network. You <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md">fetch the page</a>, and bsoup reads it.</p></div>
-      <div><h3>It takes hostile pages</h3><p>Deep nesting, unclosed tags and endless comments don’t crash or stall it. A bad selector is an error with a reason and an offset.</p></div>
+      <div><h3>It says what went wrong</h3><p>A bad selector is an error with a reason and an offset. An edit that would break the tree is refused and changes nothing.</p></div>
     </div>
   </div>
 </section>
@@ -246,22 +408,12 @@ assert s.text(s.root()) == "Привет"
   <div class="wrap">
     <div class="top">
       <h2>Get started</h2>
-      <p class="lead">bsoup needs Blood 0.0.19. Blood is early and changes often, so pin the version.</p>
+      <p class="lead">bsoup needs <a href="https://github.com/anomalyco/blood#get-started">Blood 0.0.19</a>. Blood is early and changes often, so pin the version.</p>
     </div>
-    <div class="ways">
-      <div>
-        <h3>Add it yourself</h3>
-        <p>In a new project, or one you have:</p>
-        <div class="copy"><pre tabindex="0"><code>blood new app &amp;&amp; cd app
-blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div>
-        <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/getting-started.md">Write your first program</a>, or <a href="https://github.com/anomalyco/blood#get-started">install Blood</a> if you haven’t yet.</p>
-      </div>
-      <div>
-        <h3>Give it to your agent</h3>
-        <p>Paste this into the coding agent you use:</p>
-        <div class="copy"><pre tabindex="0"><code id="prompt">Add bsoup (Beautiful Soup for Blood) to this project with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`. Before you write code with it, read https://raw.githubusercontent.com/Dallas-Ng/bsoup/v0.1.0/skills/bsoup/SKILL.md</code></pre><button type="button">Copy</button></div>
-        <p>The <a href="https://github.com/Dallas-Ng/bsoup/tree/main/skills/bsoup">bsoup skill</a> has the whole API on one page, with the mistakes that agents make coming from Python.</p>
-      </div>
+    <div class="facts">
+      <div><h3><a class="go" href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/getting-started.md">Write your first program</a></h3><p>From <code>blood new</code> to a working scraper.</p></div>
+      <div><h3><a class="go" href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md">Bring your Python</a></h3><p>What each Beautiful Soup call is here, and the few that differ.</p></div>
+      <div><h3><a class="go" href="https://github.com/Dallas-Ng/bsoup/tree/main/skills/bsoup">Give your agent the skill</a></h3><p>The whole API on one page, with the mistakes to avoid.</p></div>
     </div>
   </div>
 </section>
@@ -287,8 +439,215 @@ for (const button of document.querySelectorAll('.copy button')) {
   }
 }
 
+for (const group of document.querySelectorAll('[data-tabs]')) {
+  const tabs = [...group.querySelectorAll('[role=tab]')]
+  const show = tab => {
+    for (const other of tabs) {
+      const on = other === tab
+      other.setAttribute('aria-selected', on)
+      other.tabIndex = on ? 0 : -1
+      document.getElementById(other.getAttribute('aria-controls')).hidden = !on
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => show(tab)
+    tab.onkeydown = event => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+      if (!step) return
+      const next = tabs[(i + step + tabs.length) % tabs.length]
+      show(next)
+      next.focus()
+    }
+  })
+}
+
+/** A worker that runs bsoup, started when it is first asked. A trap ends it, and the next job starts another. */
+function scraper() {
+  let worker, last = 0
+  const waiting = new Map()
+  const stop = message => {
+    worker?.terminate()
+    worker = undefined
+    for (const done of waiting.values()) done({ problem: message, lost: true })
+    waiting.clear()
+  }
+  const start = () => {
+    worker = new Worker('./live.js', { type: 'module' })
+    worker.onmessage = ({ data }) => {
+      waiting.get(data.id)?.(data)
+      waiting.delete(data.id)
+      if (data.broken) stop('bsoup stopped. Try again.')
+    }
+    worker.onerror = () => stop('The scraper could not load.')
+  }
+  const ask = job => {
+    if (!worker) start()
+    return new Promise(done => {
+      waiting.set(++last, done)
+      worker.postMessage({ id: last, ...job })
+    })
+  }
+  return { ask, stop }
+}
+const { ask } = scraper()
+
+const $ = id => document.getElementById(id)
+const number = n => n.toLocaleString('en-GB')
+const ms = n => n < 0.1 ? 'under 0.1 ms' : `${n < 10 ? n.toFixed(1) : Math.round(n)} ms`
+let page, turn = 0
+
+function say(big, rest = '') {
+  const line = document.createElement('span')
+  line.className = 'big'
+  line.append(...[].concat(big))
+  $('sum').replaceChildren(line, rest)
+}
+function marked(text) {
+  const mark = document.createElement('mark')
+  mark.textContent = text
+  return mark
+}
+function list(rows, count) {
+  $('results').replaceChildren(...rows.map(([name, link, text]) => {
+    const li = document.createElement('li'), tag = document.createElement('b'), what = document.createElement('span')
+    tag.textContent = name
+    what.textContent = text || (link ? '' : '(no text)')
+    if (link) what.append(Object.assign(document.createElement('i'), { textContent: link.slice(0, 160) }))
+    li.append(tag, what)
+    return li
+  }))
+  if (count > rows.length) $('results').append(Object.assign(document.createElement('li'), { textContent: `and ${number(count - rows.length)} more` }))
+  $('results').scrollTop = 0
+}
+function press() {
+  for (const b of document.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === $('css').value.trim())
+}
+
+async function scrape(get) {
+  const mine = ++turn
+  say('Downloading')
+  list([], 0)
+  try {
+    const from = performance.now()
+    const html = await get()
+    const wait = performance.now() - from
+    if (mine !== turn) return
+    say('Reading')
+    const got = await ask({ html, css: $('css').value })
+    if (mine !== turn) return
+    page = got.parsed == null ? undefined : { ...got, wait }
+    report(got)
+  } catch (error) {
+    if (mine === turn) say('That page can’t be read from here', error.message)
+  }
+}
+function report(got) {
+  if (!page) return say('That didn’t work', got.problem)
+  const read = [marked(ms(page.parsed)), ` to read ${page.bytes < 1e5 ? `${number(page.bytes)} bytes` : `${(page.bytes / 1e6).toFixed(1)} MB`}`]
+  const about = `${number(page.nodes)} nodes. ` + (page.wait > 20 ? `The download took ${number(Math.round(page.wait))} ms. ` : '')
+  if (got.problem) {
+    list([], 0)
+    return say(read, `${about}That selector doesn’t work: ${got.problem}`)
+  }
+  say(read, `${about}Found ${number(got.count)} in ${ms(got.searched)}.`)
+  list(got.rows, got.count)
+}
+async function search() {
+  press()
+  if (!page) return
+  const mine = ++turn
+  const got = await ask({ css: $('css').value })
+  if (mine !== turn) return
+  // The worker that held the page has gone.
+  if (got.lost) page = undefined
+  report(got)
+}
+
+async function download(where) {
+  let address = where.trim()
+  const wiki = address.match(/^https?:\/\/([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/)
+  const isAddress = /^https?:\/\//.test(address) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(address)
+  if (wiki) address = `https://${wiki[1]}.wikipedia.org/api/rest_v1/page/html/${wiki[2].replaceAll('/', '%2F')}`
+  else if (!isAddress) address = `https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(address.replaceAll(' ', '_'))}`
+  else if (!/^https?:/.test(address)) address = `https://${address}`
+  let answer
+  try {
+    answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+  } catch {
+    throw new Error('Most sites don’t let a page in your browser read them. Save the page from your browser, then choose Open a file.')
+  }
+  if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
+  if (!answer.ok) throw new Error(`The site answered with error ${answer.status}.`)
+  return answer.text()
+}
+
+/** A shop with enough cards in it to make `megabytes` of markup. */
+function shop(megabytes) {
+  const out = ['<!doctype html><title>A big shop</title><h2>Everything</h2><table><tr><th>Item<td>Many</table>']
+  for (let i = 0, size = 0; size < megabytes * 1e6; i++) {
+    const card = `<article class="card" id="p${i}"><a href="/p/${i}?a=1&amp;b=2"><img src="/img/${i}.webp" alt="Item ${i}"></a><h3>Item ${i}</h3><p class=price>$${i % 90}.50<ul><li>red<li>blue</ul></article>\n`
+    out.push(card)
+    size += card.length
+  }
+  return out.join('')
+}
+
+$('scraper').onsubmit = event => {
+  event.preventDefault()
+  scrape(() => download($('from').value))
+}
+for (const b of document.querySelectorAll('[data-from]')) b.onclick = () => {
+  $('from').value = b.dataset.from
+  scrape(() => download(b.dataset.from))
+}
+for (const b of document.querySelectorAll('[data-css]')) b.onclick = () => {
+  $('css').value = b.dataset.css
+  search()
+}
+let typing
+$('css').oninput = () => {
+  clearTimeout(typing)
+  typing = setTimeout(search, 200)
+}
+// Enter in the selector searches the page that is there, or gets one.
+$('css').onkeydown = event => {
+  if (event.key !== 'Enter' || !page) return
+  event.preventDefault()
+  search()
+}
+$('made').onclick = () => scrape(async () => shop(10))
+$('open').onclick = () => $('file').click()
+$('file').onchange = () => {
+  const file = $('file').files[0]
+  if (file) scrape(() => file.text())
+  $('file').value = ''
+}
+press()
+
+const trials = {
+  deep: () => '<i>'.repeat(100000),
+  comments: () => '<!--'.repeat(250000),
+  quotes: () => "<a x='".repeat(166000),
+  attrs: () => `<p ${Array.from({ length: 100000 }, (_, i) => `a${i}=1`).join(' ')}>`,
+  crossed: () => '<b><i>x</b></i>'.repeat(66000),
+}
+new IntersectionObserver(async ([entry], observer) => {
+  if (!entry.isIntersecting) return
+  observer.disconnect()
+  const { ask, stop } = scraper()
+  for (const out of document.querySelectorAll('[data-trial]')) {
+    out.textContent = 'running'
+    const got = await ask({ html: trials[out.dataset.trial](), css: 'i:not(:has(i))' })
+    out.textContent = got.parsed == null ? 'failed' : ms(got.parsed)
+  }
+  stop()
+}, { threshold: 0.3 }).observe($('trials'))
+
 // The demo's text is drawn on a canvas, so its fonts have to be here first.
 const surface = document.getElementById('surface')
+// The page comes first: the demo waits until everything else is here and the browser has nothing to do.
+if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, { once: true }))
+await new Promise(done => (window.requestIdleCallback ?? setTimeout)(done))
 await Promise.allSettled([document.fonts.load('13px "IBM Plex Mono"'), document.fonts.load('600 13px "Schibsted Grotesk"')])
 try {
   // Blood's browser host starts itself on #surface.

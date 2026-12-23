@@ -1,0 +1,8 @@
+/// `live`: scrapes a page in the visitor's browser for the landing page. `bsoup` alone, built to
+/// WebAssembly, with no way to reach anything but the bytes it is given.
+Package {
+    name: "live"
+    deps: [Dep { name: "bsoup" }]
+    caps: []
+    ffi: Ffi { symbols: ["live_*"] }
+}

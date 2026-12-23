@@ -32,8 +32,10 @@ def package(name):
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(ROOT / "site" / "www", OUT)
-    subprocess.run(["blood", "build", "--release", "site", "--cdylib", "--target", "wasm32-unknown-unknown",
-                    "-o", OUT / "surface.wasm"], cwd=ROOT, check=True)
+    # The demo that Blood's UI draws, and the scraper that live.js runs in a worker.
+    for package_name, file in [("site", "surface.wasm"), ("live", "live.wasm")]:
+        subprocess.run(["blood", "build", "--release", package_name, "--cdylib", "--target", "wasm32-unknown-unknown",
+                        "-o", OUT / file], cwd=ROOT, check=True)
     for name in ["abi", "trap", "host", "window", "render", "editor"]:
         shutil.copyfile(package("ui.web") / "js" / f"{name}.js", OUT / f"{name}.js")
     shutil.copyfile(package("ui") / "linux" / "shaders.wgsl.inc", OUT / "ui.wgsl")

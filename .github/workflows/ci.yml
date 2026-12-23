@@ -23,15 +23,12 @@ jobs:
       - name: Compare with Beautiful Soup
         run: |
           pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
-          blood build --release conformance.main -o build/conformance
-          python tools/conformance.py build/conformance --cases 20000
+          python tools/conformance.py --cases 20000
   linux:
-    # The library and the command. The demo's UI package needs graphics libraries here.
+    # The library and its examples. The demo's UI package needs graphics libraries here.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.19
       - run: blood test src examples
-      - run: blood build --release bsoup.cli.main -o build/bsoup
-      - run: test "$(echo '<p>a<p class=x>b' | ./build/bsoup -t .x)" = b

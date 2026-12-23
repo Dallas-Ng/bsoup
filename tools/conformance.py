@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compares bsoup with Python's Beautiful Soup on random documents.
 
-usage: python tools/conformance.py BINARY [--cases N] [--seed N] [--suite NAME]
+usage: python tools/conformance.py [--cases N] [--seed N] [--suite NAME]
 
-BINARY is `blood build conformance.main -o BINARY`. Needs beautifulsoup4 installed.
+Needs `blood`, and beautifulsoup4 installed.
 Prints every kind of disagreement with its smallest input, and exits 1 if there are any.
 """
 import argparse
@@ -24,6 +24,8 @@ import bs4
 import soupsieve
 from bs4 import BeautifulSoup, Tag
 from bs4.dammit import UnicodeDammit
+
+from build import build
 
 warnings.filterwarnings("ignore")
 logging.disable()
@@ -619,16 +621,16 @@ def run_shard(job):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("binary")
     ap.add_argument("--cases", type=int, default=100000, help="per suite")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--suite", choices=SUITES)
     ap.add_argument("--show", type=int, default=3)
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
+    binary = build("conformance")
     names = [a.suite] if a.suite else list(SUITES)
     per = a.cases // a.jobs + 1
-    jobs = [(a.binary, name, f"{a.seed}/{k}", per) for name in names for k in range(a.jobs)]
+    jobs = [(binary, name, f"{a.seed}/{k}", per) for name in names for k in range(a.jobs)]
     counts, bad, failed = dict.fromkeys(names, 0), {n: {} for n in names}, False
     with multiprocessing.Pool(a.jobs) as pool:
         for name, count, error, items in pool.imap_unordered(run_shard, jobs):

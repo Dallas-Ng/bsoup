@@ -1,0 +1,133 @@
+/// What site/www/live.js calls: parse a page once, then search it as often as the visitor likes.
+namespace live
+
+struct State {
+    soup: bsoup.Soup
+    found: Vec<bsoup.Node>
+    out: str
+}
+
+/// Parses UTF-8 markup and returns a handle to it, or 0 when it can't be parsed.
+@export("live_parse")
+pub fn live_parse(html: [u8]) -> u64 {
+    let soup = try { bsoup.Soup.parse(std.bytes.to_str(html)?)? } catch {
+        bsoup.ParseError { .. } => return 0
+        std.Malformed { .. } => return 0
+    }
+    std.hot.box_new<State>(State { soup: move soup, found: [], out: "" })
+}
+
+@export("live_close")
+pub fn live_close(handle: u64) -> bool { std.hot.try_box_drop<State>(handle) }
+
+/// How many nodes the page has.
+@export("live_nodes")
+pub fn live_nodes(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.soup.descendants(s.soup.root()).len().to_u32()
+}
+
+/// Finds what matches `css` and returns how many there are, or -1 when `css` is wrong. The reason
+/// is then what `live_read` gives.
+@export("live_find")
+pub fn live_find(handle: u64, css: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return -1 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.found = []
+    s.out = ""
+    try {
+        s.found = s.soup.query(std.bytes.to_str(css)?)?
+        s.found.len().to_i32()
+    } catch {
+        bsoup.SelectorError { reason, .. } => {
+            s.out = reason
+            -1
+        }
+        std.Malformed { .. } => -1
+    }
+}
+
+/// Writes out the first matches, up to `limit`, and returns how many bytes that is: for each a line
+/// with its name, its link and its text, with a tab between them.
+@export("live_show")
+pub fn live_show(handle: u64, limit: u32) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    if !s.found.is_empty() { s.out = lines(s.soup, s.found, limit.to_u64()) }
+    s.out.len().to_u32()
+}
+
+/// Copies what `live_show` wrote, or the reason `live_find` gave.
+@export("live_read")
+pub fn live_read(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let bytes: [u8] = s.out
+    let n = std.num.min(bytes.len(), out.len())
+    for i in 0..n { out[i] = bytes[i] }
+    n.to_u32()
+}
+
+priv fn lines(s: bsoup.Soup, found: Vec<bsoup.Node>, limit: u64) -> str {
+    let out = ""
+    for k in 0..std.num.min(limit, found.len()) {
+        let n = found[k]
+        out.push(one_line(s.name(n)))
+        out.push("\t")
+        for name in ["href", "src", "alt", "content"] {
+            if s.attr(n, name) is .Some(value) {
+                out.push(one_line(value))
+                break
+            }
+        }
+        out.push("\t")
+        out.push(one_line(start_of_text(s, n)))
+        out.push("\n")
+    }
+    out
+}
+
+priv fn one_line(text: str) -> str { std.text.join([w.clone() for w in text.split_whitespace()], " ") }
+
+/// About the first 200 bytes of the text inside `n`, without reading the rest: a match can be most
+/// of the page.
+priv fn start_of_text(s: bsoup.Soup, n: bsoup.Node) -> str {
+    let out = ""
+    let depth: u64 = 0
+    let i = s.first_child(n)
+    while i is .Some(at) {
+        if s.kind(at) is .Text {
+            out.push(s.data(at))
+            out.push(" ")
+            if out.len() > 200 { break }
+        }
+        if s.first_child(at) is .Some(down) {
+            depth += 1
+            i = .Some(down)
+            continue
+        }
+        // Up to the nearest tag with something after it, but not out of `n`.
+        let up = at
+        while s.next_sibling(up) is .None && depth > 0 {
+            up = s.parent(up) ?? return out
+            depth -= 1
+        }
+        i = s.next_sibling(up)
+    }
+    out
+}
+
+test "finds, shows and refuses" {
+    let page = std.bytes.of_str("<h2>A\n<b>b</b></h2><a href=/x>X</a><p>rest")
+    let h = live_parse(page)
+    assert live_nodes(h) == 8
+    assert live_find(h, std.bytes.of_str("h2, a")) == 2
+    let out: Vec<u8> = Vec.zeroed_u8(live_show(h, 9).to_u64())
+    assert live_read(h, mut out) == out.len().to_u32()
+    assert std.bytes.to_str(out)? == "h2\t\tA b\na\t/x\tX\n"
+    assert live_find(h, std.bytes.of_str("a:nope")) == -1
+    assert live_show(h, 9) > 0
+    assert live_close(h) && !live_close(h)
+    assert live_parse(std.bytes.of_str("<![nonsense[")) == 0
+}

@@ -1,0 +1,154 @@
+namespace bench
+
+/// Runs every step on a page and prints, for each, its answer and then every time in nanoseconds:
+/// what tools/bench.py reads. The second page is only for warming up. With a folder as well, writes
+/// what the page prints into it, untimed. With only the page, parses it once and says nothing, for
+/// measuring memory.
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails {
+    std.sys.IoError, std.Malformed, bsoup.ParseError, bsoup.SelectorError, regex.Refused,
+} {
+    let args = std.os.args()
+    let page = std.sys.Fs.read_text(args[0])?
+    if args.len() == 1 {
+        let _ = bsoup.Soup.parse(page)?
+        return 0
+    }
+    let small = std.sys.Fs.read_text(args[1])?
+    let begun = std.sys.Clock.now()
+    while std.sys.Clock.now() - begun < WARM {
+        let s = bsoup.Soup.parse(small)?
+        for step in STEPS { let _ = run(s, step)? }
+    }
+    let s = bsoup.Soup.new()
+    let times = ""
+    let spent: u64 = 0
+    let n: u64 = 0
+    while n == 0 || spent < ENOUGH && n < MOST {
+        // The last tree goes before the clock starts, as it does for every library.
+        s = bsoup.Soup.new()
+        let start = std.sys.Clock.now()
+        s = bsoup.Soup.parse(page)?
+        let took = std.sys.Clock.now() - start
+        times.push(" $took")
+        spent += took
+        n += 1
+    }
+    let out = "parse ${s.descendants(s.root()).len()}$times\n"
+    for step in STEPS {
+        let answer = Answer {}
+        times = ""
+        spent = 0
+        n = 0
+        while n == 0 || spent < ENOUGH && n < MOST {
+            answer = Answer {}
+            let start = std.sys.Clock.now()
+            answer = run(s, step)?
+            let took = std.sys.Clock.now() - start
+            times.push(" $took")
+            spent += took
+            n += 1
+        }
+        let size = answer.count
+        for text in answer.texts { size += text.len() }
+        out.push("$step $size$times\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    if args.len() > 2 {
+        for step in ["text", "print", "prettify"] {
+            std.sys.Fs.write("${args[2]}/$step", std.bytes.of_str(run(s, step)?.texts[0]))?
+        }
+    }
+    0
+}
+
+/// How long to warm up. Then a step is repeated until it has taken `ENOUGH`, or `MOST` times.
+priv const WARM: u64 = 2_000_000_000
+priv const ENOUGH: u64 = 500_000_000
+priv const MOST: u64 = 25
+
+priv const STEPS: [str; 11] = [
+    "find_all", "find_regex", "select", "select_hard", "links", "cards", "tables", "comments", "text", "print", "prettify",
+]
+
+/// What a scraper would keep: how many tags there were, and their text.
+struct Answer {
+    count: u64 = 0
+    texts: Vec<str> = []
+}
+
+priv fn run(s: bsoup.Soup, step: str) -> Answer fails { bsoup.SelectorError, regex.Refused } {
+    let root = s.root()
+    match step {
+        "find_all" => Answer { count: s.find_all_tags(root, "a").len() }
+        "find_regex" => {
+            let f = bsoup.Filter.tag("a").with_attr_rule("href", bsoup.Rule.regex("^https?://")?)
+            Answer { count: s.find_all(root, f).len() }
+        }
+        "select" => Answer { count: s.query("div p > a[href]:not(.external)")?.len() }
+        "select_hard" => {
+            Answer { count: s.query("section:has(> h2[id]) p:nth-of-type(2n+1):not(.note, :empty)")?.len() }
+        }
+        "links" => links(s)?
+        "cards" => cards(s)?
+        "tables" => tables(s)
+        "comments" => comments(s)?
+        "text" => Answer { texts: [s.text(root)] }
+        "print" => Answer { texts: [s.to_html(root)] }
+        _ => Answer { texts: [s.prettify(root)] }
+    }
+}
+
+// Whole jobs, as a scraper would write them.
+
+/// Where every link goes, and what it says.
+priv fn links(s: bsoup.Soup) -> Answer fails { bsoup.SelectorError } {
+    let texts: Vec<str> = []
+    for a in s.query("a[href]")? {
+        texts.push((s.attr(a, "href") ?? "").clone())
+        texts.push(s.text(a))
+    }
+    Answer { texts: move texts }
+}
+
+/// The number, name, price and tags of every product card.
+priv fn cards(s: bsoup.Soup) -> Answer fails { bsoup.SelectorError } {
+    let name = bsoup.Selector.compile("h3 > a")?
+    let price = bsoup.Selector.compile("span.price")?
+    let tag = bsoup.Selector.compile(".tags li")?
+    let texts: Vec<str> = []
+    for card in s.query("article.product:not(.sold-out)")? {
+        texts.push((s.attr(card, "data-sku") ?? "").clone())
+        if name.select_one(s, card) is .Some(n) { texts.push(s.text(n)) }
+        if price.select_one(s, card) is .Some(n) { texts.push(s.text(n)) }
+        for n in tag.select(s, card) { texts.push(s.text(n)) }
+    }
+    Answer { texts: move texts }
+}
+
+/// Every table as rows of cells.
+priv fn tables(s: bsoup.Soup) -> Answer {
+    let cell = bsoup.Filter.tags(["td", "th"])
+    let texts: Vec<str> = []
+    for table in s.find_all(s.root(), bsoup.Filter.tag("table").with_class("data")) {
+        for row in s.find_all_tags(table, "tr") {
+            let cells: Vec<str> = []
+            for c in s.find_all(row, cell) { cells.push(s.text_with(c, bsoup.TextOptions { strip: true })) }
+            texts.push(std.text.join(cells, ","))
+        }
+    }
+    Answer { texts: move texts }
+}
+
+/// Who wrote each comment, how many comments it is inside, and what it says.
+priv fn comments(s: bsoup.Soup) -> Answer fails { bsoup.SelectorError } {
+    let around = bsoup.Filter.tag("li").with_class("comment")
+    let user = bsoup.Selector.compile(":scope > .meta > a.user")?
+    let body = bsoup.Selector.compile(":scope > .body")?
+    let out = Answer {}
+    for c in s.query("li.comment")? {
+        out.count += s.find_parents(c, around).len()
+        if user.select_one(s, c) is .Some(n) { out.texts.push(s.text(n)) }
+        if body.select_one(s, c) is .Some(n) { out.texts.push(s.clean_text(n)) }
+    }
+    out
+}

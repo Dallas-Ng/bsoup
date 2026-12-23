@@ -35,7 +35,7 @@ priv const EDGE: u32 = 0x31353du32
 priv const TEXT: u32 = 0xeceef1u32
 priv const MUTED: u32 = 0x9ba2adu32
 priv const DIM: u32 = 0x565c67u32
-priv const MARK: u32 = 0xffd54au32
+priv const MARK: u32 = 0xf23b53u32
 priv const INK: u32 = 0x15171bu32
 /// The width of a character of the code font, against its size.
 priv const ADVANCE: f32 = 0.6
@@ -159,16 +159,16 @@ pub fn draw(m: Model, mut v: ui.View<Msg>) {
                 }
             }
         } else {
-            draw_source(m, mut v, inner, ui.Sizing.Fixed { pt: 230.0 })
+            draw_source(m, mut v, inner, ui.Sizing.Fixed { pt: 177.0 })
             draw_tree(m, mut v, "tree", m.shape, true, inner, ui.Sizing.Fill)
-            draw_answer(m, mut v, "answer", m.answer, "Matches|Mended|Code", inner, ui.Sizing.Fixed { pt: 230.0 })
+            draw_answer(m, mut v, "answer", m.answer, "Matches|Mended|Code", inner, ui.Sizing.Fixed { pt: 200.0 })
         }
     }
 }
 
 priv fn field_style(mut v: ui.View<Msg>, id: ui.Id, wrong: bool) -> ui.StyleId {
     v.style(ui.Style {
-        bg: .Some(ink(PANEL)), border_w: 1.0, border: .Some(ink(if wrong { 0xfb9890u32 } else { EDGE })), radius: 7.0
+        bg: .Some(ink(PANEL)), border_w: 1.0, border: .Some(ink(if wrong { 0xffc9a8u32 } else { EDGE })), radius: 7.0
         pad: ui.Insets.xy(12.0, 8.0), color: .Some(ink(TEXT)), focus_for: id
         font: ui.Font.sized(CODE, ui.FACE_MONO)
     })
@@ -351,13 +351,13 @@ priv fn draw_outline(m: Model, mut v: ui.View<Msg>, w: f32) {
                     v.rect("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: guide })
                 }
             }
-            let need = std.num.min<f32>(room, count(r.label).to_f32() * CODE * ADVANCE + 14.0)
+            let need = std.num.min<f32>(room, std.num.max<f32>(26.0, count(r.label).to_f32() * CODE * ADVANCE + 14.0))
             let st = v.style(ui.Style {
                 bg: .Some(bg), hover_bg: .Some(if r.hit { bg } else { ink(EDGE) }), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0)
                 color: .Some(ink(rgb)), font: ui.Font.sized(CODE, face), fade_enter: true
             })
             if r.tag {
-                v.button_box("tag", r.label, .Fixed { pt: need }, .Fixed { pt: 22.0 }, st, Msg.Pick(i))
+                v.button_box("tag", r.label, .Fixed { pt: need }, .Fixed { pt: 24.0 }, st, Msg.Pick(i))
             } else {
                 let fits = std.num.max<u64>(4, ((room - 12.0) / 7.0).to_u64())
                 let plain = v.style(ui.Style { color: .Some(ink(MUTED)), font: ui.Font.sized(CODE, face), pad: ui.Insets.xy(6.0, 2.0), fade_enter: true })
@@ -388,8 +388,9 @@ priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
     let line = v.style(ui.Style { bg: .Some(ink(DIM)), fade_enter: true })
     let named = across > 58.0
     v.stack("map", ui.Box { h: .Fixed { pt: (low + 1.0) * down + 10.0 } }) { mut v =>
+        // It shows what the outline does, which is the one for a keyboard or a screen reader.
+        v.decorative()
         v.stack("lines", ui.Box.fill()) { mut v =>
-            v.decorative()
             for i in 0..spots.len() {
                 let s = spots[i]
                 if s.parent == i { continue }
@@ -415,12 +416,11 @@ priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
             v.stack("dot$i", ui.Box { pad: ui.Insets { left: x - 9.0, top: y - 9.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                 v.row("spot", ui.Box { w: .Fixed { pt: across - 4.0 }, h: .Fixed { pt: 18.0 }, align: .Center }) { mut v =>
                     v.on_click(Msg.Pick(s.row))
-                    v.describe(0u8, r.label)
                     v.stack("hold", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, pad: ui.Insets.all((18.0 - size) / 2.0) }) { mut v =>
                         v.rect("mark", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: dot })
                     }
                     if named {
-                        let st = v.style(ui.Style { color: .Some(ink(if r.hit { MARK } else { MUTED })), font: ui.Font.sized(11.0, ui.FACE_MONO) })
+                        let st = v.style(ui.Style { color: .Some(ink(if r.hit { TEXT } else { MUTED })), font: ui.Font.sized(11.0, ui.FACE_MONO) })
                         // Hides the line that runs under the name.
                         let ground = v.style(ui.Style { bg: .Some(ink(PANEL)) })
                         let name = short(name_only(r.label), 6)
@@ -516,7 +516,7 @@ priv fn draw_answer(m: Model, mut v: ui.View<Msg>, key: str, answer: u64, choice
 
 priv fn draw_hits(m: Model, mut v: ui.View<Msg>, w: f32) {
     if !m.look.problem.is_empty() {
-        draw_lines("${m.look.problem}", 0xfb9890u32, mut v, w)
+        draw_lines("${m.look.problem}", 0xffc9a8u32, mut v, w)
         return
     }
     if m.look.hits.is_empty() { draw_lines("Nothing matches yet.", MUTED, mut v, w) }

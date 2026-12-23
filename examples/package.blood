@@ -2,5 +2,5 @@
 Package {
     name: "examples"
     deps: [Dep { name: "bsoup" }]
-    caps: [.Stdio]
+    caps: [.Env, .Fs, .Stdio]
 }

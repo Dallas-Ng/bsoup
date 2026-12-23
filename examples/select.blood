@@ -1,0 +1,25 @@
+/// A command that prints what matches a CSS selector:
+/// `blood run examples.select.main -- 'a[href]' page.html`
+namespace examples.select
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails {
+    std.sys.IoError, bsoup.ParseError, bsoup.UnsupportedEncoding,
+} {
+    let args = std.os.args()
+    if args.len() != 2 {
+        std.sys.Stdio.eprintln("usage: select SELECTOR FILE")
+        return 2
+    }
+    let page = std.sys.Fs.read(args[1])?
+    try {
+        let s = bsoup.Soup.from_bytes(page, bsoup.ByteOptions {})?
+        for n in s.query(args[0])? { examples.say(s.to_html(n))? }
+        0
+    } catch {
+        bsoup.SelectorError { at, reason } => {
+            std.sys.Stdio.eprintln("bad selector: $reason at offset $at")
+            2
+        }
+        _ => ?
+    }
+}

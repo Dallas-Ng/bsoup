@@ -51,48 +51,45 @@ This prints `the docs: /docs`.
 - [Coming from Python](docs/from-python.md): what each call is here, and what differs
 - [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
 - [Examples](examples): short programs, run with `blood run examples.links.main` in this repository
-
-## The command
-
-`cli/` holds a small command that prints the parts of a page that match a selector:
-
-```sh
-blood build --release bsoup.cli.main -o bsoup
-
-./bsoup 'a[href]' page.html            # each match as HTML
-./bsoup -a href 'nav a' < page.html    # one attribute
-./bsoup -t h1 page.html                # text
-```
+- [Benchmarks](docs/benchmarks.md): every figure, how it was measured, and what it doesn't show
 
 ## Benchmarks
 
-Milliseconds for each step, on an Apple M3 Pro with Blood 0.0.19, Python 3.12.5 and Beautiful Soup
-4.15.0. Each figure is the best of three rounds, and both sides have to give the same answers.
+Moving a program from Beautiful Soup to `bsoup`, with the same calls and the same answers. Milliseconds
+for each step, smaller is better. [How it was measured](docs/benchmarks.md), and what it doesn't show.
 
-The English Wikipedia article on World War II (2.1 MB, 32,640 nodes):
+<!-- figures: written by tools/publish_bench.py -->
+Wikipedia's article on World War II, 2.1 MB and 32,640 nodes:
 
-| Step | bsoup | Python, `html.parser` | Python, `lxml` | Against `html.parser` |
+| Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
 | --- | ---: | ---: | ---: | ---: |
-| Parse | 9.4 | 187 | 138 | 20x faster |
-| `find_all("a")` | 0.2 | 2 | 2 | 11x faster |
-| CSS select | 0.5 | 23 | 23 | 48x faster |
-| Text | 0.3 | 3 | 3 | 11x faster |
-| Print | 4.1 | 97 | 96 | 24x faster |
-| Prettify | 5.4 | 111 | 109 | 21x faster |
+| `parse` | 5.8 | 184 | 135* | 32x faster |
+| `find_all` | 0.16 | 1.9 | 1.9 | 12x faster |
+| `find_regex` | 0.25 | 8.5 | 8.3 | 34x faster |
+| `select` | 0.34 | 23.1 | 22.9 | 68x faster |
+| `links` | 0.55 | 15.2 | 14.9 | 28x faster |
+| `text` | 0.20 | 2.7 | 2.6* | 13x faster |
+| `print` | 2.6 | 95.0 | 93.8* | 37x faster |
+| `prettify` | 3.1 | 107 | 107* | 35x faster |
+| Memory to parse it, MB | 16 | 66 | 68 | 4.0x less |
 
-A generated page of small rows (5.2 MB, 440,006 nodes):
+The same page in other libraries:
 
-| Step | bsoup | Python, `html.parser` | Python, `lxml` | Against `html.parser` |
-| --- | ---: | ---: | ---: | ---: |
-| Parse | 60.5 | 3,175 | 1,579 | 52x faster |
-| `find_all("a")` | 2.3 | 29 | 28 | 13x faster |
-| CSS select | 5.6 | 323 | 297 | 58x faster |
-| Text | 1.9 | 39 | 36 | 20x faster |
-| Print | 17.6 | 894 | 809 | 51x faster |
-| Prettify | 23.6 | 1,206 | 968 | 51x faster |
+| Library | Written in | `parse` | `find_all` | `select` | `links` | `text` | `print` | Memory, MB | Largest spread |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 5.8 | 0.16 | 0.34 | 0.55 | 0.20 | 2.6 | 16 | 5% |
+| Beautiful Soup, `html.parser` | Python | 184 | 1.9 | 23.1 | 15.2 | 2.7 | 95.0 | 66 | 3% |
+| Beautiful Soup, `lxml` | Python and C | 135* | 1.9 | 22.9 | 14.9 | 2.6* | 93.8* | 68 | 3% |
+| lxml | C, from Python | 18.6* | 1.2 | 3.0 | 9.4* | 0.46* | 13.7* | 50 | 9% |
+| selectolax (lexbor) | C, from Python | 6.2* | 0.45 | 0.45 | 2.3* | 0.47* | 5.0* | 50 | 8% |
+| scraper (html5ever) | Rust | 15.4* | 0.12 | 0.24 | 0.52* | 0.18* | 2.2* | 18 | 6% |
+| goquery | Go | 17.5* | 0.20 | 0.57 | 0.52* | 0.20* | 3.7* | 25 | 8% |
+| jsoup | Java | 8.3 | 0.47 | 0.94 | 1.2* | 0.74* | 11.0* | 86 | 37% |
+| cheerio (parse5) | JavaScript | 55.4* | 1.7 | 1.9 | 3.6* | 2.0* | 9.4* | 198 | 16% |
+| cheerio (htmlparser2) | JavaScript | 21.3 | 1.5 | 1.8 | 3.3* | 1.4* | 11.5* | 112 | 20% |
 
-The `lxml` column is Beautiful Soup with its lxml parser, which mends some markup differently, so its
-answers aren't compared. [CONTRIBUTING.md](CONTRIBUTING.md#timing) says how to run this yourself.
+`*`: another answer than Beautiful Soup's, from another tree or other rules for text.
+<!-- /figures -->
 
 ## Status
 

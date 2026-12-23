@@ -3,13 +3,11 @@
 | Folder | What it is |
 | --- | --- |
 | `src/` | The library, package `bsoup` |
-| `cli/` | The `bsoup` command |
 | `examples/` | Short programs, with tests |
 | `docs/` | The guides |
-| `conformance/`, `bench/` | Programs that `tools/` compares and times against Python |
-| `site/` | The landing page, and its demo in Blood |
+| `site/` | The landing page: `www/`, the demo at the top in `demo/`, and the scraper in `live/` |
 | `skills/` | The skill for agents that use the package |
-| `tools/` | Scripts, and the generator for the `*_data.blood` tables |
+| `tools/` | Scripts that compare with Python, time, check the docs and build the page, and the generator for the `*_data.blood` tables |
 
 Before you send a change:
 
@@ -37,17 +35,12 @@ workflow publishes it to GitHub Pages when you run it.
 A change to parsing, searching, editing or printing has to agree with Beautiful Soup:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6 lxml
-blood build --release conformance.main -o build/conformance
-.venv/bin/python tools/conformance.py build/conformance --cases 100000
+python3 -m venv .venv && .venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
+.venv/bin/python tools/conformance.py
 ```
 
 The exact reference is Python 3.12.5. Where `bsoup` differs on purpose, say so in
 [docs/from-python.md](docs/from-python.md#differences).
 
-## Timing
-
-```sh
-blood build --release bench.main -o build/bench
-.venv/bin/python tools/bench.py build/bench page.html
-```
+If it could change the speed, time it before and after with `.venv/bin/python tools/bench.py --only ''`.
+[docs/benchmarks.md](docs/benchmarks.md) has the rest.

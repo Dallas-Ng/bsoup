@@ -89,8 +89,15 @@ h1 em.hit { background: none; outline: 0 } h1 em.hit::before { content: ""; posi
 .ask input { font-size: 16px }
 .ask .button { grid-column: 1 / -1; justify-self: start; min-height: 48px; padding: 0 24px; font-size: 16px }
 .told { margin-top: 28px } .told:empty { display: none }
-.times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 32px }
-.times dt { color: var(--soft); font-size: 15px } .times dd { font-size: clamp(22px, 2.6vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.25 } .times .best dd { color: var(--red) }
+.sum { margin-top: 36px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; text-wrap: balance } .sum b { color: var(--red) }
+/* From the press of the button to the results, each step where it happened. */
+.flow { list-style: none; margin: 22px 0 32px; padding: 0 }
+.flow li { display: grid; grid-template-columns: 196px minmax(0, 1fr) 84px; gap: 4px 16px; align-items: center; min-height: 36px }
+.flow span { font-weight: 550 } .flow time { color: var(--soft); text-align: right; white-space: nowrap }
+.flow i { position: relative; height: 100%; background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 25% 100%; border-right: 1px solid var(--line) }
+.flow i::before { content: ""; position: absolute; left: min(var(--from), 100% - 3px); width: max(var(--long), 3px); top: 8px; bottom: 8px; background: #7d8490 }
+.flow .ours i::before { background: var(--mark) } .flow .ours time { color: var(--ink); font-weight: 650 }
+.flow .zoom { min-height: 0; color: var(--soft); font-size: 15px } .flow .zoom span { font-weight: 400; align-self: end } .flow .zoom i { height: 44px; border: 0; background: var(--raised); clip-path: polygon(var(--from) 0, 100% 0, 100% 100%, 0 100%) } .flow .zoom i::before { content: none }
 #results { max-height: 346px; overflow: auto }
 [hidden] { display: none !important }
 
@@ -134,7 +141,7 @@ footer .about { gap: 10px } footer .name { color: var(--ink) }
   .copy pre { padding: 14px 16px 64px } .copy button { top: auto; bottom: 11px }
   .chips button { min-height: 44px }
   .ask, .facts { grid-template-columns: minmax(0, 1fr) } .ask .button { justify-self: stretch }
-  .times { gap: 14px }
+  .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 32px !important } .flow .zoom span { grid-row: 2 }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 } .bar-of::before { height: 16px } .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
   .fix code { padding-left: 62px } .fix code::before { margin-left: -62px }
@@ -169,7 +176,7 @@ footer .about { gap: 10px } footer .name { color: var(--ink) }
         <button type="button" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true"><span>Agent</span></button>
         <button type="button" role="tab" id="t-terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1"><span>Terminal</span></button>
       </div>
-      <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup (Beautiful Soup for Blood) to this project with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`. Before you write code with it, read https://raw.githubusercontent.com/Dallas-Ng/bsoup/v0.1.0/skills/bsoup/SKILL.md</code></pre><button type="button">Copy</button></div>
+      <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup to this project from https://github.com/Dallas-Ng/bsoup and read its skill.</code></pre><button type="button">Copy</button></div>
       <div class="copy" role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code>blood new app &amp;&amp; cd app
 blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div>
     </div>
@@ -397,11 +404,8 @@ assert s.text(s.root()) == "Суп"
       </form>
       <p class="told" id="told" role="status"></p>
       <div id="report" hidden>
-        <dl class="times">
-          <div><dt>Download</dt><dd id="time-get"></dd></div>
-          <div class="best"><dt id="size">Read</dt><dd id="time-read"></dd></div>
-          <div class="best"><dt id="count">Find</dt><dd id="time-find"></dd></div>
-        </dl>
+        <p class="sum" id="sum"></p>
+        <ol class="flow" id="flow" aria-label="Where the time went"></ol>
         <ol class="rows" id="results" tabindex="0" aria-label="What was found"></ol>
       </div>
     </div>
@@ -551,6 +555,7 @@ const tags = [document.body, ...document.body.querySelectorAll('*')]
 const markup = document.body.outerHTML
 $('found').append(sample)
 const search = scraper()
+const took = ([from, to]) => to - from
 let hits = [], at = -1, asked = 0
 
 async function find(css) {
@@ -565,7 +570,7 @@ async function find(css) {
   for (const tag of hits) tag.classList.add('hit')
   const line = document.createElement('span'), big = document.createElement('b')
   big.textContent = got.problem ? 'Not a selector yet' : `${number(got.count)} ${got.count === 1 ? 'match' : 'matches'}`
-  line.append(big, got.problem ?? `bsoup searched the page you are reading in ${ms(got.searched)}, inside your browser. Try another selector and see what lights up.`)
+  line.append(big, got.problem ?? `bsoup searched the page you are reading in ${ms(took(got.searched))}, inside your browser. Try another selector and see what lights up.`)
   $('tally').replaceChildren(line)
   $('found').replaceChildren(...lines((got.rows ?? []).slice(0, 4)))
   $('next').disabled = !hits.length
@@ -593,52 +598,87 @@ for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => {
 const ask = scraper()
 let page, turn = 0
 const say = text => { $('told').textContent = text }
+const now = () => performance.timeOrigin + performance.now()
 
-async function scrape(get) {
+/** Runs one scrape. `get` can end a step early by naming it; the last one is called `last`. */
+async function scrape(get, last = 'Download it') {
   const mine = ++turn
+  const pressed = now()
+  const steps = []
+  const step = name => steps.push({ name, to: now() })
   $('report').hidden = true
   say('Downloading the page')
   try {
-    const from = performance.now()
-    const html = await get()
-    const wait = performance.now() - from
+    const html = await get(step)
+    step(last)
     if (mine !== turn) return
     say('Reading it')
     const got = await ask({ html, css: $('css').value })
     if (mine !== turn) return
-    page = got.parsed == null ? undefined : { ...got, wait }
-    report(got)
+    page = got.parsed ? got : undefined
+    report(got, pressed, steps)
   } catch (error) {
     if (mine === turn) say(error.message)
   }
 }
-function report(got) {
-  $('report').hidden = !page
-  if (!page) return say(got.problem)
-  say(got.problem ? `That selector doesn’t work: ${got.problem}` : '')
-  $('time-get').textContent = ms(page.wait)
-  $('size').textContent = `Read ${page.bytes < 1e5 ? `${number(page.bytes)} bytes` : `${(page.bytes / 1e6).toFixed(1)} MB`}`
-  $('time-read').textContent = ms(page.parsed)
-  $('count').textContent = got.problem ? 'Find' : `Find ${number(got.count)}`
-  $('time-find').textContent = got.problem ? '-' : ms(got.searched).replace('under ', '<')
-  const rows = got.rows ?? []
-  $('results').replaceChildren(...lines(rows))
-  if (got.count > rows.length) $('results').append(Object.assign(document.createElement('li'), { textContent: `and ${number(got.count - rows.length)} more`, style: 'display:block' }))
+const size = bytes => bytes < 1e5 ? `${number(bytes)} bytes` : `${(bytes / 1e6).toFixed(1)} MB`
+
+/** Shows what came back, and where the time since `pressed` went. */
+function report(got, pressed, steps) {
+  $('report').hidden = !page || Boolean(got.problem)
+  if (got.problem) return say(page ? `That selector doesn’t work: ${got.problem}` : got.problem)
+  say('')
+  $('results').replaceChildren(...lines(got.rows))
+  if (got.count > got.rows.length) $('results').append(Object.assign(document.createElement('li'), { textContent: `and ${number(got.count - got.rows.length)} more`, style: 'display:block' }))
   $('results').scrollTop = 0
+  const fetched = steps.length
+  if (got.parsed) steps.push({ name: 'Hand it to bsoup', to: got.parsed[0] }, { name: `Read ${size(got.bytes)}`, to: got.parsed[1], ours: true })
+  steps.push({ name: got.parsed ? 'Get ready to search' : 'Ask bsoup', to: got.searched[0] }, { name: `Find ${number(got.count)}`, to: got.searched[1], ours: true }, { name: 'List the results', to: now() })
+  // Each step starts where the last one ended.
+  let from = pressed
+  for (const s of steps) {
+    s.from = from
+    s.to = from = Math.max(from, s.to)
+  }
+  const end = from, whole = end - pressed
+  const ours = steps.reduce((sum, s) => sum + (s.ours ? s.to - s.from : 0), 0)
+  const big = document.createElement('b')
+  big.textContent = ms(ours)
+  $('sum').replaceChildren('bsoup took ', big, ` of ${ms(whole)}`)
+  // Too short to say anything about.
+  const shown = steps.filter(s => s.ours || s.to - s.from >= 0.05)
+  const after = steps[fetched].from, rest = end - after
+  if (!fetched || rest > whole / 4) return $('flow').replaceChildren(...shown.map(s => bar(s, pressed, whole)))
+  $('flow').replaceChildren(
+    ...shown.filter(s => s.to <= after).map(s => bar(s, pressed, whole)),
+    bar({ name: 'Everything else', from: after, to: end }, pressed, whole),
+    bar({ name: `Those ${ms(rest)}, enlarged`, from: after, to: end, zoom: true }, pressed, whole),
+    ...shown.filter(s => s.to > after || s.ours).map(s => bar(s, after, rest)))
+}
+function bar({ name, from, to, ours, zoom }, start, whole) {
+  const li = document.createElement('li'), label = document.createElement('span'), track = document.createElement('i'), time = document.createElement('time')
+  label.textContent = name
+  time.textContent = zoom ? '' : ms(to - from).replace('under ', '<')
+  li.className = zoom ? 'zoom' : ours ? 'ours' : ''
+  li.style.setProperty('--from', `${(from - start) / whole * 100}%`)
+  li.style.setProperty('--long', `${(to - from) / whole * 100}%`)
+  li.append(label, track, time)
+  return li
 }
 const press = () => { for (const b of document.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === $('css').value.trim()) }
 async function again() {
   press()
   if (!page) return
   const mine = ++turn
+  const pressed = now()
   const got = await ask({ css: $('css').value })
   if (mine !== turn) return
   // The worker that held the page has gone.
   if (got.lost) page = undefined
-  report(got)
+  report(got, pressed, [])
 }
 
-async function download(where) {
+async function download(where, step) {
   let address = where.trim()
   const wiki = address.match(/^https?:\/\/([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/)
   const isAddress = /^https?:\/\//.test(address) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(address)
@@ -653,6 +693,7 @@ async function download(where) {
   }
   if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
   if (!answer.ok) throw new Error(`The site answered with error ${answer.status}.`)
+  step('Wait for the site')
   return answer.text()
 }
 
@@ -669,11 +710,11 @@ function shop(megabytes) {
 
 $('scraper').onsubmit = event => {
   event.preventDefault()
-  scrape(() => download($('from').value))
+  scrape(step => download($('from').value, step))
 }
 for (const b of document.querySelectorAll('[data-from]')) b.onclick = () => {
   $('from').value = b.dataset.from
-  scrape(() => download(b.dataset.from))
+  scrape(step => download(b.dataset.from, step))
 }
 for (const b of document.querySelectorAll('[data-css]')) b.onclick = () => {
   $('css').value = b.dataset.css
@@ -690,14 +731,20 @@ $('css').onkeydown = event => {
   event.preventDefault()
   again()
 }
-$('made').onclick = () => scrape(async () => shop(10))
+$('made').onclick = () => scrape(async () => shop(10), 'Make up a page')
 $('open').onclick = () => $('file').click()
 $('file').onchange = () => {
   const file = $('file').files[0]
-  if (file) scrape(() => file.text())
+  if (file) scrape(() => file.text(), 'Open the file')
   $('file').value = ''
 }
 press()
+// Get bsoup ready before anyone presses the button.
+new IntersectionObserver(([entry], seen) => {
+  if (!entry.isIntersecting) return
+  seen.disconnect()
+  ask({})
+}).observe($('scraper'))
 
 // The page comes first: bsoup loads once the browser has nothing else to do.
 if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, { once: true }))

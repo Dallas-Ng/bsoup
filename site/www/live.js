@@ -2,6 +2,8 @@
 // searched never leaves the visitor's computer.
 const encode = text => new TextEncoder().encode(text)
 const decoder = new TextDecoder()
+// The page's clock, so that times taken here and there can go on one line.
+const now = () => performance.timeOrigin + performance.now()
 let wasm, handle = 0n
 
 async function start() {
@@ -38,20 +40,20 @@ function parse(html) {
   handle = 0n
   const bytes = encode(html)
   return lend(bytes, at => {
-    const from = performance.now()
+    const from = now()
     handle = wasm.live_parse(at, bytes.length)
-    const parsed = performance.now() - from
+    const parsed = [from, now()]
     if (!handle) throw new Error('This page has a malformed <![...]> section, which Python’s parser refuses too.')
-    return { parsed, bytes: bytes.length, nodes: wasm.live_nodes(handle) >>> 0 }
+    return { parsed, bytes: bytes.length }
   })
 }
 
 function find(css) {
   const bytes = encode(css)
   return lend(bytes, at => {
-    const from = performance.now()
+    const from = now()
     const count = wasm.live_find(handle, at, bytes.length)
-    const searched = performance.now() - from
+    const searched = [from, now()]
     if (count < 0) return { problem: read(200) || 'That selector isn’t valid.' }
     const text = count ? read(wasm.live_show(handle, 60) >>> 0) : ''
     const rows = text.split('\n').filter(Boolean).map(line => line.split('\t'))
@@ -65,6 +67,8 @@ const ready = start()
 onmessage = async ({ data: { id, html, css, places } }) => {
   try {
     await ready
+    // Only asked to get ready.
+    if (css == null) return postMessage({ id })
     const got = html == null ? find(css) : run(html, css)
     if (places && got.count > 0) got.places = read(wasm.live_places(handle) >>> 0).split(' ').map(Number)
     postMessage({ id, ...got })

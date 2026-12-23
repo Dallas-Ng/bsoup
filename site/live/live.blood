@@ -20,14 +20,6 @@ pub fn live_parse(html: [u8]) -> u64 {
 @export("live_close")
 pub fn live_close(handle: u64) -> bool { std.hot.try_box_drop<State>(handle) }
 
-/// How many nodes the page has.
-@export("live_nodes")
-pub fn live_nodes(handle: u64) -> u32 {
-    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
-    defer { std.hot.box_put<State>(handle, move s) }
-    s.soup.descendants(s.soup.root()).len().to_u32()
-}
-
 /// Finds what matches `css` and returns how many there are, or -1 when `css` is wrong. The reason
 /// is then what `live_read` gives.
 @export("live_find")
@@ -139,7 +131,6 @@ priv fn start_of_text(s: bsoup.Soup, n: bsoup.Node) -> str {
 test "finds, shows and refuses" {
     let page = std.bytes.of_str("<h2>A\n<b>b</b></h2><a href=/x>X</a><p>rest")
     let h = live_parse(page)
-    assert live_nodes(h) == 8
     assert live_find(h, std.bytes.of_str("h2, a")) == 2
     let out: Vec<u8> = Vec.zeroed_u8(live_show(h, 9).to_u64())
     assert live_read(h, mut out) == out.len().to_u32()

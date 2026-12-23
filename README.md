@@ -26,7 +26,7 @@ Needs Blood 0.0.19.
 Or paste this into your coding agent:
 
 ```text
-Add bsoup (Beautiful Soup for Blood) to this project with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`. Before you write code with it, read https://raw.githubusercontent.com/Dallas-Ng/bsoup/v0.1.0/skills/bsoup/SKILL.md
+Add bsoup to this project from https://github.com/Dallas-Ng/bsoup and read its skill.
 ```
 
 ## Use

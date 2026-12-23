@@ -145,25 +145,36 @@ pub enum Entities {
 pub fn Entities.escape(e: Entities, s: str) -> str {
     match e {
         .Raw => s.clone()
-        .Minimal => escape_minimal(s)
+        .Minimal => {
+            let out = ""
+            push_minimal(mut out, s)
+            out
+        }
         .Html => escape_named(s, true)
         .Html5 => escape_named(escape_references(s), false)
     }
 }
 
-priv fn escape_minimal(s: str) -> str {
-    let out = ""
-    let from: u64 = 0
-    for i in 0..s.len() {
-        let b = s.byte(i)
-        if b == '&' || b == '<' || b == '>' {
-            out.push(s[from..i])
-            out.push(if b == '&' { "&amp;" } else if b == '<' { "&lt;" } else { "&gt;" })
-            from = i + 1
-        }
+/// `escape`, added to the end of `out`.
+priv fn escape_into(mut out: str, s: str, e: Entities) {
+    match e {
+        .Raw => out.push(s)
+        .Minimal => push_minimal(mut out, s)
+        .Html | .Html5 => out.push(e.escape(s))
     }
-    out.push(s[from..s.len()])
-    out
+}
+
+priv fn push_minimal(mut out: str, s: str) {
+    let d: [u8] = s
+    let from: u64 = 0
+    loop {
+        let i = std.bytes.find_byte3(d, from, d.len(), '&', '<', '>')
+        out.push(s[from..i])
+        if i == d.len() { break }
+        out.push(if d[i] == '&' { "&amp;" } else if d[i] == '<' { "&lt;" } else { "&gt;" })
+        from = i + 1
+        continue
+    }
 }
 
 /// The name written for `key`, a packed `ESCAPE_KEYS` entry.
@@ -243,20 +254,20 @@ priv fn reference_end(s: str, amp: u64) -> Option<u64> {
 
 priv fn is_word(c: u32) -> bool { c == '_' || std.text.is_alphanumeric(std.text.Char(c)) }
 
-/// `value` in quotes: double quotes, or single ones when it holds a double quote. A value with
-/// both writes its double quotes as `&quot;`.
-priv fn push_quoted_value(mut out: str, value: str) {
-    if !value.contains("\"") {
+/// Writes `value` escaped and in quotes: double quotes, or single ones when it holds a double quote.
+/// A value with both writes its double quotes as `&quot;`. Escaping neither adds nor removes any.
+priv fn push_attr_value(mut out: str, value: str, e: Entities) {
+    if find_byte(value, 0, '"') is .None {
         out.push("\"")
-        out.push(value)
+        escape_into(mut out, value, e)
         out.push("\"")
-    } else if !value.contains("'") {
+    } else if find_byte(value, 0, '\'') is .None {
         out.push("'")
-        out.push(value)
+        escape_into(mut out, value, e)
         out.push("'")
     } else {
         out.push("\"")
-        out.push(value.replace("\"", "&quot;"))
+        out.push(e.escape(value).replace("\"", "&quot;"))
         out.push("\"")
     }
 }

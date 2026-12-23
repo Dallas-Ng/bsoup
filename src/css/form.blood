@@ -8,8 +8,8 @@ priv struct Forms {
     owners: Map<u64, u64> = Map.new()
     // Form to its default button.
     defaults: Map<u64, u64> = Map.new()
-    // Form and radio name to the button that is checked.
-    checked: Map<(u64, str), u64> = Map.new()
+    // Form and radio name to the button that is checked. A tree, as for `Names.places`.
+    checked: std.BTreeMap<(u64, str), u64> = std.BTreeMap.new()
 }
 
 /// The document, `<template>` or loose tag whose tree `at` is in.
@@ -27,7 +27,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u64) -> u64 {
     if m.forms_of.get_cloned(tree) is .Some(k) { return k }
     let whole = s.cells[tree].kind is .Document
     let nesting = is_template(s, tree)
-    let ids: Map<str, u64> = Map.new()
+    let ids: std.BTreeMap<str, u64> = std.BTreeMap.new()
     let controls: Vec<(u64, u64)> = []
     let closed: Map<u64, bool> = Map.new()
     // A tag and the form around it. `NIL` for the tag closes that form.

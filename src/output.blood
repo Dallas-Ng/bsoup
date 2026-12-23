@@ -99,7 +99,7 @@ priv fn write_part(mut w: Writer, s: Soup, at: u64, o: DecodeOptions, part: Part
     if part is .Close && pretty { w.level -= 1 }
     let before = w.literal == NIL
     let after = before
-    if part is .Open && w.literal == NIL && preserves_space(s.cells[at].name) {
+    if part is .Open && w.literal == NIL && s.names.list[s.cells[at].name.to_u64()].keeps_space {
         after = false
         w.literal = at
     } else if part is .Close && at == w.literal {
@@ -107,8 +107,10 @@ priv fn write_part(mut w: Writer, s: Soup, at: u64, o: DecodeOptions, part: Part
         w.literal = NIL
     }
     if part is .Str {
-        let text = string_markup(s, at, o.formatter)
         if pretty && (before || after) {
+            // Escaping can hide a space, such as the one that prints as `&nbsp;`, so it goes first.
+            let text = ""
+            write_string(mut text, s, at, o.formatter)
             let kept = strip(text)
             if !kept.is_empty() {
                 write_indent(mut w, o.formatter)
@@ -116,7 +118,7 @@ priv fn write_part(mut w: Writer, s: Soup, at: u64, o: DecodeOptions, part: Part
                 w.out.push("\n")
             }
         } else {
-            w.out.push(text)
+            write_string(mut w.out, s, at, o.formatter)
         }
         return
     }
@@ -130,34 +132,53 @@ priv fn write_indent(mut w: Writer, f: Formatter) {
     for _ in 0..w.level { w.out.push(f.indent) }
 }
 
-/// A string node as it prints, with the marks around a comment or a CDATA section.
-priv fn string_markup(s: Soup, at: u64, f: Formatter) -> str {
-    let text = s.cells[at].text
-    match s.cells[at].kind {
-        .CData => "<![CDATA[$text]]>"
-        .Comment => "<!--$text-->"
-        .ProcessingInstruction => "<?$text>"
-        .Declaration => "<?$text?>"
-        .Doctype => "<!DOCTYPE $text>\n"
+/// Writes a string node, with the marks around a comment or a CDATA section.
+priv fn write_string(mut out: str, s: Soup, at: u64, f: Formatter) {
+    let (opening, closing) = match s.cells[at].kind {
+        .CData => ("<![CDATA[", "]]>")
+        .Comment => ("<!--", "-->")
+        .ProcessingInstruction => ("<?", ">")
+        .Declaration => ("<?", "?>")
+        .Doctype => ("<!DOCTYPE ", ">\n")
         _ => {
             let up = s.cells[at].parent
-            if up != NIL && f.raw_text_tags.contains(s.cells[up].name) { text.clone() } else { f.entities.escape(text) }
+            if up != NIL && f.raw_text_tags.contains(name_at(s, up)) {
+                out.push(s.cells[at].text)
+            } else {
+                escape_into(mut out, s.cells[at].text, f.entities)
+            }
+            return
         }
     }
+    out.push(opening)
+    out.push(s.cells[at].text)
+    out.push(closing)
+}
+
+/// Whether a tag's attributes are already in name order, as one or none always is.
+priv fn in_name_order(attrs: [Attr]) -> bool {
+    for i in 1..attrs.len() {
+        if std.text.cmp(attrs[i - 1].name, attrs[i].name) is .Greater { return false }
+    }
+    true
 }
 
 priv fn write_tag(mut out: str, s: Soup, at: u64, o: DecodeOptions, part: Part) {
     out.push(if part is .Close { "</" } else { "<" })
-    if !s.cells[at].prefix.is_empty() {
-        out.push(s.cells[at].prefix)
+    if s.cells[at].prefix != NO_NAME {
+        out.push(s.prefix(Node { at }))
         out.push(":")
     }
-    out.push(s.cells[at].name)
+    out.push(name_at(s, at))
     if !(part is .Close) {
         // Beautiful Soup writes attributes in name order.
-        let order: Vec<u64> = [i for i in 0..s.cells[at].attrs.len()]
-        order.sort_by { a, b => std.text.cmp(s.cells[at].attrs[a].name, s.cells[at].attrs[b].name) }
-        for i in order { write_attr(mut out, s.cells[at].attrs[i], o) }
+        if in_name_order(s.cells[at].attrs) {
+            for a in s.cells[at].attrs { write_attr(mut out, a, o) }
+        } else {
+            let order: Vec<u64> = [i for i in 0..s.cells[at].attrs.len()]
+            order.sort_by { a, b => std.text.cmp(s.cells[at].attrs[a].name, s.cells[at].attrs[b].name) }
+            for i in order { write_attr(mut out, s.cells[at].attrs[i], o) }
+        }
     }
     if part is .Void && o.formatter.close_void { out.push("/") }
     out.push(">")
@@ -167,14 +188,18 @@ priv fn write_attr(mut out: str, a: Attr, o: DecodeOptions) {
     out.push(" ")
     out.push(a.name)
     if o.formatter.empty_attrs_as_names && !(a.value is .Many(_)) && a.value.to_text().is_empty() { return }
-    let value = match a.value {
-        .One(text) => text.clone()
-        .Many(items) => std.text.join(items, " ")
-        .Charset(text) => o.encoding.clone() ?? text.clone()
-        .ContentType(text) => if o.encoding is .Some(e) { with_charset(text, e) } else { text.clone() }
-    }
     out.push("=")
-    push_quoted_value(mut out, o.formatter.entities.escape(value))
+    let e = o.formatter.entities
+    match a.value {
+        .One(text) => push_attr_value(mut out, text, e)
+        .Many(items) => if items.len() == 1 {
+            push_attr_value(mut out, items[0], e)
+        } else {
+            push_attr_value(mut out, std.text.join(items, " "), e)
+        }
+        .Charset(text) => push_attr_value(mut out, o.encoding.clone() ?? text.clone(), e)
+        .ContentType(text) => push_attr_value(mut out, if o.encoding is .Some(name) { with_charset(text, name) } else { text.clone() }, e)
+    }
 }
 
 /// `content` with each `charset=...` naming `encoding` instead.

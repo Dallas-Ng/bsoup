@@ -126,9 +126,7 @@ priv fn remember(mut m: Matcher, id: u64, at: u64, what: u8) {
 
 // Moving between tags
 
-priv fn is_template(s: Soup, at: u64) -> bool {
-    s.cells[at].name.len() == 8 && std.text.eq_ignore_ascii_case(s.cells[at].name, "template")
-}
+priv fn is_template(s: Soup, at: u64) -> bool { s.names.list[s.cells[at].name.to_u64()].is_template }
 
 /// The parent tag, or `NIL` below the document or a `<template>`, whose contents stand alone.
 @inline
@@ -159,7 +157,7 @@ priv fn previous_tag(s: Soup, at: u64) -> u64 {
 @inline
 priv fn first_inside(s: Soup, at: u64) -> u64 { if is_template(s, at) { NIL } else { s.cells[at].first } }
 
-priv fn named(s: Soup, at: u64, name: str) -> bool { std.text.eq_ignore_ascii_case(s.cells[at].name, name) }
+priv fn named(s: Soup, at: u64, name: str) -> bool { std.text.eq_ignore_ascii_case(name_at(s, at), name) }
 
 priv fn named_one_of(s: Soup, at: u64, names: [str]) -> bool {
     for name in names {
@@ -434,14 +432,15 @@ priv fn place_of(mut m: Matcher, s: Soup, at: u64, n: NthTest) -> i64 {
     if m.places[n.id].is_empty() { m.places[n.id] = Vec.filled(s.cells.len(), 0) }
     if m.places[n.id][at] == 0 {
         let count: u32 = 0
-        let by_name: Map<str, u32> = Map.new()
+        // By name in lower case. A tree, as for `Names.places`.
+        let by_name: std.BTreeMap<str, u32> = std.BTreeMap.new()
         let i = if n.from_end { s.cells[up].last } else { s.cells[up].first }
         while i != NIL {
             if s.cells[i].kind.is_tag() {
                 if n.of_type {
-                    let k = by_name.ensure(std.text.ascii_lower_str(s.cells[i].name).clone(), 0)
-                    count = by_name.values_view()[k] + 1
-                    by_name.insert(std.text.ascii_lower_str(s.cells[i].name).clone(), count)
+                    let name = std.text.ascii_lower_str(s.names.list[s.cells[i].name.to_u64()].text)
+                    count = (by_name.get_cloned(name) ?? 0) + 1
+                    by_name.insert(move name, count)
                     m.places[n.id][i] = count + 1
                 } else if n.of.is_empty() || list_holds(mut m, s, i, n.of[0]) {
                     count += 1
@@ -488,7 +487,7 @@ priv const RESERVED_NAMES: [str; 8] = [
 
 priv fn is_defined(s: Soup, at: u64) -> bool {
     if has_css_attr(s, at, "is") { return false }
-    let name = std.text.ascii_lower_str(s.cells[at].name)
+    let name = std.text.ascii_lower_str(s.names.list[s.cells[at].name.to_u64()].text)
     !(name.contains("-") && std.text.is_ascii_alpha(peek(name, 0)) && !one_of(name, RESERVED_NAMES))
 }
 

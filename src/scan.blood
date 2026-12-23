@@ -94,6 +94,7 @@ priv fn one_of(name: str, set: [str]) -> bool {
 /// `s` in lower case, like Python's `str.lower`: `İ` keeps its dot as a combining mark, and a
 /// `Σ` that ends a word becomes `ς`.
 priv fn lower(s: str) -> str {
+    if is_ascii_lower(s) { return s[0..s.len()].clone() }
     if !s.contains("İ") && !s.contains("Σ") { return std.text.lower(s) }
     let out = ""
     let i: u64 = 0
@@ -110,6 +111,15 @@ priv fn lower(s: str) -> str {
         i = end
     }
     out
+}
+
+/// Whether `s` is ASCII with nothing to fold, as nearly every name is.
+priv fn is_ascii_lower(s: str) -> bool {
+    let b: [u8] = s
+    for i in 0..b.len() {
+        if b[i] >= 128 || (b[i] >= 'A' && b[i] <= 'Z') { return false }
+    }
+    true
 }
 
 priv fn is_cased(c: u32) -> bool {

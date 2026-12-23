@@ -35,20 +35,26 @@ pub struct ParseOptions {
     pub duplicate_attr: DuplicateAttr = .Replace
 }
 
+/// What the builder counts for one tag name.
+@derive(Copy)
+priv struct Tally {
+    // How many are open.
+    open: u64 = 0
+    // Void tags closed at once, each of which excuses one later end tag.
+    closed_void: u64 = 0
+}
+
 /// Turns parser events into a tree, closing tags the way Beautiful Soup does.
 priv struct Builder {
     soup: Soup
     options: ParseOptions
     // The open tags, outermost first. The document is always at the bottom.
     stack: Vec<u64>
-    // How many tags of each name are open. The page picks the names, and could pick ones that
-    // collide in a `Map`, whose hash has no secret. A tree has no such worst case.
-    open: std.BTreeMap<str, u64>
+    // For each of `soup.names`, how many of its tags are open.
+    tallies: Vec<Tally>
     // Text since the last tag. `pending` tells an empty piece of text from none.
     text: str
     pending: bool
-    // Void tags closed at once, by name, each of which excuses one later end tag.
-    closed_void: std.BTreeMap<str, u64>
     // How many `<pre>` and `<textarea>` are open.
     preserving: u64
     // The kinds of the open tags that hold special text, innermost last.
@@ -60,19 +66,20 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         soup: Soup.new(),
         options: move options,
         stack: [0],
-        open: std.BTreeMap.new(),
+        tallies: [],
         text: "",
         pending: false,
-        closed_void: std.BTreeMap.new(),
         preserving: 0,
         containers: [],
     }
 }
 
-/// Whether a tag keeps its whitespace.
-priv fn preserves_space(name: str) -> bool { name == "pre" || name == "textarea" }
-
-priv fn count_of(m: std.BTreeMap<str, u64>, name: str) -> u64 { m.get_cloned(name) ?? 0 }
+/// The number for a tag name, with a tally ready for it.
+priv fn Builder.tallied(mut b: Builder, name: str) -> u32 {
+    let id = name_id(mut b.soup.names, name)
+    while b.tallies.len() <= id.to_u64() { b.tallies.push(Tally {}) }
+    id
+}
 
 priv fn Builder.push_text(mut b: Builder, text: str) {
     b.text.push(text)
@@ -112,54 +119,56 @@ priv fn Builder.special(mut b: Builder, kind: Kind, text: str) {
     b.flush(kind)
 }
 
-/// Opens a tag and returns whether it was kept, and whether it is void.
-priv fn Builder.open_tag(mut b: Builder, name: str, move attrs: Vec<Attr>, line: u64, column: u64) -> (bool, bool) {
+/// Opens a tag and returns whether it was kept.
+priv fn Builder.open_tag(mut b: Builder, name: u32, move attrs: Vec<Attr>, line: u64, column: u64) -> bool {
     b.flush(.Text)
+    let k = name.to_u64()
     if b.stack.len() == 1 {
         if b.options.only is .Some(f) {
-            if !admits_tag(f, name, attrs) { return (false, false) }
+            if !admits_tag(f, b.soup.names.list[k].text, attrs) { return false }
         }
     }
     let at = add_tag(mut b.soup, name, move attrs)
-    b.soup.cells[at].line = line
-    b.soup.cells[at].column = column
+    b.soup.cells[at].line = line.to_u32()
+    b.soup.cells[at].column = column.to_u32()
     link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
     b.stack.push(at)
-    b.open.insert(name.clone(), count_of(b.open, name) + 1)
-    if preserves_space(name) { b.preserving += 1 }
-    let kind = container_kind(name)
+    b.tallies[k].open += 1
+    if b.soup.names.list[k].keeps_space { b.preserving += 1 }
+    let kind = b.soup.names.list[k].texts
     if !(kind is .Text) { b.containers.push(kind) }
-    (true, b.soup.cells[at].can_be_void)
+    true
 }
 
-priv fn Builder.start_tag(mut b: Builder, name: str, move attrs: Vec<Attr>, line: u64, column: u64) {
-    let (kept, void) = b.open_tag(name, move attrs, line, column)
-    if kept && void {
+priv fn Builder.start_tag(mut b: Builder, name: u32, move attrs: Vec<Attr>, line: u64, column: u64) {
+    let kept = b.open_tag(name, move attrs, line, column)
+    if kept && b.soup.names.list[name.to_u64()].is_void {
         b.close_tag(name)
-        b.closed_void.insert(name.clone(), count_of(b.closed_void, name) + 1)
+        b.tallies[name.to_u64()].closed_void += 1
     }
 }
 
 priv fn Builder.end_tag(mut b: Builder, name: str) {
-    let excused = count_of(b.closed_void, name)
-    if excused > 0 {
-        b.closed_void.insert(name.clone(), excused - 1)
+    let id = b.tallied(name)
+    if b.tallies[id.to_u64()].closed_void > 0 {
+        b.tallies[id.to_u64()].closed_void -= 1
     } else {
-        b.close_tag(name)
+        b.close_tag(id)
     }
 }
 
 /// Closes the innermost open `name` and every tag opened since. An end tag with nothing to close
 /// is ignored.
-priv fn Builder.close_tag(mut b: Builder, name: str) {
+priv fn Builder.close_tag(mut b: Builder, name: u32) {
     b.flush(.Text)
-    if count_of(b.open, name) == 0 { return }
+    if b.tallies[name.to_u64()].open == 0 { return }
     loop {
         let at = b.stack.pop() ?? 0
-        let closed = b.soup.cells[at].name.clone()
-        b.open.insert(closed.clone(), count_of(b.open, closed) - 1)
-        if preserves_space(closed) { b.preserving -= 1 }
-        if !(container_kind(closed) is .Text) { let _ = b.containers.pop() ?? .Text }
+        let closed = b.soup.cells[at].name
+        let k = closed.to_u64()
+        b.tallies[k].open -= 1
+        if b.soup.names.list[k].keeps_space { b.preserving -= 1 }
+        if !(b.soup.names.list[k].texts is .Text) { let _ = b.containers.pop() ?? .Text }
         if closed == name { break }
         continue
     }
@@ -207,15 +216,14 @@ priv fn Parser.find_gt(mut p: Parser, src: str, from: u64) -> Option<u64> {
 
 /// Moves the line and column up to byte `to`.
 priv fn Parser.advance(mut p: Parser, src: str, to: u64) {
-    for i in p.seen..to {
-        let b = src.byte(i)
-        if b == '\n' {
-            p.line += 1
-            p.column = 0
-        } else if (b & 0xc0) != 0x80 {
-            p.column += 1
-        }
+    let passed: [u8] = src[p.seen..to]
+    let from = p.seen
+    if std.bytes.rfind_byte(passed, '\n') is .Some(newline) {
+        p.line += std.bytes.count_byte(passed, '\n')
+        p.column = 0
+        from += newline + 1
     }
+    p.column += std.text.char_count(src[from..to])
     p.seen = to
 }
 
@@ -538,12 +546,13 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let b = src.byte(k)
     if b == '>' || b == '/' {
         p.advance(src, i)
+        let id = p.build.tallied(name)
         if b == '/' {
-            let _ = p.build.open_tag(name, move attrs, p.line, p.column)
-            p.build.close_tag(name)
+            let _ = p.build.open_tag(id, move attrs, p.line, p.column)
+            p.build.close_tag(id)
             return .Some(k + 2)
         }
-        p.build.start_tag(name, move attrs, p.line, p.column)
+        p.build.start_tag(id, move attrs, p.line, p.column)
         if name == "script" || name == "style" { p.raw_tag = name.clone() }
         return .Some(k + 1)
     }
@@ -569,7 +578,7 @@ priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64) -> Option<u64> 
 priv const MANY_ATTRS: u64 = 16
 
 /// Adds an attribute, or settles a repeated one. `places` is where each name is, once there are
-/// `MANY_ATTRS` of them: a tree, as for `Builder.open`.
+/// `MANY_ATTRS` of them: a tree, as for `Names.places`.
 priv fn add_attr(mut attrs: Vec<Attr>, mut places: std.BTreeMap<str, u64>, move name: str, move value: str, on_duplicate: DuplicateAttr) {
     let at = NIL
     if attrs.len() < MANY_ATTRS {

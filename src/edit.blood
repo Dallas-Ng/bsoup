@@ -18,13 +18,14 @@ pub enum EditError {
 pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
     let raw: Vec<Attr> = []
     for a in attrs { put_attr(mut raw, a.0, .One(a.1.clone())) }
-    Node { at: add_tag(mut s, name, move raw) }
+    let id = name_id(mut s.names, name)
+    Node { at: add_tag(mut s, id, move raw) }
 }
 
 /// `new_tag` with a namespace prefix, which prints as `prefix:name`.
 pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<(str, str)>) -> Node {
     let n = s.new_tag(name, attrs)
-    s.cells[n.at].prefix = prefix.clone()
+    s.cells[n.at].prefix = name_id(mut s.names, prefix)
     n
 }
 
@@ -233,7 +234,14 @@ pub fn Soup.copy_tree(mut s: Soup, n: Node) -> Node {
 }
 
 /// Copies `n` and everything inside it from another document, outside this one's tree.
-pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node { plant(mut s, lift(other, n.at)) }
+pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
+    let cells = lift(other, n.at)
+    for c in mut cells {
+        c.name = name_id(mut s.names, other.names.list[c.name.to_u64()].text)
+        c.prefix = name_id(mut s.names, other.names.list[c.prefix.to_u64()].text)
+    }
+    plant(mut s, move cells)
+}
 
 /// Copies the tree at `top` into cells of its own, linked by their positions in the result.
 priv fn lift(s: Soup, top: u64) -> Vec<Cell> {

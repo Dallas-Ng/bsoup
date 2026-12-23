@@ -1,0 +1,144 @@
+namespace bsoup
+
+/// Byte length of the whitespace scalar at `i`, or 0. This is Python's `str.isspace`, which its
+/// `\s` and `str.strip` share, so it covers the Unicode spaces and the four ASCII separators.
+@inline
+priv fn space_at(s: str, i: u64) -> u64 {
+    if i >= s.len() { return 0 }
+    let b = s.byte(i)
+    if b < 128 {
+        return if b == ' ' || (b >= 9 && b <= 13) || (b >= 28 && b <= 31) { 1 } else { 0 }
+    }
+    if b == 0xc2 {
+        let c = s.byte(i + 1)
+        return if c == 0x85 || c == 0xa0 { 2 } else { 0 }
+    }
+    if b < 0xe1 || b > 0xe3 { return 0 }
+    let c = s.byte(i + 1)
+    let d = s.byte(i + 2)
+    let space = if b == 0xe1 {
+        c == 0x9a && d == 0x80
+    } else if b == 0xe3 {
+        c == 0x80 && d == 0x80
+    } else {
+        (c == 0x80 && (d <= 0x8a || d == 0xa8 || d == 0xa9 || d == 0xaf)) || (c == 0x81 && d == 0x9f)
+    }
+    if space { 3 } else { 0 }
+}
+
+/// The first offset at or after `i` that is not whitespace.
+priv fn skip_space(s: str, i: u64) -> u64 {
+    let at = i
+    loop {
+        let n = space_at(s, at)
+        if n == 0 { break at }
+        at += n
+        continue
+    }
+}
+
+/// `s` without surrounding whitespace, like Python's `str.strip`.
+priv fn strip(s: str) -> view str {
+    let from = skip_space(s, 0)
+    let to = s.len()
+    while to > from {
+        let start = std.text.char_start_before(s, to)
+        if space_at(s, start) == 0 { break }
+        to = start
+    }
+    s[from..to]
+}
+
+/// The whitespace-separated words of `s`, like Python's `\S+`.
+priv fn words(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = skip_space(s, 0)
+    while i < s.len() {
+        let from = i
+        while i < s.len() && space_at(s, i) == 0 { i += scalar_len(s.byte(i)) }
+        out.push(s[from..i].clone())
+        i = skip_space(s, i)
+    }
+    out
+}
+
+/// Bytes in the UTF-8 scalar that starts with `b`.
+@inline
+priv fn scalar_len(b: u8) -> u64 {
+    if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 }
+}
+
+/// The first `c` in `s` at or after `from`.
+@inline
+priv fn find_byte(s: str, from: u64, c: u8) -> Option<u64> {
+    if from >= s.len() { return .None }
+    let at = std.text.find_byte_in(s, from, s.len(), c)
+    if at < s.len() { .Some(at) } else { .None }
+}
+
+/// The byte at `i`, or 0 past the end. HTML text may hold a NUL too, so test the length where
+/// that matters.
+@inline
+priv fn peek(s: str, i: u64) -> u8 {
+    if i < s.len() { s.byte(i) } else { 0 }
+}
+
+/// Whether `name` is one of `set`.
+priv fn one_of(name: str, set: [str]) -> bool {
+    for x in set {
+        if x == name { return true }
+    }
+    false
+}
+
+/// `s` in lower case, like Python's `str.lower`: `İ` keeps its dot as a combining mark, and a
+/// `Σ` that ends a word becomes `ς`.
+priv fn lower(s: str) -> str {
+    if !s.contains("İ") && !s.contains("Σ") { return std.text.lower(s) }
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let end = i + scalar_len(s.byte(i))
+        let c = std.text.scalar_at(s, i)
+        if c == 0x130 {
+            out.push("i\u{307}")
+        } else if c == 0x3a3 && cased_before(s, i) && !cased_after(s, end) {
+            out.push("ς")
+        } else {
+            out.push_scalar(std.text.lower_char(std.text.Char(c)))
+        }
+        i = end
+    }
+    out
+}
+
+priv fn is_cased(c: u32) -> bool {
+    let x = std.text.Char(c)
+    std.text.lower_char(x) != c || std.text.upper_char(x) != c
+}
+
+/// Punctuation and accents that don't end a word when looking for its last letter.
+priv fn is_case_ignorable(c: u32) -> bool {
+    c == '\'' || c == '.' || c == ':' || c == '^' || c == '`' || c == 0xa8 || c == 0xad || c == 0xaf
+        || c == 0xb4 || c == 0xb7 || c == 0xb8 || c == 0x2019 || (c >= 0x2b0 && c <= 0x36f)
+}
+
+priv fn cased_before(s: str, at: u64) -> bool {
+    let i = at
+    while i > 0 {
+        i = std.text.char_start_before(s, i)
+        let c = std.text.scalar_at(s, i)
+        if !is_case_ignorable(c) { return is_cased(c) }
+    }
+    false
+}
+
+priv fn cased_after(s: str, at: u64) -> bool {
+    let i = at
+    while i < s.len() {
+        let c = std.text.scalar_at(s, i)
+        if !is_case_ignorable(c) { return is_cased(c) }
+        i += scalar_len(s.byte(i))
+    }
+    false
+}

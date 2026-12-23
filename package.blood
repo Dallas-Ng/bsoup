@@ -1,0 +1,10 @@
+/// `bsoup`: a port of Python's Beautiful Soup. Parses real-world HTML the way Beautiful Soup does
+/// with `html.parser`, then searches, edits and prints the tree, with Soup Sieve's CSS selectors.
+/// Pure Blood: no capabilities and no FFI.
+Package {
+    name: "bsoup"
+    version: "0.1.0"
+    src: "src"
+    deps: [Dep { name: "regex", source: .Blood, caps: [] }]
+    caps: []
+}

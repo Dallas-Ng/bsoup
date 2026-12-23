@@ -1,0 +1,19 @@
+namespace examples
+
+test "collects external links" {
+    let found = examples.links.external_links("<a href=/x>no</a><a href=https://a.b>yes <i>please</i></a><a href=https://c.d rel=nofollow>no</a>")?
+    assert found.len() == 1
+    assert found[0].text == "yes please"
+    assert found[0].url == "https://a.b"
+}
+
+test "reads a table" {
+    assert examples.table.table_rows("<table><tr><th>a<td>b<tr><td>c</table>")?.len() == 2
+    assert examples.table.table_rows("<table><tr><th>a</th><td> b <i>c</i></td></tr></table>")? == [["a", "b c"]]
+    assert examples.table.table_rows("<p>none")?.is_empty()
+}
+
+test "cleans a page" {
+    assert examples.clean.cleaned("<b onclick=x>k</b><!--c--><style>s</style><a href=/p>q</a>", "http://s")?
+        == "<b>k</b><a href=\"http://s/p\">q</a><p class=\"note\">Cleaned &amp; checked</p>"
+}

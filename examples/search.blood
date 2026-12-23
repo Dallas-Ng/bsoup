@@ -1,0 +1,31 @@
+/// The ways to search: filters, regular expressions, functions, and going sideways or up.
+namespace examples.search
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, regex.Refused } {
+    let s = bsoup.Soup.parse("""
+<h1>Shop</h1><h2>Fruit</h2>
+<ul><li class="item sale" data-price="2">Apple</li><li class="item" data-price="3">Pear</li></ul>
+""")?
+    let root = s.root()
+
+    // find_all(re.compile("^h[1-6]$"))
+    show(s, "headings", s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^h[1-6]$")?)))?
+    // find_all("li", class_="sale")
+    show(s, "on sale", s.find_all(root, bsoup.Filter.tag("li").with_class("sale")))?
+    // find_all(attrs={"data-price": True})
+    show(s, "priced", s.find_all(root, bsoup.Filter.any().with_attr_rule("data-price", .Present)))?
+    // find_all("li", string="Pear")
+    show(s, "pears", s.find_all(root, bsoup.Filter.tag("li").with_string("Pear")))?
+    // find_all(lambda tag: tag.get("data-price") == "2")
+    show(s, "costs 2", s.find_where(root, .Descendants) { d, n => d.attr(n, "data-price") == .Some("2") })?
+
+    if s.find_tag(root, "li") is .Some(li) {
+        show(s, "next to it", s.find_next_siblings(li, bsoup.Filter.tag("li")))?
+        show(s, "above it", s.find_parents(li, bsoup.Filter.tag("ul")))?
+    }
+}
+
+priv fn show(s: bsoup.Soup, label: str, found: Vec<bsoup.Node>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let texts = [s.text_with(n, " ", true) for n in found]
+    examples.say("$label: ${std.text.join(texts, ", ")}")?
+}

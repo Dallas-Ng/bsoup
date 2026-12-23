@@ -1,0 +1,4 @@
+namespace examples
+
+/// Prints a line.
+pub fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$line\n")? }

@@ -1,5 +1,4 @@
 .blood/
 .venv/
 __pycache__/
-/bsoup-bin
-/conformance-bin
+/build/

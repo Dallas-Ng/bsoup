@@ -1,0 +1,410 @@
+namespace bsoup
+
+// Pseudo-classes about form controls
+
+/// Which form each control belongs to, and what a form has set.
+priv struct Forms {
+    // Control to form, or `NIL` for none.
+    owners: Map<u64, u64> = Map.new()
+    // Form to its default button.
+    defaults: Map<u64, u64> = Map.new()
+    // Form and radio name to the button that is checked.
+    checked: Map<(u64, str), u64> = Map.new()
+}
+
+/// The document, `<template>` or loose tag whose tree `at` is in.
+priv fn form_tree(s: Soup, at: u64) -> u64 {
+    let i = at
+    while s.cells[i].parent != NIL {
+        i = s.cells[i].parent
+        if is_template(s, i) { break }
+    }
+    i
+}
+
+/// Where in `m.forms` the forms of the tree at `tree` are.
+priv fn forms_in(mut m: Matcher, s: Soup, tree: u64) -> u64 {
+    if m.forms_of.get_cloned(tree) is .Some(k) { return k }
+    let whole = s.cells[tree].kind is .Document
+    let nesting = is_template(s, tree)
+    let ids: Map<str, u64> = Map.new()
+    let controls: Vec<(u64, u64)> = []
+    let closed: Map<u64, bool> = Map.new()
+    // A tag and the form around it. `NIL` for the tag closes that form.
+    let stack: Vec<(u64, u64)> = []
+    if whole || nesting { push_tags(mut stack, s, s.cells[tree].last, NIL) } else { stack.push((tree, NIL)) }
+    while !stack.is_empty() {
+        let (at, form) = stack.pop() ?? (NIL, NIL)
+        if at == NIL {
+            closed.insert(form, true)
+            continue
+        }
+        if closed.contains(form) { form = NIL }
+        let is_form = named(s, at, "form")
+        if is_form && form != NIL && !nesting {
+            // Browsers drop a form inside a form, but its end tag still ends the outer one.
+            stack.push((NIL, form))
+        } else {
+            let id = css_attr_text(s, at, "id")
+            if !id.is_empty() && !ids.contains(id) { ids.insert(id, at) }
+            if is_form {
+                form = at
+            } else if named_one_of(s, at, ["input", "button"]) {
+                controls.push((at, form))
+            }
+        }
+        if !is_template(s, at) { push_tags(mut stack, s, s.cells[at].last, form) }
+    }
+    let forms = Forms {}
+    for c in controls {
+        let (at, form) = c
+        if whole && has_css_attr(s, at, "form") {
+            form = ids.get_cloned(css_attr_text(s, at, "form")) ?? NIL
+            if form != NIL && !named(s, form, "form") { form = NIL }
+        }
+        forms.owners.insert(at, form)
+        if form != NIL && is_submit(s, at) {
+            if !forms.defaults.contains(form) { forms.defaults.insert(form, at) }
+        } else if named(s, at, "input") && has_css_attr(s, at, "checked") && keyword(s, at, "type") == "radio" {
+            let name = css_attr_text(s, at, "name")
+            if !name.is_empty() { forms.checked.insert((form, name), at) }
+        }
+    }
+    m.forms.push(move forms)
+    m.forms_of.insert(tree, m.forms.len() - 1)
+    m.forms.len() - 1
+}
+
+/// Pushes `last` and the tags before it, so that the first one comes off first.
+priv fn push_tags(mut stack: Vec<(u64, u64)>, s: Soup, last: u64, with: u64) {
+    let i = last
+    while i != NIL {
+        if s.cells[i].kind.is_tag() { stack.push((i, with)) }
+        i = s.cells[i].prev
+    }
+}
+
+priv fn is_submit(s: Soup, at: u64) -> bool {
+    let kind = keyword(s, at, "type")
+    if named(s, at, "input") { return kind == "submit" || kind == "image" }
+    if kind == "submit" { return true }
+    if kind == "button" || kind == "reset" || has_css_attr(s, at, "command") || has_css_attr(s, at, "commandfor") { return false }
+    let up = parent_tag(s, at)
+    up == NIL || !named(s, up, "select")
+}
+
+priv fn is_default(mut m: Matcher, s: Soup, at: u64) -> bool {
+    let k = forms_in(mut m, s, form_tree(s, at))
+    let form = m.forms[k].owners.get_cloned(at) ?? NIL
+    form != NIL && m.forms[k].defaults.get_cloned(form) == .Some(at)
+}
+
+/// The checked radio button in the group of `at`, or `NIL`.
+priv fn radio_checked(mut m: Matcher, s: Soup, at: u64) -> u64 {
+    let k = forms_in(mut m, s, form_tree(s, at))
+    let form = m.forms[k].owners.get_cloned(at) ?? NIL
+    m.forms[k].checked.get_cloned((form, css_attr_text(s, at, "name"))) ?? NIL
+}
+
+/// For an option, or a radio button or checkbox that has `checked`: whether it ends up checked.
+priv fn is_checked(mut m: Matcher, s: Soup, at: u64) -> bool {
+    if !named(s, at, "option") {
+        if css_attr_text(s, at, "name").is_empty() || is_template(s, form_tree(s, at)) { return true }
+        return radio_checked(mut m, s, at) == at
+    }
+    let up = parent_tag(s, at)
+    while up != NIL && !named(s, up, "select") { up = parent_tag(s, up) }
+    if up != NIL {
+        let k = options_in(mut m, s, up)
+        if m.options[k].get_cloned(at) is .Some(chosen) { return chosen }
+    }
+    has_css_attr(s, at, "selected")
+}
+
+/// Where in `m.options` the options of the `<select>` at `select_at` are, and whether each is chosen.
+priv fn options_in(mut m: Matcher, s: Soup, select_at: u64) -> u64 {
+    if m.options_of.get_cloned(select_at) is .Some(k) { return k }
+    let found: Vec<(u64, bool)> = []
+    // A tag, and 1 when it is in a disabled group.
+    let stack: Vec<(u64, u64)> = []
+    push_tags(mut stack, s, s.cells[select_at].last, 0)
+    while !stack.is_empty() {
+        let (at, disabled) = stack.pop() ?? (NIL, 0)
+        // A select inside a select ends the outer one.
+        if named(s, at, "select") { break }
+        if named(s, at, "option") { found.push((at, disabled == 1)) }
+        if named_one_of(s, at, ["hr", "datalist"]) || is_template(s, at) { continue }
+        if named(s, at, "optgroup") { disabled = if has_css_attr(s, at, "disabled") { 1 } else { 0 } }
+        push_tags(mut stack, s, s.cells[at].last, disabled)
+    }
+    let many = has_css_attr(s, select_at, "multiple")
+    let chosen: Map<u64, bool> = Map.new()
+    let last = NIL
+    for o in found {
+        let (at, _) = o
+        let selected = has_css_attr(s, at, "selected")
+        chosen.insert(at, many && selected)
+        if selected { last = at }
+    }
+    if !many {
+        if last == NIL && shows_one(css_attr_text(s, select_at, "size")) {
+            // A drop-down shows its first enabled option.
+            for o in found {
+                let (at, disabled) = o
+                if !disabled && !has_css_attr(s, at, "disabled") {
+                    last = at
+                    break
+                }
+            }
+        }
+        if last != NIL { chosen.insert(last, true) }
+    }
+    m.options.push(move chosen)
+    m.options_of.insert(select_at, m.options.len() - 1)
+    m.options.len() - 1
+}
+
+/// Whether a `size` makes a select a drop-down.
+priv fn shows_one(size: str) -> bool {
+    let i: u64 = 0
+    while i < size.len() && is_css_space(size.byte(i)) { i += 1 }
+    if peek(size, i) == '+' { i += 1 }
+    let to = digits_end(size, i, false)
+    if to == i { return true }
+    while i < to && size.byte(i) == '0' { i += 1 }
+    i == to || size[i..to] == "1"
+}
+
+/// Whether an option or a group is disabled by the group, select or fieldset it is in.
+priv fn in_disabled(s: Soup, at: u64) -> bool {
+    // What can still disable it: a group, then a select, then a fieldset.
+    let in_select = false
+    let in_group = !named(s, at, "option")
+    let i = at
+    let up = parent_tag(s, i)
+    while up != NIL {
+        let disabled = has_css_attr(s, up, "disabled")
+        if in_select {
+            if disabled && named(s, up, "fieldset") && !is_first_legend(s, i) { return true }
+        } else if named(s, up, "select") {
+            if disabled { return true }
+            in_select = true
+        } else if named_one_of(s, up, ["hr", "datalist"]) {
+            return false
+        } else if !in_group && named(s, up, "optgroup") {
+            if disabled { return true }
+            in_group = true
+        }
+        i = up
+        up = parent_tag(s, i)
+    }
+    false
+}
+
+priv fn is_first_legend(s: Soup, at: u64) -> bool {
+    if !named(s, at, "legend") { return false }
+    let i = previous_tag(s, at)
+    while i != NIL {
+        if named(s, i, "legend") { return false }
+        i = previous_tag(s, i)
+    }
+    true
+}
+
+/// Whether `contenteditable` on `at` or around it makes it editable.
+priv fn is_editable(mut m: Matcher, s: Soup, at: u64) -> bool {
+    let i = at
+    let answer: u8 = 0
+    loop {
+        answer = recall(m, MEMO_EDITABLE, i)
+        if answer == 0 && has_css_attr(s, i, "contenteditable") {
+            let state = keyword(s, i, "contenteditable")
+            if state.is_empty() || state == "true" || state == "plaintext-only" { answer = YES }
+            if state == "false" { answer = NO }
+        }
+        if answer != 0 { break }
+        let up = parent_tag(s, i)
+        if up == NIL {
+            answer = NO
+            break
+        }
+        i = up
+        continue
+    }
+    let j = at
+    loop {
+        remember(mut m, MEMO_EDITABLE, j, answer)
+        if j == i { break }
+        j = parent_tag(s, j)
+        continue
+    }
+    answer == YES
+}
+
+/// Whether an input or textarea has no value, so its placeholder shows.
+priv fn shows_placeholder(s: Soup, at: u64) -> bool {
+    if named(s, at, "input") {
+        let kind = keyword(s, at, "type")
+        let value = css_attr_text(s, at, "value")
+        if kind == "number" { return parse_input(kind, value).is_empty() }
+        let spaces = kind == "url" || kind == "email"
+        for i in 0..value.len() {
+            let b = value.byte(i)
+            if b != '\r' && b != '\n' && !(spaces && (b == ' ' || b == '\t' || b == 12)) { return false }
+        }
+        return true
+    }
+    if !named(s, at, "textarea") { return false }
+    let text = std.text.join(own_text(s, at), "")
+    text.is_empty() || text == "\n"
+}
+
+// Ranges
+
+/// Whether an input's value is between its `min` and `max`. `None` when it has neither.
+priv fn in_range(s: Soup, at: u64) -> Option<bool> {
+    let kind = keyword(s, at, "type")
+    let least = parse_input(kind, css_attr_text(s, at, "min"))
+    let most = parse_input(kind, css_attr_text(s, at, "max"))
+    if kind == "range" {
+        // A slider can't leave its range, unless there is none.
+        if least.is_empty() { least = [0.0] }
+        if most.is_empty() { most = [100.0] }
+        return .Some(!before(most, least))
+    }
+    if least.is_empty() && most.is_empty() { return .None }
+    let value = parse_input(kind, css_attr_text(s, at, "value"))
+    if value.is_empty() { return .Some(true) }
+    let early = !least.is_empty() && before(value, least)
+    let late = !most.is_empty() && before(most, value)
+    // From 22:00 to 06:00 goes past midnight.
+    let wraps = kind == "time" && !least.is_empty() && !most.is_empty() && before(most, least)
+    .Some(!(if wraps { early && late } else { early || late }))
+}
+
+/// Whether `a` comes before `b`, comparing the largest unit first.
+priv fn before(a: Vec<f64>, b: Vec<f64>) -> bool {
+    for i in 0..std.num.min(a.len(), b.len()) {
+        if a[i] != b[i] { return a[i] < b[i] }
+    }
+    false
+}
+
+/// The parts of an input's value, such as year, month and day. Empty when it isn't valid.
+priv fn parse_input(kind: str, v: str) -> Vec<f64> {
+    if kind == "number" || kind == "range" { return parse_number(v) }
+    let i: u64 = 0
+    let out: Vec<f64> = []
+    if kind == "time" {
+        if !take_time(v, mut i, mut out) || i != v.len() { return [] }
+        return out
+    }
+    if !one_of(kind, ["date", "month", "week", "datetime-local"]) { return [] }
+    let year = take_digits(v, mut i, 4, NIL) ?? 0
+    // The last year a browser can hold.
+    if year == 0 || year > 275760 || !take_byte(v, mut i, '-') { return [] }
+    if kind == "week" {
+        if !take_byte(v, mut i, 'W') { return [] }
+        let week = take_digits(v, mut i, 2, 2) ?? 0
+        if week == 0 || week > weeks_in(year) || i != v.len() || (year == 275760 && week > 37) { return [] }
+        return [year.to_f64(), week.to_f64()]
+    }
+    let month = take_digits(v, mut i, 2, 2) ?? 0
+    if month == 0 || month > 12 { return [] }
+    out = [year.to_f64(), month.to_f64()]
+    if kind != "month" {
+        let dash = take_byte(v, mut i, '-')
+        let day = take_digits(v, mut i, 2, 2) ?? 0
+        if !dash || day == 0 || day > days_in(year, month) { return [] }
+        out.push(day.to_f64())
+    }
+    if kind == "datetime-local" {
+        if !take_byte(v, mut i, 'T') && !take_byte(v, mut i, ' ') { return [] }
+        if !take_time(v, mut i, mut out) { return [] }
+    }
+    if i != v.len() { return [] }
+    let end: Vec<f64> = match kind {
+        "month" => [275760.0, 9.0]
+        "date" => [275760.0, 9.0, 13.0]
+        _ => [275760.0, 9.0, 13.0, 0.0, 0.0, 0.0]
+    }
+    if before(end, out) { [] } else { out }
+}
+
+/// Reads `least` to `most` digits. The value stops growing when it is far too big for a date.
+priv fn take_digits(v: str, mut i: u64, least: u64, most: u64) -> Option<u64> {
+    let from = i
+    let n: u64 = 0
+    while i < v.len() && i - from < most && std.text.is_ascii_digit(v.byte(i)) {
+        if n < 1000000000 { n = n * 10 + (v.byte(i) - '0').to_u64() }
+        i += 1
+    }
+    if i - from < least { .None } else { .Some(n) }
+}
+
+priv fn take_byte(v: str, mut i: u64, b: u8) -> bool {
+    if i >= v.len() || v.byte(i) != b { return false }
+    i += 1
+    true
+}
+
+/// Reads `10:30`, `10:30:15` or `10:30:15.5` and adds its three parts.
+priv fn take_time(v: str, mut i: u64, mut out: Vec<f64>) -> bool {
+    let hour = take_digits(v, mut i, 2, 2) ?? 99
+    if hour > 23 || !take_byte(v, mut i, ':') { return false }
+    let minute = take_digits(v, mut i, 2, 2) ?? 99
+    if minute > 59 { return false }
+    let second = 0.0
+    if take_byte(v, mut i, ':') {
+        let from = i
+        let whole = take_digits(v, mut i, 2, 2) ?? 99
+        if whole > 59 { return false }
+        if peek(v, i) == '.' {
+            i += 1
+            if take_digits(v, mut i, 1, 3) is .None { return false }
+        }
+        second = std.num.parse_f64(v[from..i]) ?? 0.0
+    }
+    out.push(hour.to_f64())
+    out.push(minute.to_f64())
+    out.push(second)
+    true
+}
+
+priv fn days_in(year: u64, month: u64) -> u64 {
+    if month == 2 { return if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 { 29 } else { 28 } }
+    if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+}
+
+/// How many ISO weeks a year has.
+priv fn weeks_in(year: u64) -> u64 {
+    // The weekday of 31 December.
+    let last = (year + year / 4 - year / 100 + year / 400) % 7
+    let y = year - 1
+    let before = (y + y / 4 - y / 100 + y / 400) % 7
+    if last == 4 || before == 3 { 53 } else { 52 }
+}
+
+/// A number as HTML writes it, such as `-1.5e3`. Empty when it isn't one, or is infinite.
+priv fn parse_number(v: str) -> Vec<f64> {
+    let i: u64 = 0
+    let sign = take_byte(v, mut i, '-')
+    let from = i
+    let whole = digits_end(v, i, false)
+    let to = whole
+    if peek(v, whole) == '.' {
+        to = digits_end(v, whole + 1, false)
+        if to == whole + 1 { return [] }
+    }
+    if to == from { return [] }
+    if std.text.ascii_lower(peek(v, to)) == 'e' {
+        let digits = to + 1
+        if peek(v, digits) == '+' || peek(v, digits) == '-' { digits += 1 }
+        to = digits_end(v, digits, false)
+        if to == digits { return [] }
+    }
+    if to != v.len() { return [] }
+    let n = std.num.parse_f64("0${v[from..to]}") ?? return []
+    if n > 1.7976931348623157e308 { return [] }
+    [if sign { -n } else { n }]
+}

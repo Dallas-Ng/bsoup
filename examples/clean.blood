@@ -1,0 +1,27 @@
+/// Edits a page: drops what isn't wanted, rewrites links and adds a tag.
+namespace examples.clean
+
+/// `html` without scripts, styles, comments or `onclick`, and with links made absolute.
+pub fn cleaned(html: str, site: str) -> str fails { bsoup.ParseError, bsoup.SelectorError, bsoup.EditError } {
+    let s = bsoup.Soup.parse(html)?
+    let root = s.root()
+
+    for n in s.select(root, "script, style")? { s.decompose(n) }
+    for n in s.find_where(root, .Descendants, { d, n => d.kind(n) is .Comment }) { s.extract(n) }
+    for n in s.select(root, "[onclick]")? { let _ = s.remove_attr(n, "onclick") }
+    for a in s.select(root, "a[href^='/']")? {
+        let path = s.attr(a, "href") ?? ""
+        s.set_attr(a, "href", "$site$path")
+    }
+
+    // Beautiful Soup's new_tag, .string and append.
+    let note = s.new_tag("p", [("class", "note")])
+    s.set_string(note, "Cleaned & checked")?
+    s.append(root, note)?
+    s.to_html(root)
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError, bsoup.EditError } {
+    let page = "<h1 onclick='go()'>Hi</h1><!-- draft --><script>track()</script><a href='/about'>About</a>"
+    examples.say(cleaned(page, "https://example.com")?)?
+}

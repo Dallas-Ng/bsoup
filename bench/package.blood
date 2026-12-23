@@ -1,0 +1,7 @@
+/// `bench`: times the library on one page, for tools/bench.py.
+Package {
+    name: "bench"
+    entry: "bench.main"
+    deps: [Dep { name: "bsoup" }]
+    caps: [.Clock, .Env, .Fs, .Stdio]
+}

@@ -1,0 +1,38 @@
+namespace bench
+
+/// Each step's best time in nanoseconds, with a count that has to match Python's.
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails {
+    std.sys.IoError, std.Malformed, bsoup.ParseError, bsoup.SelectorError,
+} {
+    let args = std.os.args()
+    let page = std.sys.Fs.read_text(args[0])?
+    let rounds = std.text.parse_u64(args[1]) ?? 5
+    let best: Vec<u64> = Vec.filled(STEPS.len(), 0xffffffffffffffff)
+    let counts: Vec<u64> = Vec.filled(STEPS.len(), 0)
+    for _ in 0..rounds {
+        let s = bsoup.Soup.new()
+        for k in 0..STEPS.len() {
+            let start = std.sys.Clock.now()
+            if k == 0 { s = bsoup.Soup.parse(page)? } else { counts[k] = run(s, k)? }
+            best[k] = std.num.min(best[k], std.sys.Clock.now() - start)
+            if k == 0 { counts[0] = s.descendants(s.root()).len() }
+        }
+    }
+    let out = ""
+    for k in 0..STEPS.len() { out.push("${STEPS[k]} ${best[k]} ${counts[k]}\n") }
+    std.sys.Stdio.write_out(out)?
+    0
+}
+
+priv const STEPS: [str; 6] = ["parse", "find_all", "select", "text", "print", "prettify"]
+
+priv fn run(s: bsoup.Soup, step: u64) -> u64 fails { bsoup.SelectorError } {
+    let root = s.root()
+    match step {
+        1 => s.find_all_tags(root, "a").len()
+        2 => s.select(root, "div p > a[href]:not(.external)")?.len()
+        3 => s.text(root).len()
+        4 => s.to_html(root).len()
+        _ => s.prettify(root).len()
+    }
+}

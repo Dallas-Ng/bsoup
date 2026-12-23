@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares bs4 in Blood with Python's Beautiful Soup on random documents.
+"""Compares bsoup with Python's Beautiful Soup on random documents.
 
 usage: python tools/conformance.py BINARY [--cases N] [--seed N] [--suite NAME]
 

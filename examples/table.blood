@@ -1,0 +1,26 @@
+/// Reads an HTML table into rows of text.
+namespace examples.table
+
+/// The cells of the first table in `html`, row by row.
+pub fn table_rows(html: str) -> Vec<Vec<str>> fails { bsoup.ParseError, bsoup.SelectorError } {
+    let s = bsoup.Soup.parse(html)?
+    let rows: Vec<Vec<str>> = []
+    let .Some(first) = s.find_tag(s.root(), "table") else { return rows }
+    let cell = bsoup.Selector.compile("th, td")?
+    for tr in s.find_all_tags(first, "tr") {
+        // `filter` looks at direct children only.
+        rows.push([s.text_with(c, " ", true) for c in cell.filter(s, tr)])
+    }
+    rows
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError } {
+    let page = """
+<table>
+  <tr><th>City</th><th>Population</th></tr>
+  <tr><td>Singapore</td><td>6,040,000</td></tr>
+  <tr><td><b>London</b></td><td>8,950,000</td></tr>
+</table>
+"""
+    for row in table_rows(page)? { examples.say(std.text.join(row, " | "))? }
+}

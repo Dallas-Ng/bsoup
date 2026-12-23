@@ -1,0 +1,57 @@
+namespace bsoup
+
+/// Every match along `axis` from `n`, nearest first, stopping after `limit` unless it is 0.
+pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> Vec<Node> {
+    let out: Vec<Node> = []
+    let i = step(s, n.at, n.at, axis)
+    while i != NIL {
+        if f.matches(s, Node { at: i }) {
+            out.push(Node { at: i })
+            if out.len() == limit { break }
+        }
+        i = step(s, i, n.at, axis)
+    }
+    out
+}
+
+/// The first match along `axis` from `n`.
+pub fn Soup.find_one_along(s: Soup, n: Node, axis: Axis, f: Filter) -> Option<Node> {
+    s.find_along(n, axis, f, 1).get_cloned(0)
+}
+
+/// Every node along `axis` from `n` that `keep` accepts, for tests a `Filter` can't express.
+pub fn Soup.find_where(s: Soup, n: Node, axis: Axis, keep: (Soup, Node) -> bool) -> Vec<Node> {
+    let out: Vec<Node> = []
+    let i = step(s, n.at, n.at, axis)
+    while i != NIL {
+        if keep(s, Node { at: i }) { out.push(Node { at: i }) }
+        i = step(s, i, n.at, axis)
+    }
+    out
+}
+
+/// The first match inside `n`, in document order.
+pub fn Soup.find(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .Descendants, f) }
+
+/// Every match inside `n`, in document order.
+pub fn Soup.find_all(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Descendants, f, 0) }
+
+/// The first tag called `name` inside `n`: Beautiful Soup's `soup.title`.
+pub fn Soup.find_tag(s: Soup, n: Node, name: str) -> Option<Node> { s.find(n, Filter.tag(name)) }
+
+/// Every tag called `name` inside `n`.
+pub fn Soup.find_all_tags(s: Soup, n: Node, name: str) -> Vec<Node> { s.find_all(n, Filter.tag(name)) }
+
+/// Every match among the direct children of `n`: `find_all(recursive=False)`.
+pub fn Soup.find_children(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Children, f, 0) }
+
+pub fn Soup.find_parent(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .Parents, f) }
+pub fn Soup.find_parents(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Parents, f, 0) }
+pub fn Soup.find_next_sibling(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .NextSiblings, f) }
+pub fn Soup.find_next_siblings(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .NextSiblings, f, 0) }
+pub fn Soup.find_previous_sibling(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .PreviousSiblings, f) }
+pub fn Soup.find_previous_siblings(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .PreviousSiblings, f, 0) }
+pub fn Soup.find_next(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .NextElements, f) }
+pub fn Soup.find_all_next(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .NextElements, f, 0) }
+pub fn Soup.find_previous(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .PreviousElements, f) }
+pub fn Soup.find_all_previous(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .PreviousElements, f, 0) }

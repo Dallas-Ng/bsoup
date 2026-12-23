@@ -1,0 +1,67 @@
+namespace bsoup.cli
+
+/// Prints the parts of an HTML page that match a CSS selector, one after another.
+@derive(cli.Command)
+pub struct Options {
+    @cli.Command(short: "t", help: "Print the text of each match, not its HTML")
+    text: bool
+    @cli.Command(short: "p", help: "Indent the HTML")
+    pretty: bool
+    @cli.Command(short: "a", help: "Print this attribute of each match that has it", default: "")
+    attr: str
+    @cli.Command(short: "e", help: "The page's encoding, when it is known", default: "")
+    encoding: str
+    @cli.Command(positional: true, help: "CSS selector, then the file to read (default: standard input)")
+    args: Vec<str>
+}
+
+/// The most that is read from standard input.
+priv const MAX_INPUT: u64 = 0x40000000
+
+/// What to print for `page`.
+priv fn run(o: Options, page: [u8]) -> str fails { bsoup.SelectorError, bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let selector = bsoup.Selector.compile(o.args[0])?
+    let s = bsoup.Soup.from_bytes(page, bsoup.ByteOptions {
+        from_encoding: if o.encoding.is_empty() { .None } else { .Some(o.encoding.clone()) },
+    })?
+    let out = ""
+    for n in selector.select(s, s.root()) {
+        if !o.attr.is_empty() {
+            let .Some(value) = s.attr(n, o.attr) else { continue }
+            out.push(value)
+        } else if o.text {
+            out.push(s.text_with(n, " ", true))
+        } else {
+            out.push(if o.pretty { s.prettify(n) } else { s.to_html(n) })
+        }
+        if !out.ends_with("\n") { out.push("\n") }
+    }
+    out
+}
+
+/// Exits 0 when something was printed, 1 when nothing matched, and 2 when it can't run.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let o = cli.parse<Options>(std.os.args())?
+        if o.args.is_empty() || o.args.len() > 2 { return complain("expected a CSS selector and at most one file") }
+        let page = if o.args.len() == 2 {
+            std.sys.Fs.read(o.args[1])?
+        } else {
+            std.sys.Stdio.read_all_bytes(MAX_INPUT)?.into_vec()
+        }
+        let out = run(o, page)?
+        let _ = std.sys.Stdio.write_out_or_broken_pipe(out)?
+        if out.is_empty() { 1 } else { 0 }
+    } catch {
+        std.sys.IoError { kind, path } => complain("$path: $kind")
+        bsoup.SelectorError { at, reason } => complain("bad selector: $reason at offset $at")
+        bsoup.ParseError { at } => complain("the page can't be parsed past offset $at")
+        bsoup.UnsupportedEncoding { name } => complain("can't read the encoding $name")
+        u => cli.report(u)
+    }
+}
+
+priv fn complain(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("bsoup: $why")
+    2
+}

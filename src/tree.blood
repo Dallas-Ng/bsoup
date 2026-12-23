@@ -1,0 +1,538 @@
+namespace bsoup
+
+/// What a node is. The five kinds after `Doctype` are ordinary text that sits inside `<style>`,
+/// `<script>`, `<template>`, `<rt>` or `<rp>`, which `text` leaves out unless asked.
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Document
+    Tag
+    Text
+    CData
+    Comment
+    ProcessingInstruction
+    Declaration
+    Doctype
+    Stylesheet
+    Script
+    Template
+    RubyText
+    RubyParenthesis
+}
+
+/// Whether nodes of this kind can have children: a tag, or the document itself.
+pub fn Kind.is_tag(k: Kind) -> bool { k is .Tag | .Document }
+
+/// Whether this kind prints exactly as written, with no entity substitution.
+priv fn is_preformatted(k: Kind) -> bool {
+    k is .CData | .Comment | .ProcessingInstruction | .Declaration | .Doctype
+}
+
+/// A handle to one node of the `Soup` that made it. It stays valid when the node moves, and also
+/// after `extract`; after `decompose` it names an empty, dead node.
+@derive(Copy, Eq, Hash, Show)
+pub struct Node { priv at: u64 }
+
+/// An attribute's value. `class`, `rel` and the other space-separated attributes hold a list.
+/// `Charset` and `ContentType` are the `<meta>` values that name the document's encoding, which
+/// printing replaces with the encoding being written.
+@derive(Eq, Show)
+pub enum AttrValue {
+    One { text: str }
+    Many { items: Vec<str> }
+    Charset { text: str }
+    ContentType { text: str }
+}
+
+/// The value as one string, joining a list with spaces.
+pub fn AttrValue.to_text(v: AttrValue) -> str {
+    match v {
+        .One(text) | .Charset(text) | .ContentType(text) => text.clone()
+        .Many(items) => std.text.join(items, " ")
+    }
+}
+
+/// One attribute of a tag, in source order.
+@derive(Eq, Show)
+pub struct Attr {
+    pub name: str
+    pub value: AttrValue
+}
+
+/// Where a tag started in the markup: `line` counts from 1 and `column` from 0, in characters.
+@derive(Copy, Eq, Show)
+pub struct Position {
+    pub line: u64
+    pub column: u64
+}
+
+/// No node.
+priv const NIL: u64 = 0xffffffffffffffff
+
+priv struct Cell {
+    kind: Kind
+    name: str = ""
+    prefix: str = ""
+    text: str = ""
+    attrs: Vec<Attr> = []
+    parent: u64 = NIL
+    prev: u64 = NIL
+    next: u64 = NIL
+    first: u64 = NIL
+    last: u64 = NIL
+    // The text a tag's own `text` collects: `Text` for most, `Script` for `<script>` and so on.
+    texts: Kind = .Text
+    can_be_void: bool = false
+    line: u64 = 0
+    column: u64 = 0
+    dead: bool = false
+}
+
+/// A parsed document. It owns every node; `Node` handles index into it.
+pub struct Soup {
+    priv cells: Vec<Cell>
+    priv encoding: Option<str>
+    priv declared: Option<str>
+    priv replaced: bool
+}
+
+/// The name `name(root())` reports, as in Beautiful Soup.
+priv const DOCUMENT_NAME: str = "[document]"
+
+/// An empty document.
+pub fn Soup.new() -> Soup {
+    Soup {
+        cells: [Cell { kind: .Document, name: DOCUMENT_NAME }],
+        encoding: .None,
+        declared: .None,
+        replaced: false,
+    }
+}
+
+/// The document node, which holds the top-level nodes.
+pub fn Soup.root(s: Soup) -> Node { Node { at: 0 } }
+
+/// The encoding `from_bytes` decoded the document with. `None` when it was parsed from a `str`.
+pub fn Soup.original_encoding(s: Soup) -> Option<str> { s.encoding.clone() }
+
+/// The encoding the document's own markup claimed, when `from_bytes` had to look for it.
+pub fn Soup.declared_encoding(s: Soup) -> Option<str> { s.declared.clone() }
+
+/// Whether a byte or character reference could not be decoded and became U+FFFD.
+pub fn Soup.contains_replacement_characters(s: Soup) -> bool { s.replaced }
+
+@inline
+priv fn some_node(at: u64) -> Option<Node> { if at == NIL { .None } else { .Some(Node { at }) } }
+
+pub fn Soup.kind(s: Soup, n: Node) -> Kind { s.cells[n.at].kind }
+
+/// Whether `n` is a tag or the document.
+pub fn Soup.is_tag(s: Soup, n: Node) -> bool { s.cells[n.at].kind.is_tag() }
+
+/// A tag's name, `[document]` for the document, or empty for text.
+pub fn Soup.name(s: Soup, n: Node) -> view str { s.cells[n.at].name }
+
+/// A tag's namespace prefix, or empty. Only `new_tag_with_prefix` sets one.
+pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.cells[n.at].prefix }
+
+/// Renames a tag. As in Beautiful Soup, whether it may print as a void element does not change.
+pub fn Soup.set_name(mut s: Soup, n: Node, name: str) {
+    if s.cells[n.at].kind is .Tag { s.cells[n.at].name = name.clone() }
+}
+
+/// The text of a text, comment or other string node, unescaped. Empty for a tag.
+pub fn Soup.data(s: Soup, n: Node) -> view str { s.cells[n.at].text }
+
+/// Where `n` started in the markup, when `n` is a tag the parser made.
+pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
+    let line = s.cells[n.at].line
+    if line == 0 { .None } else { .Some(Position { line, column: s.cells[n.at].column }) }
+}
+
+/// Whether `decompose` destroyed `n`.
+pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].dead }
+
+// Navigation
+
+pub fn Soup.parent(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].parent) }
+pub fn Soup.first_child(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].first) }
+pub fn Soup.last_child(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].last) }
+pub fn Soup.next_sibling(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].next) }
+pub fn Soup.previous_sibling(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].prev) }
+
+/// The node parsed right after `n`: its first child, else the next node that isn't inside it.
+pub fn Soup.next_element(s: Soup, n: Node) -> Option<Node> { some_node(next_in(s, n.at, NIL)) }
+
+/// The node parsed right before `n`. The document itself is never one.
+pub fn Soup.previous_element(s: Soup, n: Node) -> Option<Node> {
+    let prev = s.cells[n.at].prev
+    if prev != NIL { return .Some(Node { at: last_inside(s, prev) }) }
+    let up = s.cells[n.at].parent
+    if up == 0 { .None } else { some_node(up) }
+}
+
+/// The next node in document order that is still inside `top`, or `NIL`. Pass `NIL` for no limit.
+@inline
+priv fn next_in(s: Soup, at: u64, top: u64) -> u64 {
+    if s.cells[at].first != NIL { return s.cells[at].first }
+    next_after(s, at, top)
+}
+
+/// Like `next_in`, but skips everything inside `at`.
+priv fn next_after(s: Soup, at: u64, top: u64) -> u64 {
+    let i = at
+    while i != NIL && i != top {
+        if s.cells[i].next != NIL { return s.cells[i].next }
+        i = s.cells[i].parent
+    }
+    NIL
+}
+
+/// The last node in document order inside `at`, or `at` itself.
+priv fn last_inside(s: Soup, at: u64) -> u64 {
+    let i = at
+    while s.cells[i].last != NIL { i = s.cells[i].last }
+    i
+}
+
+/// The direct children of `n`, Beautiful Soup's `.contents`.
+pub fn Soup.children(s: Soup, n: Node) -> Vec<Node> {
+    let out: Vec<Node> = []
+    let i = s.cells[n.at].first
+    while i != NIL {
+        out.push(Node { at: i })
+        i = s.cells[i].next
+    }
+    out
+}
+
+/// Everything inside `n`, in document order.
+pub fn Soup.descendants(s: Soup, n: Node) -> Vec<Node> { s.nodes_along(n, .Descendants) }
+
+/// The ancestors of `n`, nearest first, ending with the document.
+pub fn Soup.parents(s: Soup, n: Node) -> Vec<Node> { s.nodes_along(n, .Parents) }
+
+/// A way to walk from a node.
+@derive(Copy, Eq, Show)
+pub enum Axis {
+    Descendants
+    Children
+    Parents
+    NextSiblings
+    PreviousSiblings
+    NextElements
+    PreviousElements
+}
+
+/// Every node along `axis` from `n`, nearest first. `n` itself is not included.
+pub fn Soup.nodes_along(s: Soup, n: Node, axis: Axis) -> Vec<Node> {
+    let out: Vec<Node> = []
+    let i = step(s, n.at, n.at, axis)
+    while i != NIL {
+        out.push(Node { at: i })
+        i = step(s, i, n.at, axis)
+    }
+    out
+}
+
+/// The node after `at` on a walk along `axis` that began at `start`.
+@inline
+priv fn step(s: Soup, at: u64, start: u64, axis: Axis) -> u64 {
+    match axis {
+        .Descendants => next_in(s, at, start)
+        .Children => if at == start { s.cells[at].first } else { s.cells[at].next }
+        .Parents => s.cells[at].parent
+        .NextSiblings => s.cells[at].next
+        .PreviousSiblings => s.cells[at].prev
+        .NextElements => next_in(s, at, NIL)
+        .PreviousElements => match s.previous_element(Node { at }) {
+            .Some(p) => p.at
+            .None => NIL
+        }
+    }
+}
+
+/// The position of `child` among the children of its parent.
+pub fn Soup.index(s: Soup, child: Node) -> Option<u64> {
+    if s.cells[child.at].parent == NIL { return .None }
+    let count: u64 = 0
+    let i = s.cells[child.at].prev
+    while i != NIL {
+        count += 1
+        i = s.cells[i].prev
+    }
+    .Some(count)
+}
+
+// Attributes
+
+/// A tag's attributes, in source order.
+pub fn Soup.attrs(s: Soup, n: Node) -> [Attr] { s.cells[n.at].attrs.view_of() }
+
+/// The value of attribute `name`.
+pub fn Soup.attr_value(s: Soup, n: Node, name: str) -> Option<AttrValue> {
+    let i = find_attr(s, n.at, name)
+    if i == NIL { .None } else { .Some(s.cells[n.at].attrs[i].value.clone()) }
+}
+
+/// The position of attribute `name` in the tag at `at`, or `NIL`.
+priv fn find_attr(s: Soup, at: u64, name: str) -> u64 {
+    for i in 0..s.cells[at].attrs.len() {
+        if s.cells[at].attrs[i].name == name { return i }
+    }
+    NIL
+}
+
+/// Attribute `name` as one string, joining a list such as `class` with spaces.
+pub fn Soup.attr(s: Soup, n: Node, name: str) -> Option<str> {
+    let i = find_attr(s, n.at, name)
+    if i == NIL { .None } else { .Some(s.cells[n.at].attrs[i].value.to_text()) }
+}
+
+/// Attribute `name` as a list: its items when it holds several, one item otherwise, and nothing
+/// when it is missing.
+pub fn Soup.attr_list(s: Soup, n: Node, name: str) -> Vec<str> {
+    let i = find_attr(s, n.at, name)
+    if i == NIL { return [] }
+    match s.cells[n.at].attrs[i].value {
+        .Many(items) => items.clone()
+        .One(text) | .Charset(text) | .ContentType(text) => [text.clone()]
+    }
+}
+
+pub fn Soup.has_attr(s: Soup, n: Node, name: str) -> bool { find_attr(s, n.at, name) != NIL }
+
+/// Sets attribute `name` to exactly `value`, adding it at the end when it is new. Like Python's
+/// `tag["class"] = "a b"`, this stores one string and does not split it; see `set_attr_list`.
+/// Text has no attributes, so nothing happens to it.
+pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
+    if !s.is_tag(n) { return }
+    put_attr(mut s.cells[n.at].attrs, name, .One(value.clone()))
+}
+
+/// Sets attribute `name` to a list, which prints joined with spaces.
+pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
+    if !s.is_tag(n) { return }
+    put_attr(mut s.cells[n.at].attrs, name, .Many(items.clone()))
+}
+
+/// Removes attribute `name`, and reports whether it was there.
+pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
+    let i = find_attr(s, n.at, name)
+    if i == NIL { return false }
+    try { let _ = s.cells[n.at].attrs.remove(i)?; true } catch { NotFound { .. } => false }
+}
+
+priv fn put_attr(mut attrs: Vec<Attr>, name: str, move value: AttrValue) {
+    for i in 0..attrs.len() {
+        if attrs[i].name == name {
+            attrs[i].value = move value
+            return
+        }
+    }
+    attrs.push(Attr { name: name.clone(), value: move value })
+}
+
+// Text
+
+/// Whether a tag whose own text kind is `texts` collects a string of kind `k`.
+priv fn collects(texts: Kind, k: Kind) -> bool { k == texts || (texts is .Text && k is .CData) }
+
+/// The strings inside `n`: ordinary text and CDATA, or a script's own code when `n` is a
+/// `<script>`. Comments never count.
+pub fn Soup.strings(s: Soup, n: Node) -> Vec<str> {
+    let out: Vec<str> = []
+    each_string(s, n) { t => out.push(t.clone()) }
+    out
+}
+
+/// `strings` with surrounding whitespace removed, leaving out the blank ones.
+pub fn Soup.stripped_strings(s: Soup, n: Node) -> Vec<str> {
+    let out: Vec<str> = []
+    each_string(s, n) { t =>
+        let kept = strip(t)
+        if !kept.is_empty() { out.push(kept.to_owned()) }
+    }
+    out
+}
+
+priv fn each_string(s: Soup, n: Node, f: str -> ()) {
+    if !s.is_tag(n) {
+        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(s.cells[n.at].text) }
+        return
+    }
+    let texts = s.cells[n.at].texts
+    let i = next_in(s, n.at, n.at)
+    while i != NIL {
+        if !s.cells[i].kind.is_tag() && collects(texts, s.cells[i].kind) { f(s.cells[i].text) }
+        i = next_in(s, i, n.at)
+    }
+}
+
+/// All the text inside `n`, run together.
+pub fn Soup.text(s: Soup, n: Node) -> str {
+    let out = ""
+    each_string(s, n) { t => out.push(t) }
+    out
+}
+
+/// The text inside `n`, with `separator` between strings. `trim` strips each string and drops
+/// the blank ones first.
+pub fn Soup.text_with(s: Soup, n: Node, separator: str, trim: bool) -> str {
+    std.text.join(if trim { s.stripped_strings(n) } else { s.strings(n) }, separator)
+}
+
+/// The text inside `n` whose kind is in `kinds`, so comments or scripts can be asked for.
+pub fn Soup.text_of(s: Soup, n: Node, kinds: Vec<Kind>) -> str {
+    if !s.is_tag(n) { return if kinds.contains(s.kind(n)) { s.data(n).to_owned() } else { "" } }
+    let out = ""
+    let i = next_in(s, n.at, n.at)
+    while i != NIL {
+        if !s.cells[i].kind.is_tag() && kinds.contains(s.cells[i].kind) { out.push(s.cells[i].text) }
+        i = next_in(s, i, n.at)
+    }
+    out
+}
+
+/// Beautiful Soup's `.string`: the one string inside `n`, looking through single children. `None`
+/// when a tag on the way has no child or several.
+pub fn Soup.string_node(s: Soup, n: Node) -> Option<Node> {
+    let i = n.at
+    while s.cells[i].kind.is_tag() {
+        let only = s.cells[i].first
+        if only == NIL || s.cells[only].next != NIL { return .None }
+        i = only
+    }
+    .Some(Node { at: i })
+}
+
+/// The text of `string_node`.
+pub fn Soup.string(s: Soup, n: Node) -> Option<str> {
+    if s.string_node(n) is .Some(t) { .Some(s.data(t).to_owned()) } else { .None }
+}
+
+/// Whether the trees at `a` and `b` have the same names, attributes and text, wherever they are.
+/// Attribute order does not count, and neither does the kind of a string.
+pub fn Soup.same_tree(s: Soup, a: Node, b: Node) -> bool {
+    let i = a.at
+    let j = b.at
+    while i != NIL && j != NIL {
+        if !same_cell(s, i, j) { return false }
+        // Walk both in step; the shapes agree so far, so they leave a subtree together.
+        if (s.cells[i].first == NIL) != (s.cells[j].first == NIL) { return false }
+        if s.cells[i].first != NIL {
+            i = s.cells[i].first
+            j = s.cells[j].first
+            continue
+        }
+        while i != a.at && s.cells[i].next == NIL && s.cells[j].next == NIL {
+            i = s.cells[i].parent
+            j = s.cells[j].parent
+        }
+        if i == a.at { return true }
+        i = s.cells[i].next
+        j = s.cells[j].next
+    }
+    false
+}
+
+priv fn same_cell(s: Soup, i: u64, j: u64) -> bool {
+    if s.cells[i].kind.is_tag() != s.cells[j].kind.is_tag() { return false }
+    if s.cells[i].name != s.cells[j].name || s.cells[i].text != s.cells[j].text { return false }
+    if s.cells[i].attrs.len() != s.cells[j].attrs.len() { return false }
+    for a in s.cells[i].attrs {
+        let k = find_attr(s, j, a.name)
+        if k == NIL || !same_value(a.value, s.cells[j].attrs[k].value) { return false }
+    }
+    true
+}
+
+priv fn same_value(a: AttrValue, b: AttrValue) -> bool {
+    if (a is .Many(_)) != (b is .Many(_)) { return false }
+    if a is .Many(x) {
+        if b is .Many(y) { return x == y }
+    }
+    a.to_text() == b.to_text()
+}
+
+// Making nodes
+
+/// Whether tags of this name are void elements, which print as `<br/>` when they are empty.
+priv fn is_void(name: str) -> bool {
+    match name {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "keygen" | "link" | "menuitem"
+            | "meta" | "param" | "source" | "track" | "wbr" | "basefont" | "bgsound" | "command" | "frame"
+            | "image" | "isindex" | "nextid" | "spacer" => true
+        _ => false
+    }
+}
+
+/// The kind of text a tag holds, when it is not ordinary text.
+priv fn container_kind(name: str) -> Kind {
+    match name {
+        "style" => .Stylesheet
+        "script" => .Script
+        "template" => .Template
+        "rt" => .RubyText
+        "rp" => .RubyParenthesis
+        _ => .Text
+    }
+}
+
+/// Whether attribute `attr` of tag `tag` is a space-separated list.
+priv fn is_list_attr(tag: str, attr: str) -> bool {
+    match attr {
+        "class" | "accesskey" | "dropzone" => true
+        "rel" => one_of(tag, ["a", "link", "area"])
+        "rev" => one_of(tag, ["a", "link"])
+        "headers" => one_of(tag, ["td", "th"])
+        "accept-charset" => tag == "form"
+        "archive" => tag == "object"
+        "sizes" => tag == "icon"
+        "sandbox" => tag == "iframe"
+        "for" => tag == "output"
+        _ => false
+    }
+}
+
+/// Splits the list attributes and marks the `<meta>` values that name an encoding.
+priv fn typed_attrs(tag: str, move raw: Vec<Attr>) -> Vec<Attr> {
+    let plain = lower(tag)
+    let content_type = false
+    let charset = false
+    for a in mut raw {
+        if a.name == "charset" { charset = true }
+        if a.value is .One(text) {
+            if a.name == "http-equiv" && lower(text) == "content-type" { content_type = true }
+            if is_list_attr(plain, a.name) { a.value = .Many(words(text)) }
+        }
+    }
+    if tag != "meta" { return raw }
+    for a in mut raw {
+        if a.value is .One(text) {
+            if a.name == "charset" {
+                a.value = .Charset(text.clone())
+            } else if a.name == "content" && content_type && !charset {
+                a.value = .ContentType(text.clone())
+            }
+        }
+    }
+    raw
+}
+
+/// Adds a tag that is not in the tree yet.
+priv fn add_tag(mut s: Soup, name: str, move raw: Vec<Attr>) -> u64 {
+    s.cells.push(Cell {
+        kind: .Tag,
+        name: name.clone(),
+        attrs: typed_attrs(name, move raw),
+        texts: container_kind(name),
+        can_be_void: is_void(name),
+    })
+    s.cells.len() - 1
+}
+
+/// Adds a string node that is not in the tree yet.
+priv fn add_string(mut s: Soup, kind: Kind, move text: str) -> u64 {
+    s.cells.push(Cell { kind, text: move text })
+    s.cells.len() - 1
+}

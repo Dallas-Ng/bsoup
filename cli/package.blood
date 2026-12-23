@@ -1,0 +1,8 @@
+/// `bsoup.cli`: the `bsoup` command, which prints the parts of an HTML page that match a CSS selector.
+Package {
+    name: "bsoup.cli"
+    version: "0.1.0"
+    entry: "bsoup.cli.main"
+    deps: [Dep { name: "bsoup" }]
+    caps: [.Env, .Fs, .Stdio]
+}

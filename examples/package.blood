@@ -1,0 +1,6 @@
+/// `examples`: short programs that show how to use `bsoup`. Run one with `blood run examples.links.main`.
+Package {
+    name: "examples"
+    deps: [Dep { name: "bsoup" }]
+    caps: [.Stdio]
+}

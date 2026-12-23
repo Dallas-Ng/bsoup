@@ -3,6 +3,6 @@
 Package {
     name: "conformance"
     entry: "conformance.main"
-    deps: [Dep { name: "bs4" }]
+    deps: [Dep { name: "bsoup" }]
     caps: [.Env, .Fs, .Stdio]
 }

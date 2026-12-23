@@ -1,0 +1,174 @@
+namespace bsoup
+
+priv const STORY: str = """
+<html><head><title>The Dormouse's story</title></head>
+<body>
+<p class="title"><b>The Dormouse's story</b></p>
+<p class="story">Once upon a time there were three little sisters; and their names were
+<a href="http://example.com/elsie" class="sister" id="link1">Elsie</a>,
+<a href="http://example.com/lacie" class="sister" id="link2">Lacie</a> and
+<a href="http://example.com/tillie" class="sister" id="link3">Tillie</a>;
+and they lived at the bottom of a well.</p>
+<p class="story">...</p>
+</body></html>
+"""
+
+priv fn got(n: Option<Node>) -> Node fails { NotFound } {
+    let .Some(found) = n else { fail NotFound {} }
+    found
+}
+
+priv fn ids(s: Soup, found: Vec<Node>) -> str {
+    std.text.join([s.attr(n, "id") ?? "-" for n in found], " ")
+}
+
+test "quick start" {
+    let s = Soup.parse(STORY)?
+    let root = s.root()
+    let title = got(s.find_tag(root, "title"))?
+    assert s.to_html(title) == "<title>The Dormouse's story</title>"
+    assert s.string(title) == .Some("The Dormouse's story")
+    assert s.name(got(s.parent(title))?) == "head"
+    assert s.attr_list(got(s.find_tag(root, "p"))?, "class") == ["title"]
+    assert ids(s, s.find_all_tags(root, "a")) == "link1 link2 link3"
+    assert s.attr(got(s.find(root, Filter.any().with_id("link3")))?, "href") == .Some("http://example.com/tillie")
+}
+
+test "mends broken markup" {
+    let s = Soup.parse("<p>one<b>two</p>three</i><br></br>")?
+    assert s.to_html(s.root()) == "<p>one<b>two</b></p>three<br/>"
+    let t = Soup.parse("a &lt b &amp; &eacute;&#8364;")?
+    assert t.text(t.root()) == "a < b & é€"
+    assert t.to_html(t.root()) == "a &lt; b &amp; é€"
+    assert t.decode(t.root(), DecodeOptions { formatter: Formatter.html() }) == "a &lt; b &amp; &eacute;&euro;"
+}
+
+test "prettify" {
+    let s = Soup.parse("<div><p>one <b>two</b></p><pre> x\n y</pre></div>")?
+    assert s.prettify(s.root()) == "<div>\n <p>\n  one\n  <b>\n   two\n  </b>\n </p>\n <pre> x\n y</pre>\n</div>\n"
+}
+
+test "filters" {
+    let s = Soup.parse("<b>x</b><p class='a b' id=1>one</p><p class=b id=2>two</p><body id=3>")?
+    let root = s.root()
+    assert ids(s, s.find_all(root, Filter.tag("p").with_class("b"))) == "1 2"
+    assert ids(s, s.find_all(root, Filter.any().with_class("a b"))) == "1"
+    assert ids(s, s.find_all(root, Filter.name_rule(Rule.regex("^b")?))) == "- 3"
+    assert ids(s, s.find_all(root, Filter.tags(["body", "p"]).with_string("two"))) == "2"
+    assert ids(s, s.find_all(root, Filter.any().with_attr_rule("class", .Absent))) == "- 3"
+    assert s.find_all(root, Filter.string_rule(Rule.regex("^[ot]")?)).len() == 2
+    assert ids(s, s.find_where(root, .Descendants) { d, n => d.has_attr(n, "id") && !d.has_attr(n, "class") }) == "3"
+}
+
+test "edits" {
+    let s = Soup.parse("<p>one <b>two</b> three</p>")?
+    let p = got(s.find_tag(s.root(), "p"))?
+    let b = got(s.find_tag(p, "b"))?
+    s.wrap(b, s.new_tag("a", [("class", "x y")]))?
+    assert s.to_html(p) == "<p>one <a class=\"x y\"><b>two</b></a> three</p>"
+    s.unwrap(b)?
+    s.replace_with(got(s.find_tag(p, "a"))?, [s.new_string("2 & 3")])?
+    assert s.to_html(p) == "<p>one 2 &amp; 3 three</p>"
+    assert s.children(p).len() == 3
+    s.smooth(p)
+    assert s.children(p).len() == 1
+    s.set_attr(p, "title", "\"q\"")
+    assert s.to_html(p) == "<p title='\"q\"'>one 2 &amp; 3 three</p>"
+    let twin = s.copy_tree(p)
+    assert s.same_tree(p, twin) && s.parent(twin) is .None
+    s.decompose(p)
+    assert s.is_decomposed(p) && s.to_html(s.root()) == ""
+}
+
+test "refuses edits that would break the tree" {
+    let s = Soup.parse("<a><b>x</b></a>")?
+    let a = got(s.find_tag(s.root(), "a"))?
+    let b = got(s.find_tag(a, "b"))?
+    let text = got(s.first_child(b))?
+    let before = s.to_html(s.root())
+    let cycle = try { s.append(b, a)?; "ok" } catch { e => "$e" }
+    let into_text = try { s.append(text, b)?; "ok" } catch { e => "$e" }
+    let unplaced = try { s.unwrap(s.root())?; "ok" } catch { e => "$e" }
+    assert [cycle, into_text, unplaced] == ["EditError.Cycle", "EditError.NotATag", "EditError.NoParent"]
+    assert s.to_html(s.root()) == before
+}
+
+test "inserting a copied document inserts what is in it" {
+    let s = Soup.parse("<p></p>x")?
+    let twin = s.copy_tree(s.root())
+    let p = got(s.find_tag(s.root(), "p"))?
+    s.append(p, twin)?
+    assert s.to_html(s.root()) == "<p><p></p>x</p>x"
+}
+
+test "selectors" {
+    let s = Soup.parse(STORY)?
+    let root = s.root()
+    assert ids(s, s.select(root, "p.story > a.sister:nth-of-type(odd)")?) == "link1 link3"
+    assert ids(s, s.select(root, "#link1 ~ a")?) == "link2 link3"
+    assert ids(s, s.select(root, "a[href$='lacie' i], a:last-of-type")?) == "link2 link3"
+    assert ids(s, s.select(root, "a:-soup-contains(Elsie, Tillie):not(#link1)")?) == "link3"
+    assert s.select(root, "p:has(> b)")?.len() == 1
+    assert s.name(got(s.select_one(root, ":root")?)?) == "html"
+    let within = Selector.compile("p.story")?
+    let link = got(s.select_one(root, "#link2")?)?
+    assert within.closest(s, link) == s.parent(link)
+    assert !within.matches(s, link)
+}
+
+test "says where a selector is wrong" {
+    for bad in ["", "a >", "a,", "a[", "a:nope", ":is(a", "a)", "::before", "a:nth-child(x)", ".1a", "${std.text.repeat("i ", 8000)}i"] {
+        assert (try { let _ = Selector.compile(bad)?; false } catch { SelectorError { .. } => true })
+    }
+    let at = try { let _ = Selector.compile("div p:nope")?; 0 } catch { SelectorError { at, .. } => at }
+    assert at == 5
+}
+
+test "escapes names for selectors" {
+    assert Selector.escape("1a.b") == "\\31 a\\.b"
+    let s = Soup.parse("<p id='1a.b'>")?
+    assert s.select(s.root(), "#${Selector.escape("1a.b")}")?.len() == 1
+}
+
+test "bytes" {
+    let s = Soup.from_bytes(b"<meta charset=windows-1251><p>\xcf\xf0\xe8\xe2\xe5\xf2</p>", ByteOptions {})?
+    assert s.text(s.root()) == "Привет"
+    assert s.original_encoding() == .Some("windows-1251")
+    assert s.to_html(s.root()).starts_with("<meta charset=\"utf-8\"/>")
+    assert s.encode(got(s.find_tag(s.root(), "p"))?, "koi8-r", DecodeOptions {})? == b"<p>\xf0\xd2\xc9\xd7\xc5\xd4</p>".to_vec()
+    let refused = try { let _ = Soup.from_bytes(b"\x82\xa0", ByteOptions { from_encoding: .Some("shift_jis") })?; "" } catch {
+        UnsupportedEncoding { name } => name
+        ParseError { .. } => "rejected"
+    }
+    assert refused == "shift_jis"
+}
+
+test "parses only what a filter admits" {
+    let s = Soup.parse_with(STORY, ParseOptions { only: .Some(Filter.tag("a")) })?
+    assert s.children(s.root()).len() == 3
+}
+
+test "deep documents and long selectors" {
+    let deep = 100000u64
+    let s = Soup.parse(std.text.repeat("<i>", deep))?
+    let root = s.root()
+    assert s.descendants(root).len() == deep
+    assert s.to_html(root).len() == deep * 7
+    assert s.select(root, "i:has(i) i:not(:has(i))")?.len() == 1
+    assert s.select(root, "i:read-only:lang(en)")?.is_empty()
+    assert s.select(root, ":-soup-contains(x)")?.is_empty()
+    let twin = s.copy_tree(root)
+    assert s.same_tree(root, twin)
+    let small = Soup.parse(std.text.repeat("<i>", 2000))?
+    assert small.select(small.root(), "${std.text.repeat("i > ", 499)}i")?.len() == 1501
+    let nested = "${std.text.repeat(":is(", 200)}i${std.text.repeat(")", 200)}"
+    assert s.select(root, nested)?.len() == deep
+}
+
+test "input that never finishes what it starts stays fast" {
+    for bit in ["<!--", "<a ", "<a x='", "<![if ]", "<![cdata[ ]", "<!", "</", "<?", "<a =", "&#"] {
+        let markup = std.text.repeat(bit, 100000)
+        let s = Soup.parse(markup)?
+        assert !s.children(s.root()).is_empty()
+    }
+}

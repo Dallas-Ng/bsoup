@@ -1,8 +1,0 @@
-/// `bsoup`: prints the parts of an HTML page that match a CSS selector.
-Package {
-    name: "bsoup"
-    version: "0.1.0"
-    entry: "bsoup.main"
-    deps: [Dep { name: "bs4" }]
-    caps: [.Env, .Fs, .Stdio]
-}

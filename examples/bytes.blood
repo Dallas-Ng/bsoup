@@ -1,0 +1,17 @@
+/// Reads a page whose encoding isn't UTF-8, and says why when it can't.
+namespace examples.bytes
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    // What a download gives you: bytes, with the encoding named inside.
+    let page = b"<meta charset=windows-1251><p>\xcf\xf0\xe8\xe2\xe5\xf2</p>"
+    try {
+        let s = bsoup.Soup.from_bytes(page, bsoup.ByteOptions {})?
+        examples.say("${s.original_encoding() ?? "?"}: ${s.text(s.root())}")?
+        // Printed again, the <meta> names the new encoding.
+        examples.say(s.to_html(s.root()))?
+    } catch {
+        bsoup.UnsupportedEncoding { name } => examples.say("can't read $name")?
+        bsoup.ParseError { at } => examples.say("can't parse past offset $at")?
+        e => fail e
+    }
+}

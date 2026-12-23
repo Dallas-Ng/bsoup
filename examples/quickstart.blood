@@ -1,0 +1,37 @@
+/// The basics: parse, look around, find things, print.
+namespace examples.quickstart
+
+priv const STORY: str = """
+<html><head><title>The Dormouse's story</title></head>
+<body>
+<p class="title"><b>The Dormouse's story</b></p>
+<p class="story">Once upon a time there were three little sisters:
+<a href="http://example.com/elsie" class="sister" id="link1">Elsie</a>,
+<a href="http://example.com/lacie" class="sister" id="link2">Lacie</a> and
+<a href="http://example.com/tillie" class="sister" id="link3">Tillie</a>.</p>
+</body></html>
+"""
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError } {
+    let s = bsoup.Soup.parse(STORY)?
+    let root = s.root()
+
+    // soup.title.string
+    if s.find_tag(root, "title") is .Some(title) {
+        examples.say("title:  ${s.text(title)}")?
+        if s.parent(title) is .Some(up) { examples.say("inside: <${s.name(up)}>")? }
+    }
+
+    // for a in soup.find_all("a"): print(a["href"], a.get_text())
+    for a in s.find_all_tags(root, "a") {
+        examples.say("link:   ${s.attr(a, "href") ?? ""} ${s.text(a)}")?
+    }
+
+    // soup.find(id="link3")
+    if s.find(root, bsoup.Filter.any().with_id("link3")) is .Some(a) {
+        examples.say("link3:  ${s.to_html(a)}")?
+    }
+
+    // print(soup.p.prettify())
+    if s.find_tag(root, "p") is .Some(p) { examples.say("\n${s.prettify(p)}")? }
+}

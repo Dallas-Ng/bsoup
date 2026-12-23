@@ -1,9 +1,0 @@
-/// `bs4`: Beautiful Soup 4 in pure Blood. Parses real-world HTML the way Python's `html.parser`
-/// tree builder does, then searches, edits and prints the tree. No capabilities and no FFI.
-Package {
-    name: "bs4"
-    version: "0.1.0"
-    src: "."
-    deps: [Dep { name: "regex", source: .Blood, caps: [] }]
-    caps: []
-}

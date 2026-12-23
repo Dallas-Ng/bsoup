@@ -1,0 +1,200 @@
+namespace bs4
+
+// `:lang()` and `:dir()`
+
+priv fn lang_holds(mut m: Matcher, s: Soup, at: u64, ranges: Vec<str>) -> bool {
+    let slot = find_lang(mut m, s, at)
+    let lang = std.text.ascii_lower_str(m.langs[slot])
+    if !lang.is_empty() && !is_lang(lang, false) { return false }
+    for range in ranges {
+        if lang_in_range(std.text.ascii_lower_str(range), lang) { return true }
+    }
+    false
+}
+
+/// Whether `s` looks like `en-GB`, or like `*-CH` when stars are allowed.
+priv fn is_lang(s: str, stars: bool) -> bool {
+    let first = true
+    for part in s.split("-") {
+        let word = !part.is_empty() && part.len() <= 8
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            if !(if first { std.text.is_ascii_alpha(b) } else { std.text.is_ascii_alnum(b) }) { word = false }
+        }
+        if !word && !(stars && part == "*") { return false }
+        first = false
+    }
+    true
+}
+
+/// RFC 4647 extended filtering, on lower-case tags.
+priv fn lang_in_range(range: str, lang: str) -> bool {
+    if range.is_empty() || lang.is_empty() { return range.is_empty() && lang.is_empty() }
+    if !is_lang(range, true) { return false }
+    let wants: Vec<str> = []
+    for part in range.split("-") {
+        if wants.is_empty() || part != "*" { wants.push(part.clone()) }
+    }
+    let has: Vec<str> = []
+    for part in lang.split("-") { has.push(part.clone()) }
+    if wants[0] != "*" && wants[0] != has[0] { return false }
+    let r: u64 = 1
+    let k: u64 = 1
+    while r < wants.len() {
+        if k >= has.len() { return false }
+        if has[k] == wants[r] {
+            r += 1
+        } else if has[k].len() == 1 {
+            return false
+        }
+        k += 1
+    }
+    true
+}
+
+/// Where in `m.langs` the language of `at` is: from the nearest `lang`, or else a `<meta>`.
+priv fn find_lang(mut m: Matcher, s: Soup, at: u64) -> u64 {
+    let slot = NIL
+    let i = at
+    loop {
+        slot = m.lang_of.index_of_opt(i) ?? NIL
+        if slot != NIL {
+            slot = m.lang_of.values_view()[slot]
+            break
+        }
+        let found: Option<str> = .None
+        for a in s.cells[i].attrs {
+            if std.text.eq_ignore_ascii_case(a.name, "lang") { found = .Some(a.value.to_text()) }
+        }
+        let up = parent_tag(s, i)
+        if found is .None && up == NIL { found = .Some(meta_lang(s, i)) }
+        if found is .Some(lang) {
+            slot = m.langs.len()
+            m.langs.push(lang.clone())
+            m.lang_of.insert(i, slot)
+            break
+        }
+        i = up
+        continue
+    }
+    let j = at
+    while j != i {
+        m.lang_of.insert(j, slot)
+        j = parent_tag(s, j)
+    }
+    slot
+}
+
+/// The language that `<meta http-equiv="content-language">` in the head gives, or empty. `top`
+/// is the highest tag.
+priv fn meta_lang(s: Soup, top: u64) -> str {
+    let within = top
+    let found = false
+    for name in ["html", "head"] {
+        let i = tag_from(s, first_inside(s, within))
+        while i != NIL {
+            if named(s, i, name) {
+                within = i
+                found = true
+                break
+            }
+            i = next_tag(s, i)
+        }
+    }
+    if !found { return "" }
+    let i = s.cells[within].last
+    while i != NIL {
+        if s.cells[i].kind.is_tag() && named(s, i, "meta") && keyword(s, i, "http-equiv") == "content-language" {
+            let content = css_attr_text(s, i, "content")
+            if !content.contains(",") {
+                let from: u64 = 0
+                while from < content.len() && is_css_space(content.byte(from)) { from += 1 }
+                let to = from
+                while to < content.len() && !is_css_space(content.byte(to)) { to += 1 }
+                if to > from { return content[from..to].clone() }
+            }
+        }
+        i = s.cells[i].prev
+    }
+    ""
+}
+
+priv const LTR: u8 = 1
+priv const RTL: u8 = 2
+
+/// The inputs whose `value` isn't text to read.
+priv const TYPES_WITHOUT_DIRECTION: [str; 12] = [
+    "date", "month", "week", "time", "datetime-local", "number", "range", "color", "checkbox", "radio", "file", "image",
+]
+
+/// `LTR` or `RTL`.
+priv fn direction(mut m: Matcher, s: Soup, at: u64) -> u8 {
+    let i = at
+    let answer: u8 = 0
+    loop {
+        answer = recall(m, MEMO_DIRECTION, i)
+        if answer == 0 { answer = own_direction(s, i) }
+        if answer != 0 { break }
+        let up = parent_tag(s, i)
+        if up == NIL {
+            answer = LTR
+            break
+        }
+        i = up
+        continue
+    }
+    let j = at
+    loop {
+        remember(mut m, MEMO_DIRECTION, j, answer)
+        if j == i { break }
+        j = parent_tag(s, j)
+        continue
+    }
+    answer
+}
+
+/// The direction `at` sets for itself, or 0 when it takes its parent's.
+priv fn own_direction(s: Soup, at: u64) -> u8 {
+    let dir = keyword(s, at, "dir")
+    if dir == "ltr" { return LTR }
+    if dir == "rtl" { return RTL }
+    let auto = dir == "auto"
+    if named(s, at, "input") {
+        let kind = keyword(s, at, "type")
+        if !auto { return if kind == "tel" { LTR } else { 0 } }
+        if !one_of(kind, TYPES_WITHOUT_DIRECTION) { return text_direction(css_attr_text(s, at, "value")) ?? LTR }
+    } else if auto && named(s, at, "textarea") {
+        return text_direction(std.text.join(own_text(s, at), "")) ?? LTR
+    } else if !auto && !named(s, at, "bdi") {
+        return 0
+    }
+    // `auto` takes the first character with a direction, except in tags that set their own.
+    let i = first_inside(s, at)
+    while i != NIL {
+        let skip = false
+        if s.cells[i].kind.is_tag() {
+            skip = is_template(s, i) || named_one_of(s, i, ["bdi", "script", "style", "textarea"])
+                || one_of(keyword(s, i, "dir"), ["ltr", "rtl", "auto"])
+        } else if is_content(s.cells[i].kind) {
+            if text_direction(s.cells[i].text) is .Some(d) { return d }
+        }
+        i = if skip { next_after(s, i, at) } else { next_in(s, i, at) }
+    }
+    LTR
+}
+
+/// The direction of the first character that has one.
+priv fn text_direction(text: str) -> Option<u8> {
+    for c in text.chars() {
+        let n: u32 = c
+        if n < 0x41 { continue }
+        let lo: u64 = 0
+        let hi: u64 = BIDI_STARTS.len()
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if BIDI_STARTS[mid] <= n { lo = mid + 1 } else { hi = mid }
+        }
+        if BIDI_KINDS[lo - 1] != 0 { return .Some(BIDI_KINDS[lo - 1]) }
+    }
+    .None
+}

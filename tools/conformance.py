@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""Compares bs4 in Blood with Python's Beautiful Soup on random documents.
+
+usage: python tools/conformance.py BINARY [--cases N] [--seed N] [--suite NAME]
+
+BINARY is `blood build conformance.main -o BINARY`. Needs beautifulsoup4 installed.
+Prints every kind of disagreement with its smallest input, and exits 1 if there are any.
+"""
+import argparse
+import codecs
+import copy
+import json
+import logging
+import multiprocessing
+import os
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import warnings
+
+import bs4
+import soupsieve
+from bs4 import BeautifulSoup, Tag
+from bs4.dammit import UnicodeDammit
+
+warnings.filterwarnings("ignore")
+logging.disable()
+
+KINDS = {
+    "BeautifulSoup": "Document", "Tag": "Tag", "NavigableString": "Text", "CData": "CData", "Comment": "Comment",
+    "ProcessingInstruction": "ProcessingInstruction", "Declaration": "Declaration", "Doctype": "Doctype",
+    "Stylesheet": "Stylesheet", "Script": "Script", "TemplateString": "Template", "RubyTextString": "RubyText",
+    "RubyParenthesisString": "RubyParenthesis",
+}
+
+TAGS = "a b p div span br img ul li table tr td pre textarea script style template rt rp ruby meta x-y A DIV svg:g".split()
+ATTRS = "class id href rel title data-x CLASS accesskey headers charset content http-equiv checked".split()
+VALUES = ["", "a", "a b", " a  b ", "x&amp;y", "x&y", "&copy", "&copy;2", "&notit;", "&#65;", "&#x41", "&#128;", "&#0;",
+          "&#xD800;", "&#1;", "é", "a\nb", "\xa0", "Content-Type", "text/html; charset=latin-1", "'", '"', "a/b", "=", "<", "&#99999999;"]
+JUNK = ["<", ">", "&", "/", "=", "'", '"', "<!", "<?", "</", "<!--", "-->", "-- >", "]]>", "<![CDATA[", "<![if x]>", "<![endif]>",
+        "<!DOCTYPE html>", "<!doctype>", "<!---->", "<!-- x -->", "<!-- -->", "<?php x ?>", "</>", "</ p>", "</p x>", "<!x>",
+        "&lt;", "&amp;", "&nosuch;", "&nosuch", "&copy", "&copy;", "&eacute;", "&NotSubset;", "&#65;", "&#x41;", "&#65", "&#x;", "&#65z",
+        "&#150;", "&#0;", "&#x110000;", "&a", "&a-", "&a-b.c;", ";", " ", "\n", "\t", "\r\n", "\x0b", "\x00", "\xa0", "\u2003", "\x1c",
+        "é", "日本", "😀", "≂̸", "fj", "text", "a < b", "x", "K", "İ", "Σ", "<br/>", "<br />", "<br//>", "<p/>", "</br>", "<svg:rect/>"]
+
+
+def attribute(r):
+    name = r.choice(ATTRS + ["'", '"x', "é", "="] if r.random() < 0.1 else ATTRS)
+    shape = r.random()
+    value = r.choice(VALUES)
+    if shape < 0.15:
+        return name
+    eq = r.choice(["=", "=", "=", "=", " = ", "= ", " =", "=="])
+    if shape < 0.55:
+        return f'{name}{eq}"{value}"'
+    if shape < 0.75:
+        return f"{name}{eq}'{value}'"
+    if shape < 0.8:
+        return f'{name}{eq}"{value}'
+    return f"{name}{eq}{value}"
+
+
+def start_tag(r):
+    parts = [r.choice(TAGS)] + [attribute(r) for _ in range(r.choice([0, 0, 1, 1, 2, 3]))]
+    sep = r.choice([" ", " ", " ", " ", "\n", "  ", "/", ""]) if r.random() < 0.2 else " "
+    return "<" + sep.join(parts) + r.choice([">", ">", ">", ">", ">", ">", "/>", " />", " >", "", "\x00>"] if r.random() < 0.5 else [">"])
+
+
+def document(r):
+    out = []
+    open_tags = []
+    for _ in range(r.randint(1, r.choice([4, 12, 40]))):
+        k = r.random()
+        if k < 0.4:
+            t = start_tag(r)
+            out.append(t)
+            open_tags.append(t[1:].split(" ")[0].strip("/>"))
+        elif k < 0.6 and open_tags:
+            out.append(f"</{open_tags.pop() if r.random() < 0.8 else r.choice(TAGS)}>")
+        elif k < 0.8:
+            out.append(r.choice(JUNK))
+        elif k < 0.81:
+            out.append(r.choice(["<a ", "<a x='", "<a b=\"", "<![if ]", "<![cdata[ ]", "<!", "<!--", "</", "<?", "<a =", "<a b=1 "]) * r.randint(2, 4))
+        elif k < 0.815:
+            out.append("<p " + " ".join(f"a{r.randrange(25)}={i}" for i in range(30)) + ">")
+        else:
+            out.append(r.choice(["text", " ", "\n", "hello world", "a & b", " x ", "\n\n  ", "one two"]))
+    return "".join(out)
+
+
+def dump(soup):
+    out = []
+    for n in soup.descendants:
+        tag = isinstance(n, Tag)
+        line = f"{len(list(n.parents))} {KINDS[type(n).__name__]} {n.name if tag else ''}"
+        if tag:
+            line += f" {n.sourceline}:{n.sourcepos}" if n.sourceline else ""
+            for k, v in n.attrs.items():
+                many = isinstance(v, list)
+                line += f" {k}{'*' if many else ''}=<{' '.join(v) if many else v}>"
+        out.append(line + f" {'' if tag else str(n)}\n")
+    return "".join(out)
+
+
+def tree_answer(op, markup, _args):
+    try:
+        s = BeautifulSoup(markup, "html.parser")
+    except bs4.ParserRejectedMarkup:
+        return "!rejected"
+    return {
+        "str": lambda: str(s),
+        "html": lambda: s.decode(formatter="html"),
+        "html5": lambda: s.decode(formatter="html5"),
+        "raw": lambda: s.decode(formatter=None, eventual_encoding=None),
+        "pretty": s.prettify,
+        "text": s.get_text,
+        "stripped": lambda: "|".join(s.stripped_strings),
+        "dump": lambda: dump(s),
+    }[op]()
+
+
+def tree_cases(r):
+    m = document(r)
+    return [(op, m, []) for op in ("dump", "str", "html", "html5", "raw", "pretty", "text", "stripped")]
+
+
+# CSS
+
+CSS_TAGS = """div p span a b ul li table form input button select option optgroup fieldset legend textarea template bdi
+meta head html title progress details dialog video x-y hr label""".split()
+CSS_ATTRS = {
+    "class": ["a", "b", "a b", "b c", ""], "id": ["x", "y", "z"], "type": """text radio checkbox submit image button reset hidden
+search tel url email number range date month week time datetime-local RADIO bogus""".split(), "name": ["g", "h", ""], "checked": [""],
+    "selected": [""], "disabled": [""], "readonly": [""], "required": [""], "multiple": [""], "placeholder": ["p", ""], "href": ["#", "/a-b"],
+    "lang": ["en", "en-GB", "de-DE-1996", "de-Latn-DE", "", "x!", "EN-us", "zh-x-de"], "dir": ["ltr", "rtl", "auto", "AUTO", "bad"],
+    "contenteditable": ["", "true", "false", "plaintext-only", "no"], "open": [""], "muted": [""], "indeterminate": [""],
+    "form": ["x", "y", "none"], "size": ["1", "2", "0", " +1", "a", "01"], "title": ["a b", "A", "a-b", "x\n", "é"], "is": ["q"],
+    "http-equiv": ["content-language", "Content-Language", "refresh"], "content": ["fr", " de x", "en,fr", ""],
+    "min": [], "max": [], "value": [], "command": ["c"], "commandfor": ["c"],
+}
+AMOUNTS = {
+    "number": ["1", "5", "-3", "1.5", "1e3", ".5", "1e999", "x", "", "+1", "5.", "007"], "range": ["1", "50", "200", "-1", "x"],
+    "date": ["2020-02-29", "2021-02-29", "1999-12-31", "0000-01-01", "275760-09-13", "275760-09-14", "20-1-1", "2020-13-01"],
+    "month": ["2020-02", "1999-12", "2020-00", "275760-10"], "week": ["2020-W53", "2021-W53", "1999-W01", "2020-W00", "275760-W38"],
+    "time": ["10:30", "22:00", "06:00", "23:59:59.999", "24:00", "10:30:60", "10:30:15.5"],
+    "datetime-local": ["2020-02-29T10:30", "2020-02-29 10:31:00", "2021-02-29T10:30", "1999-01-01T00:00:00.5", "2020-01-01"],
+}
+CSS_TEXT = ["one", " ", "\n", "one two", "אב", "abc", "123 אב", "<!-- c -->", "<![CDATA[x]]>", "é", "two", "a-b"]
+
+
+def css_tag(r):
+    name = r.choice(CSS_TAGS)
+    if name == "input" or r.random() < 0.15:
+        name = r.choice(["input", "input", "option", "button", "select"])
+    keys = r.sample(list(CSS_ATTRS), r.choice([0, 1, 1, 2, 3]))
+    kind = ""
+    if name in ("input", "button") and r.random() < 0.8:
+        kind = r.choice(CSS_ATTRS["type"])
+        keys = ["type", *[k for k in keys if k != "type"]]
+        if kind in AMOUNTS:
+            keys += r.sample(["min", "max", "value"], r.randint(1, 3))
+    parts = [name]
+    for k in dict.fromkeys(keys):
+        if k == "type" and kind:
+            v = kind
+        elif k in ("min", "max", "value"):
+            v = r.choice(AMOUNTS.get(kind) or ["", "one", "אב", "\n", " "])
+        else:
+            v = r.choice(CSS_ATTRS[k])
+        parts.append(f'{k}="{v}"')
+    return name, "<" + " ".join(parts) + ">"
+
+
+def css_document(r):
+    out, stack = [], []
+    if r.random() < 0.3:
+        out.append(r.choice(["<html><head>", "<html lang=en><head>", "<!DOCTYPE html>\n<html><head>"]))
+        out.append(r.choice(["", '<meta http-equiv="content-language" content="fr">']) + "</head><body>")
+        stack = ["html", "body"]
+    for _ in range(r.randint(1, r.choice([5, 15, 35]))):
+        k = r.random()
+        if k < 0.55:
+            name, tag = css_tag(r)
+            out.append(tag)
+            if name not in ("input", "meta", "hr"):
+                stack.append(name)
+        elif k < 0.8 and stack:
+            out.append(f"</{stack.pop()}>")
+        else:
+            out.append(r.choice(CSS_TEXT))
+    return "".join(out)
+
+
+SIMPLE_PSEUDO = """any-link empty first-child first-of-type in-range open out-of-range last-child last-of-type link only-child only-of-type
+root checked default disabled enabled indeterminate optional placeholder-shown read-only read-write required scope defined muted hover
+visited focus past ROOT Checked""".split()
+WS = ["", "", "", "", " ", "\n", "/* c */", "\t "]
+
+
+def quoted(r, v):
+    v = v.replace("\\", "\\\\").replace("\n", "\\a ")
+    return r.choice(['"%s"' % v.replace('"', '\\"'), "'%s'" % v.replace("'", "\\'")])
+
+
+def simple(r, depth, in_has):
+    k = r.random()
+    if k < 0.12:
+        return "." + r.choice(["a", "b", "c", "\\61", "\\000061 ", "é"])
+    if k < 0.18:
+        return "#" + r.choice(["x", "y", "z", "\\78 "])
+    if k < 0.38:
+        name = r.choice(list(CSS_ATTRS) + ["TYPE", "*|type", "|class", "html|id", "other|id"])
+        w = lambda: r.choice(WS)
+        if r.random() < 0.3:
+            return f"[{w()}{name}{w()}]"
+        value = r.choice(CSS_ATTRS.get(name) or ["", "a", "5", "text"])
+        if r.random() < 0.3:
+            value = value[: r.randint(0, len(value))]
+        shown = value if value.isalpha() and value.isascii() and r.random() < 0.5 else quoted(r, value)
+        flag = r.choice(["", "", "", " i", " s", "i" if shown[0] in "'\"" else " I"])
+        return f"[{name}{w()}{r.choice(['=', '=', '!=', '^=', '$=', '*=', '~=', '|='])}{w()}{shown}{flag}{w()}]"
+    if k < 0.62 or depth <= 0:
+        return ":" + r.choice(SIMPLE_PSEUDO)
+    if k < 0.75:
+        nth = r.choice(["odd", "even", "EVEN", "1", "2", "n", "-n+2", "2n+1", "2n + 1", "3n-1", "+n", "-n", "0n+1", "n+2", "-2n+5", "+3", "0", "-1", "2N", "n/**/+ 1"])
+        name = r.choice(["nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type"])
+        of = f" of {complex_list(r, depth - 1, in_has)}" if name.endswith("child") and r.random() < 0.4 else ""
+        return f":{name}({r.choice(WS)}{nth}{of}{r.choice(WS)})"
+    if k < 0.8:
+        texts = [quoted(r, r.choice(["one", "two", "e t", "", "é", "netw", "o", "אב"])) for _ in range(r.choice([1, 1, 2]))]
+        return f":{r.choice(['-soup-contains', '-soup-contains-own', 'contains'])}({r.choice([',', ' , ']).join(texts)})"
+    if k < 0.84:
+        langs = [r.choice(["en", "de", "'*-DE'", "de-DE", '""', "fr", "'*'", "en-gb", "'*-*-de'", "zh", "zh-de", "'e_'"]) for _ in range(r.choice([1, 1, 2]))]
+        return f":lang({', '.join(langs)})"
+    if k < 0.87:
+        return f":dir({r.choice(['ltr', 'rtl', ' LTR ', 'bad'])})"
+    if k < 0.92 and (not in_has or r.random() < 0.05):
+        parts = [r.choice(["", "", "> ", "+ ", "~ ", ">"]) + compound(r, depth - 1, True) for _ in range(r.choice([1, 1, 2]))]
+        return f":has({', '.join(parts)})"
+    inner = complex_list(r, depth - 1, in_has)
+    if r.random() < 0.05:
+        inner = r.choice(["", inner + ",", "," + inner])
+    return f":{r.choice(['is', 'where', 'not', 'not', 'matches', 'IS'])}({r.choice(WS)}{inner}{r.choice(WS)})"
+
+
+def fitting(r, tag):
+    """A compound that likely matches `tag`."""
+    out = tag.name if r.random() < 0.6 else r.choice(["", "", "*"])
+    for k, v in r.sample(list(tag.attrs.items()), r.randint(0, len(tag.attrs))):
+        v = v if isinstance(v, str) else " ".join(v)
+        if k == "class" and v and r.random() < 0.7:
+            out += "." + r.choice(v.split() or ["a"])
+        elif k == "id" and r.random() < 0.7:
+            out += "#" + v
+        elif r.random() < 0.3:
+            out += f"[{k}]"
+        else:
+            i = r.randint(0, len(v))
+            op, part = r.choice([("=", v), ("^=", v[:i]), ("$=", v[i:]), ("*=", v[i // 2:i]), ("|=", v.split("-")[0]), ("~=", (v.split() or [""])[0]), ("!=", v + "x")])
+            out += f"[{k}{op}{quoted(r, part)}]"
+    return out
+
+
+FIT = []
+
+
+def compound(r, depth, in_has):
+    if FIT and r.random() < 0.75:
+        out = fitting(r, r.choice(FIT)) + (simple(r, depth, in_has) if r.random() < 0.35 else "")
+        return out or "*"
+    out = ""
+    if r.random() < 0.6:
+        out = r.choice(CSS_TAGS + ["*", "*", "*", "DIV", "*|p", "|p", "html|p", "other|p", "nons|*", "input", "option", "b\\6fdy"])
+    for _ in range(r.choice([0, 1, 1, 2]) if out else r.choice([1, 1, 2])):
+        out += simple(r, depth, in_has)
+    if r.random() < 0.02:
+        out += "&"
+    return out
+
+
+def complex_list(r, depth, in_has=False):
+    parts = []
+    for _ in range(r.choice([1, 1, 1, 2, 3])):
+        s = compound(r, depth, in_has)
+        for _ in range(r.choice([0, 0, 1, 1, 2])):
+            s += r.choice([" ", " ", ">", " > ", "+", " + ", "~", " ~ ", " /* c */ "]) + compound(r, depth, in_has)
+        parts.append(s)
+    return r.choice([",", ", ", " ,"]).join(parts)
+
+
+def css_cases(r):
+    m = css_document(r)
+    nodes = list(BeautifulSoup(m, "html.parser").descendants)
+    size = len(nodes) + 1
+    FIT[:] = [n for n in nodes if isinstance(n, Tag)]
+    out = []
+    for _ in range(6):
+        # Random selectors rarely match, so many start from one test on any tag.
+        sel = complex_list(r, 2) if r.random() < 0.5 else r.choice(["", "*"]) + simple(r, 2, False)
+        if r.random() < 0.06:
+            i = r.randrange(len(sel) + 1)
+            sel = sel[:i] + r.choice(["", "", "(", ")", ",", ">", "[", "]", ":", "::", "\\", '"', "/*", "@", " ", "-", "|", "\0", "1", "\n", "."]) + sel[i + r.randint(0, 2):]
+        start = 0 if r.random() < 0.6 else r.randrange(size)
+        mode = r.choice(["select", "select", "select", "one", "match", "closest", "filter"])
+        out.append(("css", m, [sel, str(start), mode, r.choice([""] * 12 + ["urn:other", XHTML])]))
+    return out
+
+
+XHTML = "http://www.w3.org/1999/xhtml"
+
+
+def places(all_nodes, found):
+    at = {id(n): i for i, n in enumerate(all_nodes)}
+    return "".join(f"{at.get(id(n), '?')} " for n in found)
+
+
+def css_answer(_op, markup, args):
+    soup = BeautifulSoup(markup, "html.parser")
+    nodes = [soup, *soup.descendants]
+    css, start, mode, default = args
+    ns = {"html": XHTML, "other": "urn:other"} | ({"": default} if default else {})
+    try:
+        sel = soupsieve.compile(css, ns)
+    except (soupsieve.SelectorSyntaxError, NotImplementedError):
+        return "!syntax"
+    if "\\*" in css:
+        return None  # Soup Sieve reads an escaped star as any tag.
+    n = nodes[int(start)]
+    if not isinstance(n, Tag):
+        return ""
+    if mode == "select":
+        found = sel.select(n)
+    elif mode == "filter":
+        found = sel.filter(n)
+    elif mode == "one":
+        found = [x for x in [sel.select_one(n)] if x is not None]
+    elif mode == "closest":
+        found = [x for x in [sel.closest(n)] if x is not None]
+    else:
+        found = [n] if sel.match(n) else []
+    return places(nodes, found)
+
+
+def ident_cases(r):
+    alphabet = "aZ09-_ .#é\x7f\x01\x80\xb7\xd7日😀\0"
+    return [("ident", "".join(r.choice(alphabet) for _ in range(r.randint(0, 6))), [])]
+
+
+def css_or_ident_cases(r):
+    return css_cases(r) if r.random() < 0.95 else ident_cases(r)
+
+
+def css_or_ident_answer(op, markup, args):
+    return soupsieve.escape(markup) if op == "ident" else css_answer(op, markup, args)
+
+
+# Searching
+
+AXES = ["descendants", "children", "parents", "next_siblings", "previous_siblings", "next_elements", "previous_elements"]
+
+
+def find_rule(r, values):
+    k = r.random()
+    if k < 0.6:
+        return "=" + r.choice(values)
+    if k < 0.8:
+        return "~" + r.choice(["^a", "b$", "a|p", "[a-c]+", "x", "t.*t", "^x", "i"])
+    return "+" if k < 0.95 else "-"
+
+
+def find_cases(r):
+    m = document(r)
+    size = len(list(BeautifulSoup(m, "html.parser").descendants)) + 1
+    out = []
+    for _ in range(5):
+        names = [x for x in (find_rule(r, TAGS) for _ in range(r.choice([0, 1, 1, 2]))) if x != "-"]
+        strings = [x for x in (find_rule(r, ["text", "one two", "x", " "]) for _ in range(r.choice([0, 0, 0, 1, 2]))) if x != "-"]
+        attrs = []
+        for a in r.sample(["class", "id", "href", "rel", "title"], r.choice([0, 0, 1, 1, 2])):
+            attrs += [a, find_rule(r, ["a", "b", "a b", "", "x&y"])]
+        limit = str(r.choice([0, 0, 1, 2]))
+        axis = r.choice(AXES)
+        # In Python nothing comes after the document; here its first child does.
+        start = r.randrange(axis == "next_elements" and size > 1, size)
+        out.append(("find", m, [axis, str(start), limit, *names, "", *strings, "", *attrs]))
+    return out
+
+
+def python_rule(text):
+    return {"=": lambda: text[1:], "~": lambda: re.compile(text[1:]), "+": lambda: True, "-": lambda: None}[text[0]]()
+
+
+def find_answer(_op, markup, args):
+    soup = BeautifulSoup(markup, "html.parser")
+    nodes = [soup, *soup.descendants]
+    axis, start, limit, *rest = args
+    i = rest.index("")
+    names, rest = rest[:i], rest[i + 1:]
+    i = rest.index("")
+    strings, rest = rest[:i], rest[i + 1:]
+    one = lambda rules: python_rule(rules[0]) if len(rules) == 1 else [python_rule(x) for x in rules]
+    kw = {}
+    if strings:
+        kw["string"] = one(strings)
+    attrs = {a: python_rule(b) for a, b in zip(rest[::2], rest[1::2])}
+    n = nodes[int(start)]
+    limit = int(limit) or None
+    name = one(names) if names else None
+    if axis in ("descendants", "children") and not isinstance(n, Tag):
+        return ""
+    if axis in ("descendants", "children"):
+        found = n.find_all(name, attrs, recursive=axis == "descendants", limit=limit, **kw)
+    elif axis == "parents":
+        if strings:
+            found = n._find_all(name, attrs, kw["string"], limit, n.parents)
+        else:
+            found = n.find_parents(name, attrs, limit=limit)
+    else:
+        method = {"next_siblings": "find_next_siblings", "previous_siblings": "find_previous_siblings",
+                  "next_elements": "find_all_next", "previous_elements": "find_all_previous"}[axis]
+        found = getattr(n, method)(name, attrs, limit=limit, **kw)
+    return places(nodes, found)
+
+
+# Editing
+
+EDITS = """extract decompose insert insert_held append append_text before after replace replace_held wrap unwrap clear string smooth copy
+attr remove_attr name""".split()
+
+
+def edit_cases(r):
+    script = [f"{r.choice(EDITS)} {r.randrange(1000)} {r.randrange(1000)} {r.randrange(6)}" for _ in range(r.randint(1, 8))]
+    return [("edit", document(r), script)]
+
+
+class Refused(Exception):
+    """An edit that Blood refuses and Beautiful Soup lets break the tree, or raises for."""
+
+
+def check_fits(parent, *children):
+    if not isinstance(parent, Tag):
+        raise Refused
+    for c in children:
+        if c.decomposed or c is parent or any(p is c for p in parent.parents):
+            raise Refused
+
+
+def edit_answer(_op, markup, args):
+    s = BeautifulSoup(markup, "html.parser")
+    held = s.new_tag("held", id="h")
+    log = ""
+    for line in args:
+        op, x, y, k = line.split()
+        nodes = [s, *s.descendants]
+        a, b, k = nodes[int(x) % len(nodes)], nodes[int(y) % len(nodes)], int(k)
+        is_tag = isinstance(a, Tag)
+        try:
+            if op in ("before", "after", "replace", "replace_held", "wrap", "unwrap") and a.parent is None:
+                raise Refused
+            if op == "extract":
+                a.extract()
+                held = a
+            elif op == "decompose":
+                if a is s:
+                    s.clear(decompose=True)
+                    s.attrs = {}
+                else:
+                    a.decompose()
+            elif op in ("insert", "insert_held", "append"):
+                child = held if op == "insert_held" else b
+                check_fits(a, child)
+                a.append(child) if op == "append" else a.insert(k, child)
+            elif op == "append_text":
+                check_fits(a)
+                a.append("new & text")
+            elif op in ("before", "after"):
+                check_fits(a.parent, b)
+                if a is b:
+                    raise Refused
+                a.insert_before(b, "x") if op == "before" else a.insert_after(b, "x")
+            elif op == "replace":
+                check_fits(a.parent, b)
+                a.replace_with(b)
+            elif op == "replace_held":
+                check_fits(a.parent, held)
+                if isinstance(held, BeautifulSoup) or held.parent is a.parent:
+                    return None  # Beautiful Soup miscounts here and puts the "y" somewhere else.
+                a.replace_with(held, "y")
+            elif op == "wrap":
+                a.wrap(s.new_tag("wrap"))
+            elif op == "unwrap":
+                if is_tag:
+                    a.unwrap()
+                else:
+                    a.extract()
+            elif op == "clear" and is_tag:
+                a.clear()
+            elif op == "string":
+                if not is_tag:
+                    raise Refused
+                a.string = "<set>"
+            elif op == "smooth" and is_tag:
+                if not isinstance(held, Tag):
+                    return None  # Joined strings keep the first handle here, and make a new string in Python.
+                a.smooth()
+            elif op == "copy":
+                held = copy.copy(a)
+            elif op == "attr" and is_tag:
+                a["data-k"] = str(k)
+            elif op == "remove_attr" and is_tag:
+                del a["class"]
+            elif op == "name" and is_tag and a is not s:
+                a.name = "renamed"
+        except Refused:
+            log += "!"
+    if held.decomposed:
+        return None
+    # A copied string can't print itself, so print it from inside a tag.
+    dumped = dump(s)
+    box = s.new_tag("box")
+    if held is not s:
+        box.append(held)
+    return f"{log}\n{dumped}\n{s if held is s else box.decode_contents()}"
+
+
+# Encodings
+
+CHARSETS = """utf-8 UTF8 iso-8859-1 latin-1 windows-1252 cp1252 windows-1251 koi8-r ISO-8859-15 macintosh mac-roman cp437 utf-16 utf-16le
+utf-16be utf-32 ascii us-ascii nosuch iso-8859-8 windows-1255 utf_8_sig tis-620 utf-7x""".split()
+# Charsets that Python reads and this package does not.
+WIDE = ["shift_jis", "x-sjis", "euc-jp", "gb2312", "big5", "euc-kr"]
+
+
+def byte_cases(r):
+    text = r.choice(["", "café", "Привет", "“quoted” – x", "日本 text", "€5", "plain", "שלום", "a\x85b", "😀 x", "é"]) * r.choice([1, 1, 3])
+    named = r.choice(CHARSETS + WIDE[:1])
+    head = r.choice(["", "", f'<meta charset="{named}">', f"<meta charset={named} >", f'<meta http-equiv="Content-Type" content="text/html; charset={named}">',
+                     f'<?xml version="1.0" encoding="{named}"?>', f"\n<?xml version='1.0' encoding='{named}' standalone='yes'?>", f"< meta x='1' charset = '{named}'>",
+                     f'<meta charset="{named}"><meta charset="koi8-r">', "<meta charset='>"])
+    page = f"{head}<p title='é'>{text}</p>" if r.random() < 0.6 else f"{head}<p>{text}</p>"
+    k = r.random()
+    if k < 0.1:
+        return [("detwingle", (page.encode() + "“a” é".encode("cp1252", "replace") + page.encode())[r.randint(0, 5):], [])]
+    if k < 0.3:
+        return [("encode", page, [r.choice(CHARSETS + WIDE)])]
+    codec = named if r.random() < 0.6 else r.choice(CHARSETS)
+    try:
+        raw = page.encode(codec, "replace")
+    except LookupError:
+        raw = page.encode("utf-8")
+    if r.random() < 0.15:
+        raw = r.choice([b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff", b"\xff\xfe\0\0", b"\0\0\xfe\xff"]) + raw
+    if r.random() < 0.25:
+        i = r.randrange(len(raw) + 1)
+        raw = raw[:i] + bytes(r.choice([0x81, 0x92, 0xff, 0xe9, 0xc3, 0xd8, 0, 0xf0]) for _ in range(r.randint(1, 3))) + raw[i:]
+    return [("bytes", raw, [r.choice(["", "", "", *CHARSETS, *WIDE[:2]]), r.choice(["", "", "", "", "utf-8", "windows-1252"])])]
+
+
+def is_wide(codec):
+    try:
+        return codecs.lookup(codec).name in ("shift_jis", "euc_jp", "gb2312", "big5", "euc_kr")
+    except (LookupError, ValueError):
+        return False
+
+
+def byte_answer(op, markup, args):
+    if op == "detwingle":
+        return UnicodeDammit.detwingle(markup).hex()
+    if op == "encode":
+        s = BeautifulSoup(markup, "html.parser")
+        if is_wide(args[0]):
+            return "!unsupported"
+        try:
+            return s.encode(args[0]).hex()
+        except LookupError:
+            return "!unsupported"
+    s = BeautifulSoup(markup, "html.parser", from_encoding=args[0] or None, exclude_encodings=[args[1]] if args[1] else None)
+    if any(x and (x in WIDE or is_wide(x)) for x in (args[0], s.declared_html_encoding, s.original_encoding)):
+        return None
+    return f"{s.original_encoding or '-'} {s.declared_html_encoding or '-'} {str(s.contains_replacement_characters).lower()} {s}"
+
+
+SUITES = {
+    "tree": (tree_cases, tree_answer),
+    "css": (css_or_ident_cases, css_or_ident_answer),
+    "find": (find_cases, find_answer),
+    "edit": (edit_cases, edit_answer),
+    "bytes": (byte_cases, byte_answer),
+}
+
+
+def run_shard(job):
+    """Runs one seed's cases and returns how many there were and the disagreements."""
+    binary, name, seed, count = job
+    make, expect = SUITES[name]
+    r = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        cases += make(r)
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+        for op, markup, args in cases:
+            raw = markup if isinstance(markup, bytes) else markup.encode()
+            f.write(json.dumps({"op": op, "markup": raw.hex(), "args": args}) + "\n")
+        f.flush()
+        run = subprocess.run([binary, f.name], capture_output=True)
+    if run.returncode:
+        return name, len(cases), f"seed {seed}: exit {run.returncode}: {run.stderr.decode()[-2000:]}", []
+    got = [json.loads(x) for x in run.stdout.decode().split("\n")[:-1]]
+    assert len(got) == len(cases), (len(got), len(cases))
+    bad = []
+    for (op, markup, args), have in zip(cases, got):
+        want = expect(op, markup, args)
+        if want is not None and have != want:
+            bad.append((op, markup, args, want, have))
+    return name, len(cases), None, bad
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("binary")
+    ap.add_argument("--cases", type=int, default=100000, help="per suite")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--suite", choices=SUITES)
+    ap.add_argument("--show", type=int, default=3)
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    a = ap.parse_args()
+    names = [a.suite] if a.suite else list(SUITES)
+    per = a.cases // a.jobs + 1
+    jobs = [(a.binary, name, f"{a.seed}/{k}", per) for name in names for k in range(a.jobs)]
+    counts, bad, failed = dict.fromkeys(names, 0), {n: {} for n in names}, False
+    with multiprocessing.Pool(a.jobs) as pool:
+        for name, count, error, items in pool.imap_unordered(run_shard, jobs):
+            counts[name] += count
+            if error:
+                failed = True
+                print(f"{name}: {error}")
+            for op, *rest in items:
+                bad[name].setdefault(op, []).append(rest)
+    for name in names:
+        total = sum(map(len, bad[name].values()))
+        print(f"{name}: {counts[name] - total}/{counts[name]} agree")
+        for op, items in bad[name].items():
+            failed = True
+            items.sort(key=lambda x: len(x[0]) + len(str(x[1])))
+            for markup, args, want, have in items[:a.show]:
+                print(f"  {op} {markup!r} {args or ''}\n    python {want!r}\n    blood  {have!r}")
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

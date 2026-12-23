@@ -1,0 +1,8 @@
+/// `conformance`: answers the questions in a file so tools/conformance.py can compare them with
+/// Python's Beautiful Soup.
+Package {
+    name: "conformance"
+    entry: "conformance.main"
+    deps: [Dep { name: "bs4" }]
+    caps: [.Env, .Fs, .Stdio]
+}

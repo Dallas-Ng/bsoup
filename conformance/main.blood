@@ -1,0 +1,230 @@
+/// Reads a file of cases and prints one line of JSON per answer.
+namespace conformance
+
+/// One document and what to ask about it. `markup` and `bytes` are hex so any input survives.
+@derive(std.Json)
+pub struct Case {
+    pub op: str
+    pub markup: str
+    pub args: Vec<str>
+}
+
+priv fn hex_text(s: str) -> str { std.text.from_utf8(std.text.from_hex(s) ?? []) ?? "" }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(std.os.args()[0])?
+    let out = std.bytes.Bytes.new()
+    for line in text.lines() {
+        if line.is_empty() { continue }
+        let answer = try {
+            answer(std.json.decode<Case>(line)?)
+        } catch {
+            std.json.Bad { .. } => "bad case"
+        }
+        out.push_str(std.json.encode<str>(answer))
+        out.push_byte('\n')
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}
+
+/// The answer to one case, or `!` and the reason when the library refuses it.
+priv fn answer(c: Case) -> str {
+    match c.op {
+        "bytes" => return from_bytes(c)
+        "detwingle" => return std.text.to_hex(bs4.detwingle(std.text.from_hex(c.markup) ?? []))
+        "ident" => return bs4.escape_css(hex_text(c.markup))
+        _ => {}
+    }
+    let markup = hex_text(c.markup)
+    try {
+        let s = bs4.Soup.parse(markup)?
+        ask(mut s, c)
+    } catch {
+        bs4.Rejected { .. } => "!rejected"
+    }
+}
+
+priv fn ask(mut s: bs4.Soup, c: Case) -> str {
+    let root = s.root()
+    match c.op {
+        "css" => css(s, c.args)
+        "find" => find(s, c.args)
+        "edit" => return edit(mut s, c.args)
+        "encode" => try {
+            std.text.to_hex(s.encode(root, c.args[0], bs4.DecodeOptions {})?)
+        } catch {
+            bs4.UnsupportedEncoding { .. } => "!unsupported"
+        }
+        "str" => s.to_html(root)
+        "html" => s.decode(root, bs4.DecodeOptions { formatter: bs4.Formatter.html() })
+        "html5" => s.decode(root, bs4.DecodeOptions { formatter: bs4.Formatter.html5() })
+        "raw" => s.decode(root, bs4.DecodeOptions { formatter: bs4.Formatter.raw(), encoding: .None })
+        "pretty" => s.prettify(root)
+        "text" => s.text(root)
+        "stripped" => std.text.join(s.stripped_strings(root), "|")
+        "dump" => dump(s)
+        _ => "!op"
+    }
+}
+
+/// Every node with its kind, position, attributes and text, so nothing printing hides differs.
+priv fn dump(s: bs4.Soup) -> str {
+    let out = ""
+    for n in s.descendants(s.root()) {
+        out.push("${s.parents(n).len()} ${"${s.kind(n)}".replace("Kind.", "")} ${s.name(n)}")
+        if s.position(n) is .Some(p) { out.push(" ${p.line}:${p.column}") }
+        for a in s.attrs(n) {
+            let list = if a.value is .Many(_) { "*" } else { "" }
+            out.push(" ${a.name}$list=<${a.value.to_text()}>")
+        }
+        out.push(" ${s.data(n)}\n")
+    }
+    out
+}
+
+priv fn from_bytes(c: Case) -> str {
+    let options = bs4.ByteOptions {
+        from_encoding: if c.args[0].is_empty() { .None } else { .Some(c.args[0].clone()) },
+        exclude: if c.args[1].is_empty() { [] } else { [c.args[1].clone()] },
+    }
+    try {
+        let s = bs4.Soup.from_bytes(std.text.from_hex(c.markup) ?? [], move options)?
+        "${s.original_encoding() ?? "-"} ${s.declared_encoding() ?? "-"} ${s.contains_replacement_characters()} ${s.to_html(s.root())}"
+    } catch {
+        bs4.Rejected { .. } => "!rejected"
+        bs4.UnsupportedEncoding { .. } => "!unsupported"
+    }
+}
+
+/// The document and then everything in it, in order. Cases name nodes by their place here.
+priv fn all_nodes(s: bs4.Soup) -> Vec<bs4.Node> {
+    let out = [s.root()]
+    for n in s.descendants(s.root()) { out.push(n) }
+    out
+}
+
+priv fn number(text: str) -> u64 { std.text.parse_u64(text) ?? 0 }
+
+/// The places of `found`, with `?` for a node that is not in the tree.
+priv fn places(all: Vec<bs4.Node>, found: Vec<bs4.Node>) -> str {
+    let at: Map<bs4.Node, u64> = Map.new()
+    for i in 0..all.len() { at.insert(all[i], i) }
+    let out = ""
+    for n in found {
+        if at.get_cloned(n) is .Some(i) { out.push("$i ") } else { out.push("? ") }
+    }
+    out
+}
+
+/// `[selector, start, mode, default namespace]`
+priv fn css(s: bs4.Soup, args: Vec<str>) -> str {
+    let all = all_nodes(s)
+    let start = all[number(args[1])]
+    let names: Map<str, str> = Map.new()
+    names.insert("html", "http://www.w3.org/1999/xhtml")
+    names.insert("other", "urn:other")
+    if !args[3].is_empty() { names.insert("", args[3].clone()) }
+    try {
+        let sel = bs4.Selector.compile_with(args[0], names)?
+        let found: Vec<bs4.Node> = match args[2] {
+            "select" => sel.select(s, start)
+            "filter" => sel.filter(s, start)
+            "one" => if sel.select_one(s, start) is .Some(n) { [n] } else { [] }
+            "closest" => if sel.closest(s, start) is .Some(n) { [n] } else { [] }
+            _ => if sel.matches(s, start) { [start] } else { [] }
+        }
+        places(all, found)
+    } catch {
+        bs4.SelectorError { .. } => "!syntax"
+    }
+}
+
+/// `=text`, `~pattern`, `+` for any value, `-` for none.
+priv fn rule(text: str) -> bs4.Rule {
+    let rest = text[1..text.len()].clone()
+    match text.byte(0) {
+        '=' => .Exactly(rest)
+        '~' => bs4.Rule.regex(rest) ?? .Never
+        '+' => .Present
+        _ => .Absent
+    }
+}
+
+/// `[axis, start, limit, name rules..., "", string rules..., "", attribute, rule, ...]`
+priv fn find(s: bs4.Soup, args: Vec<str>) -> str {
+    let all = all_nodes(s)
+    let f = bs4.Filter.any()
+    let i: u64 = 3
+    while !args[i].is_empty() {
+        f.names.push(rule(args[i]))
+        i += 1
+    }
+    i += 1
+    while !args[i].is_empty() {
+        f.strings.push(rule(args[i]))
+        i += 1
+    }
+    i += 1
+    while i + 1 < args.len() {
+        f = f.with_attr_rule(args[i], rule(args[i + 1]))
+        i += 2
+    }
+    let axis: bs4.Axis = match args[0] {
+        "descendants" => .Descendants
+        "children" => .Children
+        "parents" => .Parents
+        "next_siblings" => .NextSiblings
+        "previous_siblings" => .PreviousSiblings
+        "next_elements" => .NextElements
+        _ => .PreviousElements
+    }
+    places(all, s.find_along(all[number(args[1])], axis, f, number(args[2])))
+}
+
+/// Runs a script of edits, then dumps the document and the node that was taken out last.
+priv fn edit(mut s: bs4.Soup, args: Vec<str>) -> str {
+    let held = s.new_tag("held", [("id", "h")])
+    let log = ""
+    for line in args {
+        let word: Vec<str> = []
+        for w in line.split(" ") { word.push(w.clone()) }
+        let all = all_nodes(s)
+        let a = all[number(word[1]) % all.len()]
+        let b = all[number(word[2]) % all.len()]
+        let k = number(word[3])
+        try {
+            match word[0] {
+                "extract" => {
+                    s.extract(a)
+                    held = a
+                }
+                "decompose" => s.decompose(a)
+                "insert" => s.insert(a, k, b)?
+                "insert_held" => s.insert(a, k, held)?
+                "append" => s.append(a, b)?
+                "append_text" => { let _ = s.append_text(a, "new & text")? }
+                "before" => s.insert_before(a, [b, s.new_string("x")])?
+                "after" => s.insert_after(a, [b, s.new_string("x")])?
+                "replace" => s.replace_with(a, [b])?
+                "replace_held" => s.replace_with(a, [held, s.new_string("y")])?
+                "wrap" => s.wrap(a, s.new_tag("wrap", []))?
+                "unwrap" => s.unwrap(a)?
+                "clear" => s.clear(a)
+                "string" => s.set_string(a, "<set>")?
+                "smooth" => s.smooth(a)
+                "copy" => { held = s.copy_tree(a) }
+                "attr" => s.set_attr(a, "data-k", word[3])
+                "remove_attr" => { let _ = s.remove_attr(a, "class") }
+                "name" => s.set_name(a, "renamed")
+                _ => log.push("?")
+            }
+        } catch {
+            bs4.EditError.NoParent | bs4.EditError.NotATag | bs4.EditError.Cycle | bs4.EditError.Decomposed => log.push("!")
+        }
+    }
+    let dumped = dump(s)
+    // Inside a script it would print without escapes.
+    s.extract(held)
+    "$log\n$dumped\n${s.to_html(held)}"
+}

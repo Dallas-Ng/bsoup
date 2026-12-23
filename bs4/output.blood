@@ -1,0 +1,208 @@
+namespace bs4
+
+/// How a tree is written. The constructors match Beautiful Soup's named formatters.
+pub struct Formatter {
+    /// The characters to replace in text and attribute values.
+    pub entities: Entities = .Minimal
+    /// Whether a void tag ends in `/>`.
+    pub close_void: bool = true
+    /// Whether an attribute with an empty value is written as just its name.
+    pub empty_attrs_as_names: bool = false
+    /// One level of indentation in `prettify`.
+    pub indent: str = " "
+    /// Tags whose text is never escaped.
+    pub raw_text_tags: Vec<str> = ["script", "style"]
+}
+
+/// `formatter="minimal"`, the default: escapes `&`, `<` and `>`.
+pub fn Formatter.minimal() -> Formatter { Formatter {} }
+
+/// `formatter="html"`: uses named entities wherever there is one.
+pub fn Formatter.html() -> Formatter { Formatter { entities: .Html } }
+
+/// `formatter="html5"`: named entities, `<br>` without a slash, and bare empty attributes.
+pub fn Formatter.html5() -> Formatter {
+    Formatter { entities: .Html5, close_void: false, empty_attrs_as_names: true }
+}
+
+/// `formatter=None`: writes text as it is, which may not be valid HTML.
+pub fn Formatter.raw() -> Formatter { Formatter { entities: .Raw } }
+
+/// How `decode` writes a tree.
+pub struct DecodeOptions {
+    pub formatter: Formatter = Formatter {}
+    /// Pretty-print, starting this many levels in.
+    pub indent_level: Option<u64> = .None
+    /// The encoding to name in a `<meta charset>`. `None` keeps the original.
+    pub encoding: Option<str> = .Some("utf-8")
+}
+
+/// `n` as markup: Python's `str(tag)`. A `<meta>` that names an encoding will name UTF-8.
+pub fn Soup.to_html(s: Soup, n: Node) -> str { s.decode(n, DecodeOptions {}) }
+
+/// `n` as markup with each tag and string on its own line. This adds whitespace, so use it to
+/// read a document, not to rewrite one.
+pub fn Soup.prettify(s: Soup, n: Node) -> str { s.decode(n, DecodeOptions { indent_level: .Some(0) }) }
+
+/// `prettify` with a formatter.
+pub fn Soup.prettify_with(s: Soup, n: Node, move formatter: Formatter) -> str {
+    s.decode(n, DecodeOptions { formatter: move formatter, indent_level: .Some(0) })
+}
+
+/// `n` as markup.
+pub fn Soup.decode(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, true) }
+
+/// What is inside `n` as markup, without `n`'s own tag.
+pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, false) }
+
+priv struct Writer {
+    out: str = ""
+    level: u64 = 0
+    // The `<pre>` or `<textarea>` being written, whose contents get no whitespace.
+    literal: u64 = NIL
+}
+
+@derive(Copy, Eq)
+priv enum Part { Open, Close, Void, Str }
+
+priv fn write_tree(s: Soup, top: u64, o: DecodeOptions, whole: bool) -> str {
+    let w = Writer { level: o.indent_level ?? 0 }
+    let i = if whole { top } else { s.cells[top].first }
+    while i != NIL {
+        if !s.cells[i].kind.is_tag() {
+            write_part(mut w, s, i, o, .Str)
+        } else if s.cells[i].first == NIL && s.cells[i].can_be_void {
+            write_part(mut w, s, i, o, .Void)
+        } else {
+            write_part(mut w, s, i, o, .Open)
+            if s.cells[i].first != NIL {
+                i = s.cells[i].first
+                continue
+            }
+            write_part(mut w, s, i, o, .Close)
+        }
+        // Close every tag this was the last node of.
+        while i != top && s.cells[i].next == NIL {
+            i = s.cells[i].parent
+            if i != top || whole { write_part(mut w, s, i, o, .Close) }
+        }
+        if i == top { break }
+        i = s.cells[i].next
+    }
+    w.out
+}
+
+priv fn write_part(mut w: Writer, s: Soup, at: u64, o: DecodeOptions, part: Part) {
+    // The document has no tag of its own and adds no level.
+    if s.cells[at].kind is .Document { return }
+    let pretty = o.indent_level is .Some(_)
+    if part is .Close && pretty { w.level -= 1 }
+    let before = w.literal == NIL
+    let after = before
+    if part is .Open && w.literal == NIL && preserves_space(s.cells[at].name) {
+        after = false
+        w.literal = at
+    } else if part is .Close && at == w.literal {
+        after = true
+        w.literal = NIL
+    }
+    if part is .Str {
+        let text = string_markup(s, at, o.formatter)
+        if pretty && (before || after) {
+            let kept = strip(text)
+            if !kept.is_empty() {
+                write_indent(mut w, o.formatter)
+                w.out.push(kept)
+                w.out.push("\n")
+            }
+        } else {
+            w.out.push(text)
+        }
+        return
+    }
+    if pretty && before { write_indent(mut w, o.formatter) }
+    write_tag(mut w.out, s, at, o, part)
+    if pretty && after { w.out.push("\n") }
+    if part is .Open && pretty { w.level += 1 }
+}
+
+priv fn write_indent(mut w: Writer, f: Formatter) {
+    for _ in 0..w.level { w.out.push(f.indent) }
+}
+
+/// A string node as it prints, with the marks around a comment or a CDATA section.
+priv fn string_markup(s: Soup, at: u64, f: Formatter) -> str {
+    let text = s.cells[at].text
+    match s.cells[at].kind {
+        .CData => "<![CDATA[$text]]>"
+        .Comment => "<!--$text-->"
+        .ProcessingInstruction => "<?$text>"
+        .Declaration => "<?$text?>"
+        .Doctype => "<!DOCTYPE $text>\n"
+        _ => {
+            let up = s.cells[at].parent
+            if up != NIL && f.raw_text_tags.contains(s.cells[up].name) { text.clone() } else { f.entities.escape(text) }
+        }
+    }
+}
+
+priv fn write_tag(mut out: str, s: Soup, at: u64, o: DecodeOptions, part: Part) {
+    out.push(if part is .Close { "</" } else { "<" })
+    if !s.cells[at].prefix.is_empty() {
+        out.push(s.cells[at].prefix)
+        out.push(":")
+    }
+    out.push(s.cells[at].name)
+    if !(part is .Close) {
+        // Beautiful Soup writes attributes in name order.
+        let order: Vec<u64> = [i for i in 0..s.cells[at].attrs.len()]
+        order.sort_by { a, b => std.text.cmp(s.cells[at].attrs[a].name, s.cells[at].attrs[b].name) }
+        for i in order { write_attr(mut out, s.cells[at].attrs[i], o) }
+    }
+    if part is .Void && o.formatter.close_void { out.push("/") }
+    out.push(">")
+}
+
+priv fn write_attr(mut out: str, a: Attr, o: DecodeOptions) {
+    out.push(" ")
+    out.push(a.name)
+    if o.formatter.empty_attrs_as_names && !(a.value is .Many(_)) && a.value.to_text().is_empty() { return }
+    let value = match a.value {
+        .One(text) => text.clone()
+        .Many(items) => std.text.join(items, " ")
+        .Charset(text) => o.encoding.clone() ?? text.clone()
+        .ContentType(text) => if o.encoding is .Some(e) { with_charset(text, e) } else { text.clone() }
+    }
+    out.push("=")
+    push_quoted_value(mut out, o.formatter.entities.escape(value))
+}
+
+/// `content` with each `charset=...` naming `encoding` instead.
+priv fn with_charset(content: str, encoding: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while std.text.find_sub_in(content, at, content.len(), "charset=") is .Some(hit) {
+        at = hit + 8
+        // It has to start the value, a line or a `;` part.
+        let i = hit
+        let on_new_line = false
+        while i > 0 {
+            let start = std.text.char_start_before(content, i)
+            if space_at(content, start) == 0 { break }
+            if content.byte(start) == '\n' { on_new_line = true }
+            i = start
+        }
+        if i == 0 || on_new_line || content.byte(i - 1) == ';' {
+            out.push(content[from..at])
+            out.push(encoding)
+            from = match find_byte(content, at, ';') {
+                .Some(semi) => semi
+                .None => content.len()
+            }
+            at = from
+        }
+    }
+    out.push(content[from..content.len()])
+    out
+}

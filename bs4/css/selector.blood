@@ -1,0 +1,156 @@
+namespace bs4
+
+/// Why a selector could not be compiled, and the byte offset where it went wrong.
+@derive(Eq, Show)
+pub struct SelectorError {
+    pub at: u64
+    pub reason: str
+}
+
+/// How a compound selector is reached from the one after it: `a > b` tests `a` through `Child`.
+/// The `Has` ones look the other way, for `:has(> b)`.
+@derive(Copy, Eq)
+priv enum Relation {
+    Itself
+    Ancestor
+    Parent
+    Earlier
+    Previous
+    HasDescendant
+    HasChild
+    HasLater
+    HasNext
+}
+
+@derive(Copy, Eq)
+priv enum AttrOp { Exists, Equals, NotEquals, Prefix, Suffix, Contains, Word, Dash }
+
+priv struct AttrTest {
+    name: str
+    op: AttrOp
+    value: str
+    ignore_case: bool
+}
+
+/// `:nth-child(an+b of S)`, which `:first-child` and the others are short for.
+priv struct NthTest {
+    id: u64
+    a: i64
+    b: i64
+    of_type: bool
+    from_end: bool
+    // The `of S` part, when there is one.
+    of: Vec<SelectorList>
+}
+
+priv struct TextTest {
+    texts: Vec<str>
+    own: bool
+}
+
+/// Selectors that hold together for one element, such as `a.big[href]:first-child`, and what has
+/// to be true of the element it relates to.
+priv struct Compound {
+    id: u64 = 0
+    // Can never match, like `:hover`.
+    never: bool = false
+    // Lower case, or empty for any.
+    tag: str = ""
+    // Whether a tag or `*` was written.
+    tagged: bool = false
+    ids: Vec<str> = []
+    classes: Vec<str> = []
+    attrs: Vec<AttrTest> = []
+    nth: Vec<NthTest> = []
+    lists: Vec<SelectorList> = []
+    texts: Vec<TextTest> = []
+    langs: Vec<Vec<str>> = []
+    checks: u32 = 0
+    // The compound before this one, if any, and how it is reached.
+    related: Vec<Compound> = []
+    relation: Relation = .Itself
+    // How many steps deep matching this can go, itself included.
+    depth: u64 = 1
+}
+
+/// Alternatives, as in `a, b`. When `negate`, an element matches if none of them holds.
+priv struct SelectorList {
+    items: Vec<Compound>
+    negate: bool
+}
+
+// Tests that need more than one attribute, for `Compound.checks`.
+priv const IS_EMPTY: u32 = 0x1
+priv const IS_ROOT: u32 = 0x2
+priv const IS_DEFAULT: u32 = 0x4
+priv const IS_INDETERMINATE: u32 = 0x8
+priv const IS_SCOPE: u32 = 0x10
+priv const IS_LTR: u32 = 0x20
+priv const IS_RTL: u32 = 0x40
+priv const IS_IN_RANGE: u32 = 0x80
+priv const IS_OUT_OF_RANGE: u32 = 0x100
+priv const IS_DEFINED: u32 = 0x200
+priv const IS_PLACEHOLDER_SHOWN: u32 = 0x400
+priv const IS_EDITABLE: u32 = 0x800
+priv const IS_CHECKED: u32 = 0x1000
+priv const IS_DISABLED: u32 = 0x2000
+
+/// A compiled CSS selector. Compile once to use it on many documents.
+pub struct Selector {
+    priv list: SelectorList
+    // One more than the highest id in `list`.
+    priv ids: u64
+}
+
+/// Compiles `text`. Everything Soup Sieve supports for HTML works, except custom selectors.
+pub fn Selector.compile(text: str) -> Selector fails { SelectorError } { Selector.compile_with(text, Map.new())? }
+
+/// `compile`, with the namespaces that prefixes such as `html|a` stand for. Every tag that this
+/// parser makes is in `http://www.w3.org/1999/xhtml`.
+pub fn Selector.compile_with(text: str, namespaces: Map<str, str>) -> Selector fails { SelectorError } {
+    let ids = MEMO_DIRECTION
+    let budget = MAX_PARTS
+    let list = parse_selectors(text.replace("\0", "\u{fffd}"), .Plain, namespaces, mut ids, mut budget)?
+    // The default namespace applies even where no tag is written.
+    if namespaces.get_cloned_str("") is .Some(uri) {
+        for c in mut list.items {
+            if !c.tagged && uri != XHTML { c.never = true }
+        }
+    }
+    Selector { list, ids: ids + 1 }
+}
+
+/// Escapes `ident` so it can go into a selector as a name: `escape_css("1a")` is `\31 a`.
+pub fn escape_css(ident: str) -> str {
+    if ident == "-" { return "\\-" }
+    let out = ""
+    let dash = ident.starts_with("-")
+    let i: u64 = 0
+    while i < ident.len() {
+        let c = std.text.scalar_at(ident, i)
+        let end = i + scalar_len(ident.byte(i))
+        let digit = c >= '0' && c <= '9'
+        if c == 0 {
+            out.push("\u{fffd}")
+        } else if c < 32 || c == 127 || (digit && (i == 0 || (dash && i == 1))) {
+            out.push("\\")
+            std.text.push_hex_u64(mut out, c.to_u64(), if c < 16 { 1 } else { 2 })
+            out.push(" ")
+        } else if digit || c == '-' || c == '_' || (c < 128 && std.text.is_ascii_alpha(c.to_u8())) || (c >= 128 && names_may_hold(c)) {
+            out.push(ident[i..end])
+        } else {
+            out.push("\\")
+            out.push(ident[i..end])
+        }
+        i = end
+    }
+    out
+}
+
+/// The non-ASCII scalars CSS allows in a name without an escape.
+priv fn names_may_hold(c: u32) -> bool {
+    c == 0xb7 || (c >= 0xc0 && c <= 0xd6) || (c >= 0xd8 && c <= 0xf6) || (c >= 0xf8 && c <= 0x37d)
+        || (c >= 0x37f && c <= 0x1fff) || c == 0x200c || c == 0x200d || c == 0x203f || c == 0x2040
+        || (c >= 0x2070 && c <= 0x218f) || (c >= 0x2c00 && c <= 0x2fef) || (c >= 0x3001 && c <= 0xd7ff)
+        || (c >= 0xf900 && c <= 0xfdcf) || (c >= 0xfdf0 && c <= 0xfffd) || c >= 0x10000
+}

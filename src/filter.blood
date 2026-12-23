@@ -112,24 +112,29 @@ pub fn Filter.with_string_rule(move f: Filter, move rule: Rule) -> Filter {
     f
 }
 
-priv fn Filter.is_for_strings(f: Filter) -> bool {
+priv fn is_for_strings(f: Filter) -> bool {
     f.names.is_empty() && f.attrs.is_empty() && !f.strings.is_empty()
 }
 
 /// Whether `n` is what `f` looks for.
 pub fn Filter.matches(f: Filter, s: Soup, n: Node) -> bool {
-    if f.is_for_strings() {
+    if is_for_strings(f) {
         // Beautiful Soup never finds an empty string.
         return !s.is_tag(n) && !s.data(n).is_empty() && any_passes(f.strings, true, s.data(n))
     }
-    if !s.is_tag(n) || !names_pass(f, s.prefix(n), s.name(n)) { return false }
-    for want in f.attrs {
-        let i = find_attr(s, n.at, want.name)
+    s.is_tag(n) && names_pass(f, s.prefix(n), s.name(n)) && rest_matches(f, s, n.at, look_up_attrs(s, f))
+}
+
+/// Whether the tag at `at` passes what `f` asks besides a name. `known` has their numbers.
+priv fn rest_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
+    for k in 0..f.attrs.len() {
+        let want = f.attrs[k]
+        let i = if k < 4 { attr_numbered(s, at, known.attrs[k]) } else { find_attr(s, at, want.name) }
         let ok = if i == NOWHERE { any_passes(want.rules, false, "") } else { value_passes(want.rules, s, s.attrs[i]) }
         if !ok { return false }
     }
     if f.strings.is_empty() { return true }
-    match s.string_node(n) {
+    match s.string_node(Node { at }) {
         .Some(t) => any_passes(f.strings, true, s.data(t))
         .None => false
     }
@@ -172,5 +177,5 @@ priv fn admits_tag(f: Filter, name: str, attrs: Vec<Attr>) -> bool {
 
 /// Whether a parse limited to `f` keeps a top-level string.
 priv fn admits_string(f: Filter, text: str) -> bool {
-    f.is_for_strings() && any_passes(f.strings, true, text)
+    is_for_strings(f) && any_passes(f.strings, true, text)
 }

@@ -381,16 +381,23 @@ pub fn Soup.text(s: Soup, n: Node) -> str {
     out
 }
 
-/// The text inside `n`, with `separator` between strings. `trim` strips each string and drops
-/// the blank ones first.
-pub fn Soup.text_with(s: Soup, n: Node, separator: str, trim: bool) -> str {
+/// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
+pub struct TextOptions {
+    /// What goes between two strings.
+    pub separator: str = ""
+    /// Remove the whitespace around each string, and leave out the blank ones.
+    pub strip: bool = false
+}
+
+/// The text inside `n`, joined as `options` says.
+pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
     let out = ""
     let first = true
     each_string(s, n) { t =>
-        if !trim || skip_space(t, 0) < t.len() {
-            if !first { out.push(separator) }
+        if !options.strip || skip_space(t, 0) < t.len() {
+            if !first { out.push(options.separator) }
             first = false
-            if trim { out.push(strip(t)) } else { out.push(t) }
+            if options.strip { out.push(strip(t)) } else { out.push(t) }
         }
     }
     out

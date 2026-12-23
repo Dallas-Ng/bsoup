@@ -11,9 +11,10 @@ becomes a call on the `Soup` with that tag: `tag.parent` is `s.parent(tag)`.
 | `tag.name`, `tag["href"]`, `tag["class"]` | `s.name(n)`, `s.attr(n, "href")`, `s.attr_list(n, "class")` |
 | `tag["id"] = "x"`, `del tag["id"]` | `s.set_attr(n, "id", "x")`, `s.remove_attr(n, "id")` |
 | `tag.string`, `tag.get_text()`, `tag.stripped_strings` | `s.string(n)`, `s.text(n)`, `s.stripped_strings(n)` |
+| `tag.get_text(separator, strip=True)` | `s.text_with(n, TextOptions { separator, strip: true })` |
 | `tag.contents`, `.parent`, `.next_sibling`, `.next_element` | `s.children(n)`, `s.parent(n)`, `s.next_sibling(n)`, `s.next_element(n)` |
 | `tag.find(...)`, `find_all`, `find_parent`, `find_next_siblings` | The same names, with a `Filter` |
-| `find_all("a", class_="x", href=True)` | `Filter.tag("a").with_class("x").with_attr_rule("href", .Present)` |
+| `find_all("a", class_="x", href=True)` | `Filter.tag("a").with_class("x").having_attr("href")` |
 | `re.compile(...)`, `True`, `None` in a search | `Rule.regex(...)?`, `Rule.Present`, `Rule.Absent` |
 | A function in a search | `s.find_where(n, .Descendants, { s, n => ... })` |
 | `tag.select(css)`, `select_one`, `soupsieve.compile` | `s.select(n, css)?`, `s.select_one(n, css)?`, `Selector.compile(css)?` |
@@ -22,6 +23,7 @@ becomes a call on the `Soup` with that tag: `tag.parent` is `s.parent(tag)`.
 | `[t["href"] for t in soup.select("a[href]")]` | `s.query_attr("a", "href")?` |
 | `append`, `insert`, `insert_before`, `replace_with`, `wrap`, `unwrap`, `extract`, `decompose`, `clear`, `smooth` | The same names |
 | `copy.copy(tag)` | `s.copy_tree(n)`, or `s.adopt(other, n)` from another document |
+| `tag.decode_contents()` | `s.inner_html(n)` |
 | `str(tag)`, `prettify()`, `decode(formatter="html")`, `encode("latin-1")` | `s.to_html(n)`, `s.prettify(n)`, `s.decode(n, options)`, `s.encode(n, "latin-1", options)?` |
 | `UnicodeDammit`, `UnicodeDammit.detwingle` | `decode_markup`, `detwingle` |
 

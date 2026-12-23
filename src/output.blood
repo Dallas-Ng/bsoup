@@ -53,6 +53,9 @@ pub fn Soup.prettify_with(s: Soup, n: Node, move formatter: Formatter) -> str {
 pub fn Soup.decode(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, true) }
 
 /// What is inside `n` as markup, without `n`'s own tag.
+pub fn Soup.inner_html(s: Soup, n: Node) -> str { s.decode_contents(n, DecodeOptions {}) }
+
+/// `inner_html`, with options.
 pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, false) }
 
 priv struct Writer {

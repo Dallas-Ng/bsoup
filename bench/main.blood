@@ -79,7 +79,7 @@ priv fn tables(s: bsoup.Soup) -> u64 {
     for table in s.find_all(s.root(), bsoup.Filter.tag("table").with_class("data")) {
         for row in s.find_all_tags(table, "tr") {
             let cells: Vec<str> = []
-            for c in s.find_all(row, cell) { cells.push(s.text_with(c, "", true)) }
+            for c in s.find_all(row, cell) { cells.push(s.text_with(c, bsoup.TextOptions { strip: true })) }
             total += std.text.join(cells, ",").len()
         }
     }

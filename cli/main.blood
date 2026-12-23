@@ -30,7 +30,7 @@ priv fn run(o: Options, page: [u8]) -> str fails { bsoup.SelectorError, bsoup.Pa
             let .Some(value) = s.attr(n, o.attr) else { continue }
             out.push(value)
         } else if o.text {
-            out.push(s.text_with(n, " ", true))
+            out.push(s.clean_text(n))
         } else {
             out.push(if o.pretty { s.prettify(n) } else { s.to_html(n) })
         }

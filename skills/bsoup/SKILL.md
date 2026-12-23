@@ -44,7 +44,7 @@ for a in s.query("li.new > a[href]")? {
 ```blood
 assert s.find_all_tags(root, "li").len() == 2
 assert s.find_all(root, bsoup.Filter.tag("li").with_class("new")).len() == 1
-assert s.find_all(root, bsoup.Filter.any().with_attr_rule("href", .Present)).len() == 1
+assert s.find_all(root, bsoup.Filter.any().having_attr("href")).len() == 1
 assert s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^(ul|a)$")?)).len() == 2
 
 let dish = bsoup.Selector.compile(".dish")?

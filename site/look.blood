@@ -145,7 +145,7 @@ pub fn look(html: str, selector: str) -> Look {
         for n in found {
             out.hits.push(Hit {
                 name: label_of(s, n)
-                text: short(s.text_with(n, " ", true), 80)
+                text: short(s.clean_text(n), 80)
                 link: s.attr(n, "href") ?? s.attr(n, "src") ?? ""
             })
             if s.position(n) is .Some(p) {

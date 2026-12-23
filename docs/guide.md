@@ -42,7 +42,7 @@ assert s.attr(p, "id") == .Some("1")
 assert s.attr(p, "class") == .Some("big red")
 assert s.attr_list(p, "class") == ["big", "red"]
 assert s.text(p) == "One bold"
-assert s.text_with(p, "|", true) == "One|bold"
+assert s.text_with(p, bsoup.TextOptions { separator: "|", strip: true }) == "One|bold"
 ```
 
 `text` leaves out comments, and scripts unless you ask a `<script>` for its own. `string` is the one
@@ -53,7 +53,7 @@ string inside a tag, or `None` if there are several.
 ```blood
 assert s.find_all(root, bsoup.Filter.tag("p").with_class("red")).len() == 1
 assert s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^(b|p)$")?)).len() == 3
-assert s.find_all(root, bsoup.Filter.any().with_attr_rule("id", .Present)).len() == 2
+assert s.find_all(root, bsoup.Filter.any().having_attr("id")).len() == 2
 assert s.find_where(root, .Descendants, { d, n => d.kind(n) is .Comment }).len() == 1
 ```
 

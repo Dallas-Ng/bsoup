@@ -13,7 +13,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError,
     // find_all("li", class_="sale")
     show(s, "on sale", s.find_all(root, bsoup.Filter.tag("li").with_class("sale")))?
     // find_all(attrs={"data-price": True})
-    show(s, "priced", s.find_all(root, bsoup.Filter.any().with_attr_rule("data-price", .Present)))?
+    show(s, "priced", s.find_all(root, bsoup.Filter.any().having_attr("data-price")))?
     // find_all("li", string="Pear")
     show(s, "pears", s.find_all(root, bsoup.Filter.tag("li").with_string("Pear")))?
     // find_all(lambda tag: tag.get("data-price") == "2")
@@ -26,6 +26,6 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError,
 }
 
 priv fn show(s: bsoup.Soup, label: str, found: Vec<bsoup.Node>) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let texts = [s.text_with(n, " ", true) for n in found]
+    let texts = [s.clean_text(n) for n in found]
     examples.say("$label: ${std.text.join(texts, ", ")}")?
 }

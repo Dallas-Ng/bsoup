@@ -86,6 +86,9 @@ pub fn Filter.with_attr(move f: Filter, name: str, value: str) -> Filter {
     f.with_attr_rule(name, .Exactly(value.clone()))
 }
 
+/// Also requires attribute `name`, whatever its value: Python's `href=True`.
+pub fn Filter.having_attr(move f: Filter, name: str) -> Filter { f.with_attr_rule(name, .Present) }
+
 /// Also requires attribute `name` to pass `rule`. A second rule for one name is an alternative.
 pub fn Filter.with_attr_rule(move f: Filter, name: str, move rule: Rule) -> Filter {
     for i in 0..f.attrs.len() {

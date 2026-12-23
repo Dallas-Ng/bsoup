@@ -9,7 +9,7 @@ pub fn table_rows(html: str) -> Vec<Vec<str>> fails { bsoup.ParseError, bsoup.Se
     let cell = bsoup.Selector.compile("th, td")?
     for tr in s.find_all_tags(first, "tr") {
         // `filter` looks at direct children only.
-        rows.push([s.text_with(c, " ", true) for c in cell.filter(s, tr)])
+        rows.push([s.clean_text(c) for c in cell.filter(s, tr)])
     }
     rows
 }

@@ -123,6 +123,11 @@ test "short ways to read a page" {
     assert s.query_attr("a", "href")? == ["/x", "/y"]
     assert s.clean_text(got(s.query_one("h1")?)?) == "A b"
     assert s.query_one("h2")? is .None
+    let h1 = got(s.query_one("h1")?)?
+    assert s.text_with(h1, TextOptions { separator: "|" }) == " A |b|\n"
+    assert s.text_with(h1, TextOptions { separator: "|", strip: true }) == "A|b"
+    assert s.inner_html(got(s.query_one("h1 b")?)?) == "b"
+    assert s.find_all(s.root(), Filter.tag("a").having_attr("href")).len() == 2
 }
 
 test "searching one tag finds the same as searching the document" {

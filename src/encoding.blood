@@ -153,34 +153,44 @@ priv fn xml_encoding(d: [u8], end: u64) -> Option<(u64, u64)> {
 /// `<meta ... charset=here`, whether it is the attribute or part of `content`.
 priv fn meta_encoding(d: [u8], end: u64) -> Option<(u64, u64)> {
     let lt = std.bytes.find_byte(d, 0, end, '<')
+    // Nothing from here on ends a value.
+    let endless = end
     while lt < end {
         let word = skip_byte_space(d, lt + 1, end)
         if word_at(d, word, end, "meta") {
             let body = word + 4
             // The last `charset=` before the tag ends.
-            let at = std.bytes.find_byte(d, body, end, '>')
+            let gt = std.bytes.find_byte(d, body, end, '>')
+            let at = gt
             while at > body + 1 {
                 at -= 1
                 if word_at(d, at, end, "charset") {
-                    if meta_value(d, at + 7, end) is .Some(span) { return .Some(span) }
+                    if meta_value(d, at + 7, end, mut endless) is .Some(span) { return .Some(span) }
                 }
             }
+            // Another `<meta` before that `>` would only look through the same again.
+            lt = std.bytes.find_byte(d, gt, end, '<')
+            continue
         }
         lt = std.bytes.find_byte(d, lt + 1, end, '<')
     }
     .None
 }
 
-/// The value after `charset`, up to a space or any of `/;'">`.
-priv fn meta_value(d: [u8], after: u64, end: u64) -> Option<(u64, u64)> {
+/// The value after `charset`, up to a space or any of `/;'">`. There are none of those from `endless` on,
+/// which moves back when a search finds that out, so that the next one doesn't do it again.
+priv fn meta_value(d: [u8], after: u64, end: u64, mut endless: u64) -> Option<(u64, u64)> {
     let i = skip_byte_space(d, after, end)
     if i >= end || d[i] != '=' { return .None }
     let from = skip_byte_space(d, i + 1, end)
     if from < end && (d[from] == '"' || d[from] == '\'') { from += 1 }
-    for to in from..end {
+    let to = from
+    while to < endless {
         let b = d[to]
         if b == ' ' || b == '/' || b == ';' || b == '\'' || b == '"' || b == '>' { return .Some((from, to)) }
+        to += 1
     }
+    endless = std.num.min(endless, from)
     .None
 }
 
@@ -231,24 +241,21 @@ priv fn decode_with(d: [u8], id: u8, lossy: bool) -> Option<str> {
     }
     if id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE { return decode_utf16(d, id, lossy) }
     if id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE { return decode_utf32(d, id, lossy) }
-    let out = std.text.with_capacity(d.len())
+    let out = new_sink(d.len() + d.len() / 8)
     let row = id.to_u64() * 128
-    for i in 0..d.len() {
-        let b = d[i]
-        if b < 128 {
-            out.push_byte(b)
-        } else {
-            let c = CHARSET_HIGH[row + b.to_u64() - 128]
-            if c != 0xffff {
-                out.push_scalar(c.to_u32())
-            } else if lossy {
-                out.push("\u{fffd}")
-            } else {
-                return .None
-            }
+    let i: u64 = 0
+    while i < d.len() {
+        if d[i] < 128 {
+            i = put_ascii(mut out, d, i, d.len())
+            continue
         }
+        make_room(mut out, STEP)
+        let c = CHARSET_HIGH[row + d[i].to_u64() - 128]
+        if c == 0xffff && !lossy { return .None }
+        put_scalar(mut out, if c == 0xffff { 0xfffd } else { c.to_u32() })
+        i += 1
     }
-    .Some(out)
+    .Some(finish(move out))
 }
 
 priv fn decode_utf16(d: [u8], id: u8, lossy: bool) -> Option<str> {
@@ -262,18 +269,21 @@ priv fn decode_utf16(d: [u8], id: u8, lossy: bool) -> Option<str> {
             i = 2
         }
     }
-    let out = ""
+    let out = new_sink(d.len() / 2 + d.len() / 16)
     while i + 1 < d.len() {
+        i = put_narrow(mut out, d, i, big)
+        make_room(mut out, STEP)
+        if i + 1 >= d.len() { break }
         let unit = unit16(d, i, big)
         i += 2
         if unit < 0xd800 || unit > 0xdfff {
-            out.push_scalar(unit)
+            put_scalar(mut out, unit)
             continue
         }
         if unit < 0xdc00 && i + 1 < d.len() {
             let low = unit16(d, i, big)
             if low >= 0xdc00 && low <= 0xdfff {
-                out.push_scalar(0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00))
+                put_scalar(mut out, 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00))
                 i += 2
                 continue
             }
@@ -282,13 +292,40 @@ priv fn decode_utf16(d: [u8], id: u8, lossy: bool) -> Option<str> {
             i = d.len()
         }
         if !lossy { return .None }
-        out.push("\u{fffd}")
+        put_scalar(mut out, 0xfffd)
     }
     if i < d.len() {
         if !lossy { return .None }
-        out.push("\u{fffd}")
+        make_room(mut out, STEP)
+        put_scalar(mut out, 0xfffd)
     }
-    .Some(out)
+    .Some(finish(move out))
+}
+
+/// The even bytes of a step of 16, and then nothing.
+priv const EVEN: [u8; 16] = [0, 2, 4, 6, 8, 10, 12, 14, 128, 128, 128, 128, 128, 128, 128, 128]
+/// The odd ones.
+priv const ODD: [u8; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 128, 128, 128, 128, 128, 128, 128, 128]
+
+/// Adds the UTF-16 at `from`, eight characters at a time, for as long as they are all ASCII. Returns where
+/// that stops.
+@inline
+priv fn put_narrow(mut out: Sink, d: [u8], from: u64, big: bool) -> u64 {
+    let i = from
+    let letters = std.simd.u8x16.from_array(if big { ODD } else { EVEN })
+    let above = std.simd.u8x16.from_array(if big { EVEN } else { ODD })
+    while i + 16 <= d.len() {
+        let v = std.simd.u8x16.load(d, i)
+        let low = std.simd.u8x16.swizzle(v, letters)
+        let bad = (low >= std.simd.u8x16.splat(0x80)) | (std.simd.u8x16.swizzle(v, above) != std.simd.u8x16.splat(0))
+        if std.simd.boolx16.any(bad) { break }
+        make_room(mut out, STEP)
+        let room: [u8] = out.data.slice_mut(out.len, out.len + 16)
+        std.simd.u8x16.store(low, mut room, 0)
+        out.len += 8
+        i += 16
+    }
+    i
 }
 
 priv fn unit16(d: [u8], i: u64, big: bool) -> u32 {
@@ -335,80 +372,148 @@ pub fn Soup.encode(s: Soup, n: Node, encoding: str, move options: DecodeOptions)
     let id = found ?? 255
     if id == 255 { fail UnsupportedEncoding { name: encoding.clone() } }
     options.encoding = .Some(encoding.clone())
-    encode_with(s.decode(n, options), id)
+    let out = write_tree(s, n.at, options, true)
+    // Every other charset here has ASCII as it is, so those bytes are the answer already.
+    let wide = id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE || id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE
+    if id == UTF_8 || (id != UTF_8_SIG && !wide && std.bytes.find_non_ascii(out.data, 0, out.len) == out.len) {
+        return finish_bytes(move out)
+    }
+    encode_with(finish(move out), id)
 }
 
 priv fn encode_with(text: str, id: u8) -> Vec<u8> {
-    let out: Vec<u8> = []
-    if id == UTF_8 {
-        out.push_str(text)
-        return out
-    }
+    let d: [u8] = text
     if id == UTF_8_SIG {
+        let out: Vec<u8> = []
+        out.reserve(d.len() + 3)
         out.push_str("\u{feff}")
         out.push_str(text)
         return out
     }
-    if id == UTF_16 { out.push_u16_le(0xfeff) }
-    if id == UTF_32 { out.push_u32_le(0xfeff) }
-    for c in text.chars() {
-        if id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE {
-            if c < 0x10000 {
-                push_unit16(mut out, c, id == UTF_16_BE)
-            } else {
-                push_unit16(mut out, 0xd800 + ((c - 0x10000) >> 10), id == UTF_16_BE)
-                push_unit16(mut out, 0xdc00 + ((c - 0x10000) & 0x3ff), id == UTF_16_BE)
-            }
-        } else if id == UTF_32_BE {
-            out.push_u32_be(c)
-        } else if id == UTF_32 || id == UTF_32_LE {
-            out.push_u32_le(c)
-        } else if c < 128 {
-            out.push_byte(c.to_u8())
+    if id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE { return encode_utf16(text, id) }
+    if id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE { return encode_utf32(text, id) }
+    let out = new_sink(d.len() + d.len() / 8)
+    // The charset's characters by their lowest eight bits: the first place with each, counting from 1, and
+    // then the next with the same.
+    let row = id.to_u64() * 128
+    let first: [u8; 256] = [0; 256]
+    let next: [u8; 129] = [0; 129]
+    for k in 1..129u64 {
+        let slot = (CHARSET_HIGH[row + 128 - k] & 255).to_u64()
+        next[129 - k] = first[slot]
+        first[slot] = (129 - k).to_u8()
+    }
+    let i: u64 = 0
+    while i < d.len() {
+        if d[i] < 128 {
+            i = put_ascii(mut out, d, i, d.len())
+            continue
+        }
+        let c = char_at(d, i)
+        i += scalar_len(d[i])
+        let k = first[(c & 255).to_u64()].to_u64()
+        while k != 0 && CHARSET_HIGH[row + k - 1].to_u32() != c { k = next[k].to_u64() }
+        make_room(mut out, STEP)
+        if k != 0 && c != 0xffff {
+            put_byte(mut out, (k + 127).to_u8())
         } else {
-            match high_byte(id, c) {
-                .Some(b) => out.push_byte(b)
-                .None => {
-                    out.push_str("&#")
-                    out.push_u64(c.to_u64())
-                    out.push_str(";")
-                }
-            }
+            put_packed(mut out, 0x2326, 2)
+            let room: [u8] = out.data.slice_mut(out.len, out.len + STEP)
+            out.len += std.text.write_decimal(mut room, 0, c.to_u64())
+            put_byte(mut out, ';')
         }
     }
-    out
+    finish_bytes(move out)
 }
 
-priv fn push_unit16(mut out: Vec<u8>, unit: u32, big: bool) {
-    if big { out.push_u16_be(unit.to_u16()) } else { out.push_u16_le(unit.to_u16()) }
-}
-
-/// The byte for `c` in a single-byte charset.
-priv fn high_byte(id: u8, c: u32) -> Option<u8> {
-    if c >= 0xffff { return .None }
-    let row = id.to_u64() * 128
-    for i in 0..128u64 {
-        if CHARSET_HIGH[row + i].to_u32() == c { return .Some((i + 128).to_u8()) }
+priv fn encode_utf16(text: str, id: u8) -> Vec<u8> {
+    let d: [u8] = text
+    let big = id == UTF_16_BE
+    let out = new_sink(d.len() * 2 + 2)
+    if id == UTF_16 { put_unit16(mut out, 0xfeff, false) }
+    let i: u64 = 0
+    while i < d.len() {
+        i = put_wide(mut out, d, i, big)
+        if i == d.len() { break }
+        make_room(mut out, STEP)
+        let c = char_at(d, i)
+        i += scalar_len(d[i])
+        if c < 0x10000 {
+            put_unit16(mut out, c, big)
+        } else {
+            put_unit16(mut out, 0xd800 + ((c - 0x10000) >> 10), big)
+            put_unit16(mut out, 0xdc00 + ((c - 0x10000) & 0x3ff), big)
+        }
     }
-    .None
+    finish_bytes(move out)
+}
+
+/// Each of the first eight bytes of a step of 16, with nothing after it.
+priv const WIDER: [u8; 16] = [0, 128, 1, 128, 2, 128, 3, 128, 4, 128, 5, 128, 6, 128, 7, 128]
+/// The same with nothing before it.
+priv const WIDER_BIG: [u8; 16] = [128, 0, 128, 1, 128, 2, 128, 3, 128, 4, 128, 5, 128, 6, 128, 7]
+
+/// Adds the text at `from` as UTF-16, eight characters at a time, for as long as they are all ASCII.
+/// Returns where that stops.
+@inline
+priv fn put_wide(mut out: Sink, d: [u8], from: u64, big: bool) -> u64 {
+    let i = from
+    let wider = std.simd.u8x16.from_array(if big { WIDER_BIG } else { WIDER })
+    while i + 16 <= d.len() {
+        let v = std.simd.u8x16.swizzle(std.simd.u8x16.load(d, i), wider)
+        if std.simd.boolx16.any(v >= std.simd.u8x16.splat(0x80)) { break }
+        make_room(mut out, STEP)
+        let room: [u8] = out.data.slice_mut(out.len, out.len + 16)
+        std.simd.u8x16.store(v, mut room, 0)
+        out.len += 16
+        i += 8
+    }
+    i
+}
+
+/// Adds one unit of UTF-16, where there is room for a step.
+@inline
+priv fn put_unit16(mut out: Sink, unit: u32, big: bool) {
+    put_packed(mut out, if big { (unit >> 8) | ((unit & 255) << 8) } else { unit }, 2)
+}
+
+priv fn encode_utf32(text: str, id: u8) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.reserve(text.len() * 4 + 4)
+    if id == UTF_32 { out.push_u32_le(0xfeff) }
+    for c in text.chars() {
+        if id == UTF_32_BE { out.push_u32_be(c) } else { out.push_u32_le(c) }
+    }
+    out
 }
 
 /// Repairs UTF-8 text that has Windows-1252 characters pasted into it, usually curly quotes, so
 /// that all of it is UTF-8. Do this before parsing.
 pub fn detwingle(data: [u8]) -> Vec<u8> {
-    let out: Vec<u8> = []
+    let out = new_sink(data.len())
+    // What is right as it stands, from here on.
+    let from: u64 = 0
     let i: u64 = 0
     while i < data.len() {
         let b = data[i]
-        if b >= 0xc2 && b <= 0xf4 {
-            let end = std.num.min(i + scalar_len(b), data.len())
-            for k in i..end { out.push_byte(data[k]) }
-            i = end
+        if b < 0x80 {
+            i += 1
+            if i < data.len() && data[i] < 0x80 { i = std.bytes.find_non_ascii(data, i, data.len()) }
             continue
         }
-        let c: u16 = if b >= 0x80 { CHARSET_HIGH[WINDOWS_1252.to_u64() * 128 + b.to_u64() - 128] } else { 0xffff }
-        if c == 0xffff { out.push_byte(b) } else { let _ = out.push_scalar(c.to_u32()) }
+        if b >= 0xc2 && b <= 0xf4 {
+            i = std.num.min(i + scalar_len(b), data.len())
+            continue
+        }
+        let c = CHARSET_HIGH[WINDOWS_1252.to_u64() * 128 + b.to_u64() - 128]
+        if c != 0xffff {
+            put(mut out, data, from, i)
+            make_room(mut out, STEP)
+            put_scalar(mut out, c.to_u32())
+            from = i + 1
+        }
         i += 1
     }
-    out
+    put(mut out, data, from, data.len())
+    finish_bytes(move out)
 }

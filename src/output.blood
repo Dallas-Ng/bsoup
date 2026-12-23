@@ -38,7 +38,7 @@ pub struct DecodeOptions {
 }
 
 /// `n` as markup: Python's `str(tag)`. A `<meta>` that names an encoding will name UTF-8.
-pub fn Soup.to_html(s: Soup, n: Node) -> str { write_tree(s, n.at, USUAL, true) }
+pub fn Soup.to_html(s: Soup, n: Node) -> str { finish(write_tree(s, n.at, USUAL, true)) }
 
 /// `n` as markup with each tag and string on its own line. This adds whitespace, so use it to
 /// read a document, not to rewrite one. Deeply nested pages come out far longer than they went in.
@@ -50,14 +50,14 @@ pub fn Soup.prettify_with(s: Soup, n: Node, move formatter: Formatter) -> str {
 }
 
 /// `n` as markup.
-pub fn Soup.decode(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, true) }
+pub fn Soup.decode(s: Soup, n: Node, options: DecodeOptions) -> str { finish(write_tree(s, n.at, options, true)) }
 
 /// What is inside `n` as markup, without `n`'s own tag.
-pub fn Soup.inner_html(s: Soup, n: Node) -> str { write_tree(s, n.at, USUAL, false) }
+pub fn Soup.inner_html(s: Soup, n: Node) -> str { finish(write_tree(s, n.at, USUAL, false)) }
 
 /// `inner_html`, with options.
 pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str {
-    write_tree(s, n.at, options, false)
+    finish(write_tree(s, n.at, options, false))
 }
 
 /// The options of `to_html`, made once.
@@ -75,7 +75,7 @@ priv struct Writer {
 @derive(Copy, Eq)
 priv enum Part { Open, Close, Void }
 
-priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
+priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> Sink {
     // The names of `Formatter.raw_text_tags` that the page uses.
     let tags = o.formatter.raw_text_tags
     if tags.len() == 2 {
@@ -86,11 +86,11 @@ priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
     write_nodes(s, top, o, whole, raw)
 }
 
-priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]) -> str {
+priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]) -> Sink {
     if o.indent_level is .None {
         let out = new_sink(if top == 0 { s.pool.len() } else { 256 })
         write_plain(mut out, s, top, o, whole, raw)
-        return finish(move out)
+        return out
     }
     // Most nodes get a line of their own.
     let room = if top == 0 { s.pool.len() + s.cells.len() * 16 } else { 256 }
@@ -118,7 +118,7 @@ priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]
         i = s.cells[i].next
     }
     let Writer { out, .. } = move w
-    finish(move out)
+    out
 }
 
 /// `write_nodes` without the indentation.

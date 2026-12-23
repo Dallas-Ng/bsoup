@@ -331,3 +331,61 @@ test "printing with named entities" {
     let odd = Soup.parse("<!DOCTYPE html>\n<p><!-- a --> \u{a0}b <pre> c </pre>")?
     assert odd.prettify(odd.root()) == "<!DOCTYPE html>\n<p>\n <!-- a -->\n b\n <pre> c </pre>\n</p>\n"
 }
+
+test "encodings, at every place in a step" {
+    let codes: [(str, bool); 2] = [("utf-16le", false), ("utf-16be", true)]
+    for n in 0..70u64 {
+        for odd in ["é", "ю", "中", "\u{1f600}", "\u{ffff}"] {
+            let text = "${std.text.repeat("x", n)}$odd${std.text.repeat("yz", 20)}$odd"
+            for code in codes {
+                let units: Vec<u8> = []
+                for c in text.chars() {
+                    let all: Vec<u32> = if c < 0x10000 { [c] } else { [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] }
+                    for u in all { if code.1 { units.push_u16_be(u.to_u16()) } else { units.push_u16_le(u.to_u16()) } }
+                }
+                assert decode_markup(units, .Some(code.0.clone()), [])?.text == text
+                let s = Soup.new()
+                s.append(s.root(), s.new_string(text))?
+                assert s.encode(s.root(), code.0, DecodeOptions {})? == units
+                // A half that is missing, and one byte too many.
+                units.push_byte(0)
+                assert !decode_markup(units, .Some(code.0.clone()), ["utf-8", "windows-1252"])?.text.is_empty()
+            }
+        }
+        let s = Soup.parse("${std.text.repeat("x", n)}é中ю")?
+        let plain = std.text.repeat("x", n)
+        assert s.encode(s.root(), "windows-1252", DecodeOptions {})? == with_byte("${plain}?&#20013;&#1102;", 0xe9)
+        assert s.encode(s.root(), "koi8-r", DecodeOptions {})? == with_byte("${plain}&#233;&#20013;?", 0xc0)
+        let bytes: Vec<u8> = []
+        bytes.push_str(plain)
+        bytes.push_byte(0xc0)
+        assert decode_markup(bytes, .Some("koi8-r"), [])?.text == "${plain}ю"
+        let mixed: Vec<u8> = []
+        mixed.push_byte(0x93)
+        mixed.push_str("${plain}é中")
+        mixed.push_byte(0x81)
+        mixed.push_byte(0x94)
+        let want: Vec<u8> = []
+        want.push_str("“${plain}é中")
+        want.push_byte(0x81)
+        want.push_str("”")
+        assert detwingle(mixed) == want
+    }
+}
+
+/// `text` as bytes, with `b` for each `?`.
+priv fn with_byte(text: str, b: u8) -> Vec<u8> {
+    let d: [u8] = text
+    [if x == '?' { b } else { x } for x in d]
+}
+
+test "bytes that promise an encoding stay fast" {
+    for bit in ["<meta ", "<meta charset=", "charset=", "<meta charset", "< "] {
+        let markup = "<meta ${std.text.repeat(bit, 400000)}"
+        let d: [u8] = markup
+        assert (decode_markup(d, .None, [])?.declared is .Some(_)) == (bit == "<meta charset=")
+    }
+    let named = "<meta a><meta <meta b=<meta charset=koi8-r charset=\"utf-8\"><p>"
+    let d: [u8] = named
+    assert decode_markup(d, .None, [])?.declared == .Some("utf-8")
+}

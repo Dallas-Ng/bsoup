@@ -413,7 +413,7 @@ priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
                 fade_enter: true, border_w: 3.0, border: .Some(ink(PANEL))
             })
             v.stack("dot$i", ui.Box { pad: ui.Insets { left: x - 9.0, top: y - 9.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                v.row("spot", ui.Box { w: .Fixed { pt: across - 4.0 }, h: .Fixed { pt: 18.0 }, align: .Center, gap: 4.0 }) { mut v =>
+                v.row("spot", ui.Box { w: .Fixed { pt: across - 4.0 }, h: .Fixed { pt: 18.0 }, align: .Center }) { mut v =>
                     v.on_click(Msg.Pick(s.row))
                     v.describe(0u8, r.label)
                     v.stack("hold", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, pad: ui.Insets.all((18.0 - size) / 2.0) }) { mut v =>
@@ -425,7 +425,7 @@ priv fn draw_map(m: Model, mut v: ui.View<Msg>, w: f32) {
                         let ground = v.style(ui.Style { bg: .Some(ink(PANEL)) })
                         let name = short(name_only(r.label), 6)
                         let long = ui.Sizing.Fixed { pt: count(name).to_f32() * 11.0 * ADVANCE + 4.0 }
-                        v.row("ground", ui.Box { w: long, h: .Fixed { pt: 14.0 }, style: ground }) { mut v =>
+                        v.row("ground", ui.Box { w: .Hug, h: .Fixed { pt: 14.0 }, pad: ui.Insets { left: 4.0, top: 0.0, right: 0.0, bottom: 0.0 }, style: ground }) { mut v =>
                             v.text_box("name", name, long, .Fixed { pt: 14.0 }, st)
                         }
                     }

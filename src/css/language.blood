@@ -2,7 +2,7 @@ namespace bsoup
 
 // `:lang()` and `:dir()`
 
-priv fn lang_holds(mut m: Matcher, s: Soup, at: u64, ranges: Vec<str>) -> bool {
+priv fn lang_holds(mut m: Matcher, s: Soup, at: u32, ranges: Vec<str>) -> bool {
     let slot = find_lang(mut m, s, at)
     let lang = std.text.ascii_lower_str(m.langs[slot])
     if !lang.is_empty() && !is_lang(lang, false) { return false }
@@ -53,12 +53,12 @@ priv fn lang_in_range(range: str, lang: str) -> bool {
 }
 
 /// Where in `m.langs` the language of `at` is: from the nearest `lang`, or else a `<meta>`.
-priv fn find_lang(mut m: Matcher, s: Soup, at: u64) -> u64 {
-    let slot = NIL
+priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
+    let slot = NOWHERE
     let i = at
     loop {
-        slot = m.lang_of.index_of_opt(i) ?? NIL
-        if slot != NIL {
+        slot = m.lang_of.index_of_opt(i) ?? NOWHERE
+        if slot != NOWHERE {
             slot = m.lang_of.values_view()[slot]
             break
         }
@@ -87,7 +87,7 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u64) -> u64 {
 
 /// The language that `<meta http-equiv="content-language">` in the head gives, or empty. `top`
 /// is the highest tag.
-priv fn meta_lang(s: Soup, top: u64) -> str {
+priv fn meta_lang(s: Soup, top: u32) -> str {
     let within = top
     let found = false
     for name in ["html", "head"] {
@@ -128,7 +128,7 @@ priv const TYPES_WITHOUT_DIRECTION: [str; 12] = [
 ]
 
 /// `LTR` or `RTL`.
-priv fn direction(mut m: Matcher, s: Soup, at: u64) -> u8 {
+priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u8 {
     let i = at
     let answer: u8 = 0
     loop {
@@ -154,7 +154,7 @@ priv fn direction(mut m: Matcher, s: Soup, at: u64) -> u8 {
 }
 
 /// The direction `at` sets for itself, or 0 when it takes its parent's.
-priv fn own_direction(s: Soup, at: u64) -> u8 {
+priv fn own_direction(s: Soup, at: u32) -> u8 {
     let dir = keyword(s, at, "dir")
     if dir == "ltr" { return LTR }
     if dir == "rtl" { return RTL }

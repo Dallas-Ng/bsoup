@@ -5,33 +5,78 @@ namespace bsoup
 /// Which form each control belongs to, and what a form has set.
 priv struct Forms {
     // Control to form, or `NIL` for none.
-    owners: Map<u64, u64> = Map.new()
+    owners: Map<u32, u32> = Map.new()
     // Form to its default button.
-    defaults: Map<u64, u64> = Map.new()
+    defaults: Map<u32, u32> = Map.new()
     // Form and radio name to the button that is checked. A tree, as for `Names.places`.
-    checked: std.BTreeMap<(u64, str), u64> = std.BTreeMap.new()
+    checked: std.BTreeMap<(u32, str), u32> = std.BTreeMap.new()
 }
 
 /// The document, `<template>` or loose tag whose tree `at` is in.
-priv fn form_tree(s: Soup, at: u64) -> u64 {
+priv fn form_tree(mut m: Matcher, s: Soup, at: u32) -> u32 {
     let i = at
-    while s.cells[i].parent != NIL {
-        i = s.cells[i].parent
-        if is_template(s, i) { break }
+    let tree = NIL
+    while tree == NIL {
+        let up = s.cells[i].parent
+        if m.tree_of.get_cloned(i) is .Some(known) {
+            tree = known
+        } else if up == NIL {
+            tree = i
+        } else if is_template(s, up) {
+            tree = up
+        } else {
+            i = up
+        }
     }
-    i
+    // Every tag on the way has the same answer.
+    let j = at
+    loop {
+        m.tree_of.insert(j, tree)
+        if j == i { break }
+        j = s.cells[j].parent
+        continue
+    }
+    tree
+}
+
+/// The nearest `<select>` around `at`, or `NIL`.
+priv fn select_around(mut m: Matcher, s: Soup, at: u32) -> u32 {
+    let i = at
+    let found = NIL
+    loop {
+        if m.select_of.get_cloned(i) is .Some(known) {
+            found = known
+            break
+        }
+        let up = parent_tag(s, i)
+        if up == NIL { break }
+        if named(s, up, "select") {
+            found = up
+            break
+        }
+        i = up
+        continue
+    }
+    let j = at
+    loop {
+        m.select_of.insert(j, found)
+        if j == i { break }
+        j = s.cells[j].parent
+        continue
+    }
+    found
 }
 
 /// Where in `m.forms` the forms of the tree at `tree` are.
-priv fn forms_in(mut m: Matcher, s: Soup, tree: u64) -> u64 {
+priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
     if m.forms_of.get_cloned(tree) is .Some(k) { return k }
     let whole = s.cells[tree].kind is .Document
     let nesting = is_template(s, tree)
-    let ids: std.BTreeMap<str, u64> = std.BTreeMap.new()
-    let controls: Vec<(u64, u64)> = []
-    let closed: Map<u64, bool> = Map.new()
+    let ids: std.BTreeMap<str, u32> = std.BTreeMap.new()
+    let controls: Vec<(u32, u32)> = []
+    let closed: Map<u32, bool> = Map.new()
     // A tag and the form around it. `NIL` for the tag closes that form.
-    let stack: Vec<(u64, u64)> = []
+    let stack: Vec<(u32, u32)> = []
     if whole || nesting { push_tags(mut stack, s, s.cells[tree].last, NIL) } else { stack.push((tree, NIL)) }
     while !stack.is_empty() {
         let (at, form) = stack.pop() ?? (NIL, NIL)
@@ -76,7 +121,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u64) -> u64 {
 }
 
 /// Pushes `last` and the tags before it, so that the first one comes off first.
-priv fn push_tags(mut stack: Vec<(u64, u64)>, s: Soup, last: u64, with: u64) {
+priv fn push_tags(mut stack: Vec<(u32, u32)>, s: Soup, last: u32, with: u32) {
     let i = last
     while i != NIL {
         if s.cells[i].kind.is_tag() { stack.push((i, with)) }
@@ -84,7 +129,7 @@ priv fn push_tags(mut stack: Vec<(u64, u64)>, s: Soup, last: u64, with: u64) {
     }
 }
 
-priv fn is_submit(s: Soup, at: u64) -> bool {
+priv fn is_submit(s: Soup, at: u32) -> bool {
     let kind = keyword(s, at, "type")
     if named(s, at, "input") { return kind == "submit" || kind == "image" }
     if kind == "submit" { return true }
@@ -93,27 +138,26 @@ priv fn is_submit(s: Soup, at: u64) -> bool {
     up == NIL || !named(s, up, "select")
 }
 
-priv fn is_default(mut m: Matcher, s: Soup, at: u64) -> bool {
-    let k = forms_in(mut m, s, form_tree(s, at))
+priv fn is_default(mut m: Matcher, s: Soup, at: u32) -> bool {
+    let k = forms_in(mut m, s, form_tree(mut m, s, at))
     let form = m.forms[k].owners.get_cloned(at) ?? NIL
     form != NIL && m.forms[k].defaults.get_cloned(form) == .Some(at)
 }
 
 /// The checked radio button in the group of `at`, or `NIL`.
-priv fn radio_checked(mut m: Matcher, s: Soup, at: u64) -> u64 {
-    let k = forms_in(mut m, s, form_tree(s, at))
+priv fn radio_checked(mut m: Matcher, s: Soup, at: u32) -> u32 {
+    let k = forms_in(mut m, s, form_tree(mut m, s, at))
     let form = m.forms[k].owners.get_cloned(at) ?? NIL
     m.forms[k].checked.get_cloned((form, css_attr_text(s, at, "name"))) ?? NIL
 }
 
 /// For an option, or a radio button or checkbox that has `checked`: whether it ends up checked.
-priv fn is_checked(mut m: Matcher, s: Soup, at: u64) -> bool {
+priv fn is_checked(mut m: Matcher, s: Soup, at: u32) -> bool {
     if !named(s, at, "option") {
-        if css_attr_text(s, at, "name").is_empty() || is_template(s, form_tree(s, at)) { return true }
+        if css_attr_text(s, at, "name").is_empty() || is_template(s, form_tree(mut m, s, at)) { return true }
         return radio_checked(mut m, s, at) == at
     }
-    let up = parent_tag(s, at)
-    while up != NIL && !named(s, up, "select") { up = parent_tag(s, up) }
+    let up = select_around(mut m, s, at)
     if up != NIL {
         let k = options_in(mut m, s, up)
         if m.options[k].get_cloned(at) is .Some(chosen) { return chosen }
@@ -122,11 +166,11 @@ priv fn is_checked(mut m: Matcher, s: Soup, at: u64) -> bool {
 }
 
 /// Where in `m.options` the options of the `<select>` at `select_at` are, and whether each is chosen.
-priv fn options_in(mut m: Matcher, s: Soup, select_at: u64) -> u64 {
+priv fn options_in(mut m: Matcher, s: Soup, select_at: u32) -> u64 {
     if m.options_of.get_cloned(select_at) is .Some(k) { return k }
-    let found: Vec<(u64, bool)> = []
+    let found: Vec<(u32, bool)> = []
     // A tag, and 1 when it is in a disabled group.
-    let stack: Vec<(u64, u64)> = []
+    let stack: Vec<(u32, u32)> = []
     push_tags(mut stack, s, s.cells[select_at].last, 0)
     while !stack.is_empty() {
         let (at, disabled) = stack.pop() ?? (NIL, 0)
@@ -138,7 +182,7 @@ priv fn options_in(mut m: Matcher, s: Soup, select_at: u64) -> u64 {
         push_tags(mut stack, s, s.cells[at].last, disabled)
     }
     let many = has_css_attr(s, select_at, "multiple")
-    let chosen: Map<u64, bool> = Map.new()
+    let chosen: Map<u32, bool> = Map.new()
     let last = NIL
     for o in found {
         let (at, _) = o
@@ -176,7 +220,7 @@ priv fn shows_one(size: str) -> bool {
 }
 
 /// Whether an option or a group is disabled by the group, select or fieldset it is in.
-priv fn in_disabled(s: Soup, at: u64) -> bool {
+priv fn in_disabled(s: Soup, at: u32) -> bool {
     // What can still disable it: a group, then a select, then a fieldset.
     let in_select = false
     let in_group = !named(s, at, "option")
@@ -201,7 +245,7 @@ priv fn in_disabled(s: Soup, at: u64) -> bool {
     false
 }
 
-priv fn is_first_legend(s: Soup, at: u64) -> bool {
+priv fn is_first_legend(s: Soup, at: u32) -> bool {
     if !named(s, at, "legend") { return false }
     let i = previous_tag(s, at)
     while i != NIL {
@@ -212,7 +256,7 @@ priv fn is_first_legend(s: Soup, at: u64) -> bool {
 }
 
 /// Whether `contenteditable` on `at` or around it makes it editable.
-priv fn is_editable(mut m: Matcher, s: Soup, at: u64) -> bool {
+priv fn is_editable(mut m: Matcher, s: Soup, at: u32) -> bool {
     let i = at
     let answer: u8 = 0
     loop {
@@ -242,7 +286,7 @@ priv fn is_editable(mut m: Matcher, s: Soup, at: u64) -> bool {
 }
 
 /// Whether an input or textarea has no value, so its placeholder shows.
-priv fn shows_placeholder(s: Soup, at: u64) -> bool {
+priv fn shows_placeholder(s: Soup, at: u32) -> bool {
     if named(s, at, "input") {
         let kind = keyword(s, at, "type")
         let value = css_attr_text(s, at, "value")
@@ -262,7 +306,7 @@ priv fn shows_placeholder(s: Soup, at: u64) -> bool {
 // Ranges
 
 /// Whether an input's value is between its `min` and `max`. `None` when it has neither.
-priv fn in_range(s: Soup, at: u64) -> Option<bool> {
+priv fn in_range(s: Soup, at: u32) -> Option<bool> {
     let kind = keyword(s, at, "type")
     let least = parse_input(kind, css_attr_text(s, at, "min"))
     let most = parse_input(kind, css_attr_text(s, at, "max"))
@@ -300,7 +344,7 @@ priv fn parse_input(kind: str, v: str) -> Vec<f64> {
         return out
     }
     if !one_of(kind, ["date", "month", "week", "datetime-local"]) { return [] }
-    let year = take_digits(v, mut i, 4, NIL) ?? 0
+    let year = take_digits(v, mut i, 4, NOWHERE) ?? 0
     // The last year a browser can hold.
     if year == 0 || year > 275760 || !take_byte(v, mut i, '-') { return [] }
     if kind == "week" {

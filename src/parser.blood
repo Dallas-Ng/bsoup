@@ -181,7 +181,7 @@ priv fn Builder.add_pending(mut b: Builder, kind: Kind) {
 }
 
 /// Adds a node as the last child of the innermost open tag.
-@inline
+@inline(always)
 priv fn Builder.add_node(mut b: Builder, node: Cell) -> u32 {
     let at = b.soup.cells.len().to_u32()
     let parent = b.stack[b.stack.len() - 1]

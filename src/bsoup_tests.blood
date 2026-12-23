@@ -389,3 +389,32 @@ test "bytes that promise an encoding stay fast" {
     let d: [u8] = named
     assert decode_markup(d, .None, [])?.declared == .Some("utf-8")
 }
+
+test "copies of part of a tree" {
+    let s = Soup.parse("<i>0</i><div id=d><p a=1>x<b>y</b></p><!--c--><hr></div><i>1</i>")?
+    let div = got(s.query_one("#d")?)?
+    let html = s.to_html(div)
+    let twin = s.copy_tree(div)
+    assert s.to_html(twin) == html && s.parent(twin) is .None && s.next_sibling(twin) is .None
+    // Once more, now that the numbers don't follow the tree.
+    s.append(div, got(s.query_one("i")?)?)?
+    let other = Soup.parse("<u>z</u>")?
+    for n in [s.copy_tree(div), s.copy_tree(got(s.query_one("p")?)?), s.copy_tree(got(s.first_child(div))?)] {
+        assert s.same_tree(n, n) && s.parent(n) is .None
+        let moved = other.adopt(s, n)
+        assert other.to_html(moved) == s.to_html(n)
+        assert other.descendants(moved).len() == s.descendants(n).len()
+    }
+    assert s.to_html(s.copy_tree(div)) == s.to_html(div) && s.to_html(twin) == html
+    s.decompose(div)
+    assert s.is_decomposed(div) && s.to_html(s.root()) == "<i>1</i>" && s.to_html(twin) == html
+}
+
+test "edits deep down stay fast" {
+    let deep = Soup.parse(std.text.repeat("<i>", 100000))?
+    let at = Node { at: last_inside(deep, 0) }
+    for _ in 0..100000u64 { let _ = deep.append_text(at, "x")? }
+    assert deep.text(at).len() == 100000
+    let top = got(deep.first_child(deep.root()))?
+    assert (try { deep.append(at, top)?; false } catch { e => e == EditError.Cycle })
+}

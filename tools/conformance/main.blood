@@ -61,6 +61,7 @@ priv fn ask(mut s: bsoup.Soup, c: Case) -> str {
         "html5" => s.decode(root, bsoup.DecodeOptions { formatter: bsoup.Formatter.html5() })
         "raw" => s.decode(root, bsoup.DecodeOptions { formatter: bsoup.Formatter.raw(), encoding: .None })
         "pretty" => s.prettify(root)
+        "lines" => lines(s, c.args)
         "text" => s.text(root)
         "stripped" => std.text.join(s.stripped_strings(root), "|")
         "dump" => dump(s)
@@ -118,6 +119,21 @@ priv fn places(all: Vec<bsoup.Node>, found: Vec<bsoup.Node>) -> str {
 }
 
 /// `[selector, start, mode, default namespace]`
+/// A tag printed with the indentation, level and formatter in `args`, and then what is inside it.
+priv fn lines(s: bsoup.Soup, args: Vec<str>) -> str {
+    let formatter = match args[2] {
+        "html" => bsoup.Formatter.html()
+        "html5" => bsoup.Formatter.html5()
+        "raw" => bsoup.Formatter.raw()
+        _ => bsoup.Formatter.minimal()
+    }
+    formatter.indent = args[0].clone()
+    let tags = [n for n in all_nodes(s) if s.is_tag(n) || n == s.root()]
+    let n = tags[number(args[3]) % tags.len()]
+    let options = bsoup.DecodeOptions { formatter: move formatter, indent_level: .Some(number(args[1])) }
+    "${s.decode(n, options)}|${s.decode_contents(n, options)}"
+}
+
 priv fn css(s: bsoup.Soup, args: Vec<str>) -> str {
     let all = all_nodes(s)
     let start = all[number(args[1])]

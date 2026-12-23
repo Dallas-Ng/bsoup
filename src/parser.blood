@@ -749,7 +749,10 @@ priv fn Parser.usual_attrs(mut p: Parser, d: [u8], i: u64) -> u64 {
         let close = from
         loop {
             let v = std.simd.u8x32.load(d, close)
-            let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('"')) | (v == std.simd.u8x32.splat('&')))
+            // `"` and `&` differ in one bit, and so do `<` and `>`.
+            let quote = (v & std.simd.u8x32.splat(0xfb)) == std.simd.u8x32.splat('"')
+            let angle = (v & std.simd.u8x32.splat(0xfd)) == std.simd.u8x32.splat('<')
+            let marks = std.simd.boolx32.bitmask(quote | angle)
             if marks != 0 {
                 close += marks.trailing_zeros().to_u64()
                 break
@@ -945,7 +948,7 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
     }
     p.build.soup.attr_info[name.to_u64()].tag = p.tag
     p.build.soup.attr_info[name.to_u64()].at = p.build.soup.attrs.len()
-    let ready = a.usual && plain && !a.has_reference && a.value_from - k < 255
+    let ready = a.usual && plain && !a.has_reference && a.value_from - k < 255 && std.bytes.find_byte3(src, a.value_from, a.value_to, '&', '<', '>') == a.value_to
     p.build.soup.attrs.push(AttrCell { name, form: ONE, text, written: if ready { (a.value_from - k + 1).to_u8() } else { 0 } })
 }
 

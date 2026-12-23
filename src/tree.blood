@@ -125,8 +125,8 @@ priv struct AttrCell {
     name: u32
     // One of the five below.
     form: u8
-    // If the markup around the value is ` name="value"`, the way it would print: how much of that
-    // comes before the value. Otherwise 0.
+    // If the markup around the value is ` name="value"`, the way it would print, and has nothing that
+    // `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
     // The value. A list has one space between its items.
     text: Span

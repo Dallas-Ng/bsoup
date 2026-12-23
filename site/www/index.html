@@ -762,6 +762,9 @@ async function scrape(get, last = 'Download it') {
     if (mine !== turn) return
     page = got.parsed ? got : undefined
     report(got, pressed, steps)
+    // On to the results, unless the visitor has gone to read something else.
+    const { top, bottom } = $('scrape').getBoundingClientRect()
+    if (!got.problem && top < innerHeight && bottom > 0) $('report').scrollIntoView()
   } catch (error) {
     if (mine !== turn) return
     page = undefined

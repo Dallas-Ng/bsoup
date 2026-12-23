@@ -1,0 +1,99 @@
+/// Downloads a page and prints its first table in columns:
+/// `blood run scrape.main -- https://example.com/page 'table.prices'`
+namespace scrape
+
+priv const PAGE: str = "https://en.wikipedia.org/wiki/Blood_type_distribution_by_country"
+// Tables without a heading are mostly there for the layout.
+priv const TABLE: str = "table:has(th)"
+// Longer cells are cut, so that a row fits on a line.
+priv const WIDEST: u64 = 24
+
+pub struct Table { title: str, rows: Vec<Vec<str>> }
+
+/// The first table in `s` that matches `selector`, as text. It has no rows if there is none.
+pub fn read_table(mut s: bsoup.Soup, selector: str) -> Table fails { bsoup.SelectorError } {
+    let title = if s.query_one("title")? is .Some(t) { s.clean_text(t) } else { "" }
+    let rows: Vec<Vec<str>> = []
+    // Footnote marks, such as [1], aren't part of the figures.
+    for mark in s.query("sup, style, script")? { s.decompose(mark) }
+    if s.query_one(selector)? is .Some(table) {
+        let cell = bsoup.Selector.compile("th, td")?
+        for tr in s.find_all_tags(table, "tr") {
+            // `filter` looks at direct children only, so a table inside a cell stays out of it.
+            let row = [s.clean_text(c) for c in cell.filter(s, tr)]
+            if !row.is_empty() { rows.push(row) }
+        }
+    }
+    Table { title, rows }
+}
+
+/// `rows` as lines of text, with each column as wide as its longest cell.
+pub fn in_columns(rows: Vec<Vec<str>>) -> str {
+    let cells = [[short(c) for c in row] for row in rows]
+    let widths: Vec<u64> = []
+    for row in cells {
+        for i in 0..row.len() {
+            if i == widths.len() { widths.push(0) }
+            let n = length(row[i])
+            if n > widths[i] { widths[i] = n }
+        }
+    }
+    let out = ""
+    for row in cells {
+        let line = ""
+        for i in 0..row.len() {
+            line.push(row[i])
+            line.push(std.text.repeat(" ", widths[i] - length(row[i]) + 2))
+        }
+        out.push(line.trim_end())
+        out.push("\n")
+    }
+    out
+}
+
+/// How many characters `text` has.
+priv fn length(text: str) -> u64 {
+    let n = 0u64
+    for _ in text.chars() { n += 1 }
+    n
+}
+
+priv fn short(text: str) -> str {
+    let out = ""
+    let n = 0u64
+    for c in text.chars() {
+        n += 1
+        if n == WIDEST { return "$out…" }
+        out.push_char(c)
+    }
+    text.clone()
+}
+
+/// Downloads a page. It gives up after 15 seconds or 20 MB.
+priv fn download(url: str) -> bsoup.Soup needs { http.Client } fails { http.ClientError, http.InvalidHeader, bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let request = http.ClientRequest.get(url)
+        .with_header("User-Agent", "bsoup-example/0.1")?
+        .with_timeout(http.ClientTimeout { total_ms: 15_000 })
+        .with_max_response_bytes(20 * 1024 * 1024)
+    let response = http.execute_with_redirects(request, http.RedirectConfig {})?.filter_status_ok()?
+    // The bytes, not text: the page may be in any encoding.
+    bsoup.Soup.from_bytes(response.bytes(), bsoup.ByteOptions {})?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails {
+    std.sys.IoError, http.ClientError, http.InvalidHeader, bsoup.ParseError, bsoup.SelectorError, bsoup.UnsupportedEncoding,
+} {
+    let args = std.os.args()
+    let url = if args.len() > 0 { args[0] } else { PAGE }
+    let selector = if args.len() > 1 { args[1] } else { TABLE }
+    provide { http.Client.Host } {
+        let s = download(url)?
+        let table = read_table(mut s, selector)?
+        if table.rows.is_empty() {
+            std.sys.Stdio.eprintln("no table matches $selector")
+            return 1
+        }
+        std.sys.Stdio.write_out("${table.title}\n\n${in_columns(table.rows)}")?
+    }
+    0
+}

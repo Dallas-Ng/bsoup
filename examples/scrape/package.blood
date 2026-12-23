@@ -1,0 +1,16 @@
+/// `scrape`: downloads a page and prints a table from it.
+Package {
+    name: "scrape"
+    version: "0.1.0"
+    entry: "scrape.main"
+    deps: [
+        Dep { name: "bsoup", source: .Git { url: "https://github.com/Dallas-Ng/bsoup.git", tag: "v0.1.0" } },
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] },
+        Grant { via: ["http", "tls"], caps: [.Fs] },
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] },
+    ]
+}

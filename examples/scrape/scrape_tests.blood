@@ -1,0 +1,21 @@
+namespace scrape
+
+test "a page is downloaded and its table read" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/", 200, """
+<title>Donors</title>
+<table><tr><td>layout</td></tr></table>
+<table>
+<tr><th>Type</th><th>Share</th></tr>
+<tr><td><b>O+</b><sup>[1]</sup></td><td>38%</td></tr>
+<tr><td>Å, a name longer than the column</td><td>1%</td></tr>
+</table>
+""")
+        let s = download("https://blood.example/")?
+        let table = read_table(mut s, TABLE)?
+        assert table.title == "Donors"
+        assert table.rows[1] == ["O+", "38%"]
+        assert in_columns(table.rows) == "Type                      Share\nO+                        38%\nÅ, a name longer than t…  1%\n"
+        assert read_table(mut s, "table.none")?.rows.is_empty()
+    }
+}

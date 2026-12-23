@@ -9,6 +9,7 @@ It takes the package from the last commit, so commit first. Needs `blood` and `g
 import html
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,9 @@ def samples(path):
 def site_samples():
     found = re.findall(r'<code class="blood">(.*?)</code>', (ROOT / SITE).read_text(), re.S)
     out = [html.unescape(re.sub(r"</?b>", "", code)) for code in found]
+    # The first program is the README's, which runs on its own.
+    program, = samples("README.md")
+    out.remove(program.rstrip())
     # What the page says broken markup turns into.
     for pair in re.findall(r'<code class="before">(.*?)</code><code class="after">(.*?)</code>', (ROOT / SITE).read_text()):
         before, after = (json.dumps(html.unescape(x)) for x in pair)
@@ -79,6 +83,19 @@ def main():
         print(blood("test", cwd=app).strip())
         if "--network" in sys.argv:
             print(blood("run", "app.main", cwd=app).strip())
+
+        # The example that is a project of its own, with this commit in place of the release.
+        scrape = Path(d) / "scrape"
+        shutil.copytree(ROOT / "examples/scrape", scrape)
+        manifest = scrape / "package.blood"
+        text, n = re.subn(r'url: "[^"]*/bsoup.git", tag: "[^"]*"', f'url: "{ROOT.as_uri()}", rev: "{commit}"', manifest.read_text())
+        assert n == 1, manifest.read_text()
+        manifest.write_text(text)
+        blood("pkg", "lock", cwd=scrape)
+        print(blood("check", cwd=scrape).strip())
+        print(blood("test", cwd=scrape).strip())
+        if "--network" in sys.argv:
+            print(blood("run", "scrape.main", cwd=scrape).strip()[:400])
     print("ok: a new project can use the package, and every sample works")
 
 

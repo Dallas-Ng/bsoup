@@ -34,7 +34,7 @@ def coloured(match):
         text = html.escape(m[0], quote=False)
         if m["w"]:
             word = m["w"]
-            kind = "k" if word in words else "t" if word[0].isupper() else "f" if m["call"] else ""
+            kind = "k" if word in words else "t" if word[0].isupper() and language != "sh" else "f" if m["call"] else ""
             word = f'<span class="{kind}">{word}</span>' if kind else word
             return word + ('<span class="p">(</span>' if m["call"] else "")
         kind = "s" if m["s"] else "t" if m["n"] else "p"

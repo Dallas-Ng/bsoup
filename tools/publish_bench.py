@@ -55,7 +55,23 @@ SHORT = {
     "cheerio": ("cheerio + parse5", "JavaScript"),
     "cheerio-htmlparser2": ("cheerio + htmlparser2", "JavaScript"),
 }
+HOMES = {
+    "Blood": "https://github.com/anomalyco/blood",
+    "Beautiful Soup": "https://www.crummy.com/software/BeautifulSoup/",
+    "lxml": "https://lxml.de/",
+    "selectolax": "https://github.com/rushter/selectolax",
+    "scraper": "https://github.com/rust-scraper/scraper",
+    "goquery": "https://github.com/PuerkitoBio/goquery",
+    "jsoup": "https://jsoup.org/",
+    "cheerio": "https://cheerio.js.org/",
+}
 JOBS = [("parse", "Read page"), ("select", "Find links"), ("print", "Write HTML"), ("memory", "Memory")]
+
+
+def linked(name):
+    """`name` with a link to the project it starts with, if that has a page."""
+    first = name.split(" + ")[0]
+    return f'<a href="{HOMES[first]}">{first}</a>{name[len(first):]}' if first in HOMES else name
 
 
 def against(theirs, ours, more, less):
@@ -73,7 +89,7 @@ def chart(figures, unit, more, less):
         kind = {"bsoup": " us", "html.parser": " them"}.get(e, "")
         words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
         value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
-        rows += (f'          <li class="lib{kind}"><span class="who">{name} <i>{language}</i></span>'
+        rows += (f'          <li class="lib{kind}"><span class="who">{linked(name)} <i>{linked(language)}</i></span>'
                  f'<span class="bar-of" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 

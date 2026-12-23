@@ -7,6 +7,9 @@ program prints a page's title and links.
 > Blood's TLS is early and hasn't been audited. Don't send passwords or tokens with it. For anything
 > that matters, download the page with a tool you trust, such as `curl`, and give `bsoup` the bytes.
 
+To start from a whole project instead, copy [examples/scrape](../examples/scrape). It prints a table
+from the web in columns.
+
 ## Allow the network
 
 `http` needs more than most packages, and Blood makes you say so. Put this in `package.blood`, below

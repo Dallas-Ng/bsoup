@@ -34,11 +34,15 @@ Add bsoup from https://github.com/Dallas-Ng/bsoup and read its skill.
 ```blood
 namespace app
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError } {
-    let s = bsoup.Soup.parse("<p class=intro>Hello <a href=/docs>the docs</a><p>Bye")?
+pub fn main() needs { std.sys.Stdio } fails {
+    std.sys.IoError, bsoup.ParseError, bsoup.SelectorError,
+} {
+    let page = "<p>Read <a href=/docs>the docs</a> first"
+    let s = bsoup.Soup.parse(page)?
 
-    for a in s.query("p.intro > a[href]")? {
-        std.sys.Stdio.write_out("${s.text(a)}: ${s.attr(a, "href") ?? ""}\n")?
+    for a in s.query("p > a[href]")? {
+        let link = s.attr(a, "href") ?? ""
+        std.sys.Stdio.write_out("${s.text(a)}: $link\n")?
     }
 }
 ```
@@ -50,7 +54,7 @@ This prints `the docs: /docs`.
 - [Guide](docs/guide.md): parsing, searching, selectors, editing, printing and encodings
 - [Coming from Python](docs/from-python.md): what each call is here, and what differs
 - [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
-- [Examples](examples): short programs, run with `blood run examples.links.main` in this repository
+- [Examples](examples): short programs to run, and [a scraper to copy](examples/scrape) that downloads a page and prints its table
 - [Testing](docs/testing.md): how it is compared with Beautiful Soup, and how to run that yourself
 - [Benchmarks](docs/benchmarks.md): every figure, how it was measured, and what it doesn't show
 

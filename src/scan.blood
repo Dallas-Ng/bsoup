@@ -7,10 +7,14 @@ priv fn space_at(s: str, i: u64) -> u64 {
     if i >= s.len() { return 0 }
     let b = s.byte(i)
     if b < 128 {
-        return if b <= ' ' && (b == ' ' || (b >= 9 && b <= 13) || b >= 28) { 1 } else { 0 }
+        return if is_ascii_space(b) { 1 } else { 0 }
     }
     wide_space_at(s, i)
 }
+
+/// Whether the ASCII character `b` is whitespace.
+@inline(always)
+priv fn is_ascii_space(b: u8) -> bool { b <= ' ' && (b == ' ' || (b >= 9 && b <= 13) || b >= 28) }
 
 /// `space_at` for the scalars past ASCII.
 @inline(never)
@@ -46,11 +50,22 @@ priv fn skip_space(s: str, i: u64) -> u64 {
 
 /// `s` without surrounding whitespace, like Python's `str.strip`.
 priv fn strip(s: str) -> view str {
-    let from = skip_space(s, 0)
-    let to = s.len()
+    let d: [u8] = s
+    let from: u64 = 0
+    while from < d.len() {
+        let n = if d[from] < 128 { (if is_ascii_space(d[from]) { 1 } else { 0 }) } else { wide_space_at(s, from) }
+        if n == 0 { break }
+        from += n
+    }
+    let to = d.len()
     while to > from {
+        if d[to - 1] < 128 {
+            if !is_ascii_space(d[to - 1]) { break }
+            to -= 1
+            continue
+        }
         let start = std.text.char_start_before(s, to)
-        if space_at(s, start) == 0 { break }
+        if wide_space_at(s, start) == 0 { break }
         to = start
     }
     s[from..to]

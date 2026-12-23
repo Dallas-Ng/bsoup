@@ -145,98 +145,147 @@ pub enum Entities {
 pub fn Entities.escape(e: Entities, s: str) -> str {
     match e {
         .Raw => s.clone()
-        .Minimal => {
+        _ => {
             let out = new_sink(s.len())
-            put_escaped(mut out, s, 0, s.len())
+            escape_into(mut out, s, 0, s.len(), e)
             finish(move out)
         }
-        .Html => escape_named(s, true)
-        .Html5 => escape_named(escape_references(s), false)
     }
 }
 
-/// `escape`, added to the end of `out`.
-priv fn escape_into(mut out: Sink, s: str, e: Entities) {
+/// `escape` for `pool[from..to]`, added to the end of `out`.
+priv fn escape_into(mut out: Sink, pool: str, from: u64, to: u64, e: Entities) {
     match e {
-        .Raw => put_str(mut out, s)
-        .Minimal => put_escaped(mut out, s, 0, s.len())
-        .Html | .Html5 => put_str(mut out, e.escape(s))
+        .Raw => put(mut out, pool, from, to)
+        .Minimal => put_escaped(mut out, pool, from, to)
+        .Html => put_named(mut out, pool, from, to, true)
+        .Html5 => put_named(mut out, pool, from, to, false)
     }
 }
 
 /// The name written for `key`, a packed `ESCAPE_KEYS` entry.
 priv fn escape_name(key: u64) -> Option<u64> {
-    let lo: u64 = 0
-    let hi: u64 = ESCAPE_KEYS.len()
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2
-        if ESCAPE_KEYS[mid] < key { lo = mid + 1 } else { hi = mid }
+    let block = key >> 36
+    if block >= ESCAPE_BLOCKS {
+        let lo: u64 = 0
+        let hi: u64 = ESCAPE_KEYS.len()
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if ESCAPE_KEYS[mid] < key { lo = mid + 1 } else { hi = mid }
+        }
+        return if lo < ESCAPE_KEYS.len() && ESCAPE_KEYS[lo] == key { .Some(lo) } else { .None }
     }
-    if lo < ESCAPE_KEYS.len() && ESCAPE_KEYS[lo] == key { .Some(lo) } else { .None }
+    let at = ESCAPE_BLOCK_AT[block].to_u64()
+    // Where it is if everything before it in the block has a name of its own, as in Greek and Cyrillic.
+    let guess = at + ((key >> 32) & 15)
+    if guess < ESCAPE_KEYS.len() && ESCAPE_KEYS[guess] == key { return .Some(guess) }
+    while at < ESCAPE_KEYS.len() && ESCAPE_KEYS[at] < key { at += 1 }
+    if at < ESCAPE_KEYS.len() && ESCAPE_KEYS[at] == key { .Some(at) } else { .None }
 }
 
-/// Replaces the characters that have a name, preferring the entities that cover two of them.
-priv fn escape_named(s: str, ampersand: bool) -> str {
-    let out = ""
-    let from: u64 = 0
-    let i: u64 = 0
-    while i < s.len() {
-        let c = std.text.scalar_at(s, i).to_u64()
-        let end = i + scalar_len(s.byte(i))
+/// How many blocks of 16 characters `ESCAPE_BLOCK_AT` covers: all up to the long gap in `never_named`.
+priv const ESCAPE_BLOCKS: u64 = 0x2b0
+
+/// The first of `ESCAPE_KEYS` in or after each block.
+priv const ESCAPE_BLOCK_AT: [u16; 688] = escape_blocks()
+
+priv fn escape_blocks() -> [u16; 688] {
+    let out: [u16; 688] = [0; 688]
+    let k: u64 = 0
+    for block in 0..ESCAPE_BLOCKS {
+        while k < ESCAPE_KEYS.len() && ESCAPE_KEYS[k] >> 36 < block { k += 1 }
+        out[block] = k.to_u16()
+    }
+    out
+}
+
+/// Whether some entity covers a character and then `c`.
+@inline
+priv fn ends_pair(c: u64) -> bool {
+    (c >= 0x331 && c <= 0x338) || c == 0x200a || c == 0x20d2 || c == 0x20e5 || c == 0xfe00
+}
+
+/// Whether `c` is in the long stretch of scripts, Chinese and Korean among them, with no named character.
+@inline
+priv fn never_named(c: u64) -> bool { c >= 0x2b00 && c < 0xfb00 }
+
+/// Adds `pool[from..to]` with the characters that have a name as entities, preferring the entities that
+/// cover two of them. An `&` becomes one if `every_amp`, and otherwise only where it starts something that
+/// reads as a character reference, known or not.
+priv fn put_named(mut out: Sink, pool: str, from: u64, to: u64, every_amp: bool) {
+    let d: [u8] = pool
+    let i = from
+    while i < to {
+        let at = put_until(mut out, d, i, to)
+        if at == to { return }
         // Plain ASCII only takes part when a combining character follows it.
-        let next: u64 = if end < s.len() && s.byte(end) >= 0x80 { std.text.scalar_at(s, end).to_u64() } else { 0 }
-        let hit: Option<u64> = .None
-        let stop = end
-        if next != 0 {
-            hit = escape_name((c << 32) | next)
-            if hit is .Some(_) { stop = end + scalar_len(s.byte(end)) }
+        if at > i && d[at] >= 0x80 {
+            let c = char_at(d, at).to_u64()
+            if ends_pair(c) {
+                if escape_name((d[at - 1].to_u64() << 32) | c) is .Some(k) {
+                    out.len -= 1
+                    put_name(mut out, k)
+                    i = at + scalar_len(d[at])
+                    continue
+                }
+            }
         }
-        if hit is .None && (c >= 0x80 || c == '<' || c == '>' || (ampersand && c == '&')) {
-            hit = escape_name(c << 32)
-        }
-        if hit is .Some(k) {
-            out.push(s[from..i])
-            out.push("&")
-            out.push(ESCAPE_NAMES[ESCAPE_NAMES_AT[k].to_u64()..ESCAPE_NAMES_AT[k + 1].to_u64()])
-            out.push(";")
-            from = stop
-        }
-        i = stop
+        i = at
+        // One special character, and any others right after it.
+        while i < to && (d[i] >= 0x80 || i == at) { i = put_named_one(mut out, pool, i, to, every_amp) }
     }
-    out.push(s[from..s.len()])
-    out
 }
 
-/// Escapes the `&` of everything that reads as a character reference, known or not.
-priv fn escape_references(s: str) -> str {
-    let out = ""
-    let from: u64 = 0
-    let at: u64 = 0
-    while find_byte(s, at, '&') is .Some(amp) {
-        at = amp + 1
-        if reference_end(s, amp) is .Some(end) {
-            out.push(s[from..amp])
-            out.push("&amp;")
-            from = amp + 1
-            at = end
+/// `put_named` for the character at `at`, and the next if one entity covers both. Returns what is after.
+@inline
+priv fn put_named_one(mut out: Sink, pool: str, at: u64, to: u64, every_amp: bool) -> u64 {
+    let d: [u8] = pool
+    let c = char_at(d, at).to_u64()
+    let end = at + scalar_len(d[at])
+    if end < to && d[end] >= 0x80 {
+        let next = char_at(d, end).to_u64()
+        if ends_pair(next) {
+            if escape_name((c << 32) | next) is .Some(k) {
+                put_name(mut out, k)
+                return end + scalar_len(d[end])
+            }
         }
     }
-    out.push(s[from..s.len()])
-    out
+    if c == '&' && !every_amp && reference_end(pool, at, to) is .None {
+        put_byte(mut out, '&')
+        return end
+    }
+    if !never_named(c) {
+        if escape_name(c << 32) is .Some(k) {
+            put_name(mut out, k)
+            return end
+        }
+    }
+    put(mut out, d, at, end)
+    end
 }
 
-/// The offset after the `;` when `s` has something shaped like `&name;`, `&#1;` or `&#x1;` at `amp`.
-priv fn reference_end(s: str, amp: u64) -> Option<u64> {
+/// Adds the entity whose name is at `k` in `ESCAPE_NAMES`.
+@inline
+priv fn put_name(mut out: Sink, k: u64) {
+    put_byte(mut out, '&')
+    put(mut out, ESCAPE_NAMES, ESCAPE_NAMES_AT[k].to_u64(), ESCAPE_NAMES_AT[k + 1].to_u64())
+    put_byte(mut out, ';')
+}
+
+/// The offset after the `;` when `s` has something shaped like `&name;`, `&#1;` or `&#x1;` at `amp`, all
+/// of it before `end`.
+priv fn reference_end(s: str, amp: u64, end: u64) -> Option<u64> {
     let from = amp + 1
     let to = from
-    if peek(s, from) == '#' {
+    if from < end && peek(s, from) == '#' {
         let hex = peek(s, from + 1) == 'x' || peek(s, from + 1) == 'X'
         from += if hex { 2 } else { 1 }
         to = digits_end(s, from, hex)
     } else {
-        while to < s.len() && is_word(std.text.scalar_at(s, to)) { to += scalar_len(s.byte(to)) }
+        while to < end && is_word(std.text.scalar_at(s, to)) { to += scalar_len(s.byte(to)) }
     }
-    if to > from && peek(s, to) == ';' { .Some(to + 1) } else { .None }
+    if to > from && to < end && peek(s, to) == ';' { .Some(to + 1) } else { .None }
 }
 
 priv fn is_word(c: u32) -> bool { c == '_' || std.text.is_alphanumeric(std.text.Char(c)) }
@@ -246,11 +295,11 @@ priv fn is_word(c: u32) -> bool { c == '_' || std.text.is_alphanumeric(std.text.
 priv fn push_attr_value(mut out: Sink, value: str, e: Entities) {
     if find_byte(value, 0, '"') is .None {
         put_byte(mut out, '"')
-        escape_into(mut out, value, e)
+        escape_into(mut out, value, 0, value.len(), e)
         put_byte(mut out, '"')
     } else if find_byte(value, 0, '\'') is .None {
         put_byte(mut out, '\'')
-        escape_into(mut out, value, e)
+        escape_into(mut out, value, 0, value.len(), e)
         put_byte(mut out, '\'')
     } else {
         put_byte(mut out, '"')

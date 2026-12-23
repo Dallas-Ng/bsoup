@@ -655,10 +655,18 @@ priv fn each_string(s: Soup, n: Node, f: Span -> ()) {
         return
     }
     let texts = s.cells[n.at].texts
-    if inside(s, n.at) is .Some(range) {
-        // Every node in the range is in the tree, one after another.
-        for i in range.0..range.1 {
-            if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
+    if n.at < s.sorted && (n.at == 0 || s.gone.is_empty()) {
+        // The nodes inside are numbered one after another, but for those that were taken out.
+        let i = n.at + 1
+        let after = next_after(s, n.at, NIL)
+        let end = if after == NIL { s.sorted } else { after }
+        for k in 0..s.gone.len() + 1 {
+            let (from, to) = if k < s.gone.len() { s.gone[k] } else { (end, end) }
+            while i < from {
+                if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
+                i += 1
+            }
+            i = to
         }
         return
     }
@@ -679,12 +687,16 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
 
 /// All the text inside `n`, run together.
 pub fn Soup.text(s: Soup, n: Node) -> str {
-    // Most tags hold one string.
+    // Most tags hold one string, or a tag that does.
     let only = s.cells[n.at].first
-    if only != NIL && s.cells[only].next == NIL && s.cells[only].first == NIL {
-        return if collects(s.cells[n.at].texts, s.cells[only].kind) { data_at(s, only).to_owned() } else { "" }
+    while only != NIL && s.cells[only].next == NIL {
+        if !s.cells[only].kind.is_tag() {
+            return if collects(s.cells[n.at].texts, s.cells[only].kind) { data_at(s, only).to_owned() } else { "" }
+        }
+        only = s.cells[only].first
     }
-    let out = new_sink(if n.at == 0 { s.pool.len() / 8 } else { 32 })
+    if only == NIL && s.is_tag(n) { return "" }
+    let out = new_sink(if n.at == 0 { s.pool.len() / 2 } else { 96 })
     each_string(s, n) { held =>
         let (from, to) = bounds(held)
         put(mut out, s.pool, from, to)
@@ -702,14 +714,15 @@ pub struct TextOptions {
 
 /// The text inside `n`, joined as `options` says.
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
-    let out = ""
+    let out = if n.at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
     let first = true
     each_string(s, n) { held =>
         let t = text_at(s, held)
-        if !options.strip || skip_space(t, 0) < t.len() {
+        let kept = if options.strip { strip(t) } else { t }
+        if !options.strip || !kept.is_empty() {
             if !first { out.push(options.separator) }
             first = false
-            if options.strip { out.push(strip(t)) } else { out.push(t) }
+            out.push(kept)
         }
     }
     out

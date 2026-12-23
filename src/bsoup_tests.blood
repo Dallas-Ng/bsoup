@@ -324,6 +324,16 @@ test "siblings both ways after every kind of edit" {
     }
     let copy = s.copy_tree(ul)
     assert agrees(s, copy) && s.to_html(copy) == s.to_html(ul)
+    // Trees with more in them, from a page as it was parsed and from one with a hole in it.
+    let deep = Soup.parse("<div><p>1<b>2</b><i></i></p><p><u>3</u>4</p>5</div><p>6</p>")?
+    let div = got(deep.find_tag(deep.root(), "div"))?
+    for hole in ["b", "u"] {
+        for made in [deep.copy_tree(div), deep.adopt(Soup.parse(deep.to_html(div))?, div)] {
+            assert deep.to_html(made) == deep.to_html(div)
+            for n in deep.descendants(made) { assert agrees(deep, n) }
+        }
+        deep.extract(got(deep.find_tag(div, hole))?)
+    }
     for c in s.children(ul) {
         s.decompose(c)
         assert agrees(s, ul)
@@ -414,5 +424,167 @@ test "finds one class among several" {
     let s = Soup.parse("<a class='ab a b'></a><b class='abc'></b><i class=''></i>")?
     for (class, found) in [("a", 1u64), ("b", 1), ("ab", 1), ("abc", 1), ("bc", 0), ("a b", 0), ("ab a b", 1), ("ab a b c", 0)] {
         assert s.find_all(s.root(), Filter.any().with_class(class)).len() == found
+    }
+}
+
+/// `Entities.Html` or `Html5`, a character at a time.
+priv fn plain_named(text: str, names: std.BTreeMap<u64, u64>, every_amp: bool) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let end = i + scalar_len(text.byte(i))
+        let c = std.text.scalar_at(text, i).to_u64()
+        let next: u64 = if end < text.len() { std.text.scalar_at(text, end).to_u64() } else { 0 }
+        let pair = if next >= 0x80 { names.get_cloned((c << 32) | next) ?? NOWHERE } else { NOWHERE }
+        let one = names.get_cloned(c << 32) ?? NOWHERE
+        if c == '&' && !every_amp && reference_end(text, i, text.len()) is .None { one = NOWHERE }
+        let k = if pair != NOWHERE { pair } else { one }
+        if k == NOWHERE {
+            out.push(text[i..end])
+        } else {
+            out.push("&${ESCAPE_NAMES[ESCAPE_NAMES_AT[k].to_u64()..ESCAPE_NAMES_AT[k + 1].to_u64()]};")
+        }
+        i = if pair != NOWHERE { end + scalar_len(text.byte(end)) } else { end }
+    }
+    out
+}
+
+test "named entities, wherever they fall" {
+    let names: std.BTreeMap<u64, u64> = std.BTreeMap.new()
+    for k in 0..ESCAPE_KEYS.len() { names.insert(ESCAPE_KEYS[k], k) }
+    let bits = ["a", " and some more words that fill a step", "=\u{20e5}", "<\u{20d2}", "<", ">\u{338}", "é", "&", "&eacute;", "&é;", "&#12;", "&#x", "Привет", "中文", "\u{205f}\u{200a}", "\u{2242}\u{338}", "\u{1d538}", "\u{338}", "="]
+    for a in bits {
+        for b in bits {
+            for c in ["", "x", "é", "&lt;", "\u{338}", "\u{20e5}"] {
+                let text = "$a$b$c"
+                assert Entities.Html.escape(text) == plain_named(text, names, true)
+                assert Entities.Html5.escape(text) == plain_named(text, names, false)
+            }
+        }
+    }
+    // What `escape_name` and the tests before it take for granted about the table.
+    for k in 0..ESCAPE_KEYS.len() {
+        let key = ESCAPE_KEYS[k]
+        assert escape_name(key) == .Some(k)
+        assert !never_named(key >> 32) && ((key & 0xffffffff) == 0 || ends_pair(key & 0xffffffff))
+        assert (key & 0xffffffff) == 0 || (key >> 32) != '&' && (key >> 32) != ';' && (key >> 32) != '"'
+    }
+    for c in 0..0x3000u64 {
+        if escape_name(c << 32) is .Some(k) { assert ESCAPE_KEYS[k] == c << 32 }
+    }
+}
+
+test "printing with named entities" {
+    let s = Soup.parse("<a b=\"1\" c=\"é&quot;'\" d=\"\" class=\"\" é=\"ü\">\u{a0}x\u{a0}</a><b z=\"&amp;lt; ok\" y=\"&\"> \u{2003}</b>")?
+    let root = s.root()
+    let want = "<a b=\"1\" c=\"&eacute;&quot;'\" class=\"\" d=\"\" é=\"&uuml;\">&nbsp;x&nbsp;</a><b y=\"&amp;\" z=\"&amp;lt; ok\"> &emsp;</b>"
+    assert s.decode(root, DecodeOptions { formatter: Formatter.html() }) == want
+    let short = "<a b=\"1\" c=\"&eacute;&quot;'\" class=\"\" d é=\"&uuml;\">&nbsp;x&nbsp;</a><b y=\"&\" z=\"&amp;lt; ok\"> &emsp;</b>"
+    assert s.decode(root, DecodeOptions { formatter: Formatter.html5() }) == short
+    assert s.prettify_with(got(s.query_one("b")?)?, Formatter.html()) == "<b y=\"&amp;\" z=\"&amp;lt; ok\">\n &emsp;\n</b>\n"
+    assert s.prettify(root).ends_with("\">\n x\n</a>\n<b y=\"&amp;\" z=\"&amp;lt; ok\">\n</b>\n")
+    let odd = Soup.parse("<!DOCTYPE html>\n<p><!-- a --> \u{a0}b <pre> c </pre>")?
+    assert odd.prettify(odd.root()) == "<!DOCTYPE html>\n<p>\n <!-- a -->\n b\n <pre> c </pre>\n</p>\n"
+}
+
+test "encodings, at every place in a step" {
+    let codes: [(str, bool); 2] = [("utf-16le", false), ("utf-16be", true)]
+    for n in 0..70u64 {
+        for odd in ["é", "ю", "中", "\u{1f600}", "\u{ffff}"] {
+            let text = "${std.text.repeat("x", n)}$odd${std.text.repeat("yz", 20)}$odd"
+            for code in codes {
+                let units: Vec<u8> = []
+                for c in text.chars() {
+                    let all: Vec<u32> = if c < 0x10000 { [c] } else { [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] }
+                    for u in all { if code.1 { units.push_u16_be(u.to_u16()) } else { units.push_u16_le(u.to_u16()) } }
+                }
+                assert decode_markup(units, .Some(code.0.clone()), [])?.text == text
+                let s = Soup.new()
+                s.append(s.root(), s.new_string(text))?
+                assert s.encode(s.root(), code.0, DecodeOptions {})? == units
+                // A half that is missing, and one byte too many.
+                units.push_byte(0)
+                assert !decode_markup(units, .Some(code.0.clone()), ["utf-8", "windows-1252"])?.text.is_empty()
+            }
+        }
+        let s = Soup.parse("${std.text.repeat("x", n)}é中ю")?
+        let plain = std.text.repeat("x", n)
+        assert s.encode(s.root(), "windows-1252", DecodeOptions {})? == with_byte("${plain}?&#20013;&#1102;", 0xe9)
+        assert s.encode(s.root(), "koi8-r", DecodeOptions {})? == with_byte("${plain}&#233;&#20013;?", 0xc0)
+        let bytes: Vec<u8> = []
+        bytes.push_str(plain)
+        bytes.push_byte(0xc0)
+        assert decode_markup(bytes, .Some("koi8-r"), [])?.text == "${plain}ю"
+        let mixed: Vec<u8> = []
+        mixed.push_byte(0x93)
+        mixed.push_str("${plain}é中")
+        mixed.push_byte(0x81)
+        mixed.push_byte(0x94)
+        let want: Vec<u8> = []
+        want.push_str("“${plain}é中")
+        want.push_byte(0x81)
+        want.push_str("”")
+        assert detwingle(mixed) == want
+    }
+}
+
+/// `text` as bytes, with `b` for each `?`.
+priv fn with_byte(text: str, b: u8) -> Vec<u8> {
+    let d: [u8] = text
+    [if x == '?' { b } else { x } for x in d]
+}
+
+test "bytes that promise an encoding stay fast" {
+    for bit in ["<meta ", "<meta charset=", "charset=", "<meta charset", "< "] {
+        let markup = "<meta ${std.text.repeat(bit, 400000)}"
+        let d: [u8] = markup
+        assert (decode_markup(d, .None, [])?.declared is .Some(_)) == (bit == "<meta charset=")
+    }
+    let named = "<meta a><meta <meta b=<meta charset=koi8-r charset=\"utf-8\"><p>"
+    let d: [u8] = named
+    assert decode_markup(d, .None, [])?.declared == .Some("utf-8")
+}
+
+test "copies of part of a tree" {
+    let s = Soup.parse("<i>0</i><div id=d><p a=1>x<b>y</b></p><!--c--><hr></div><i>1</i>")?
+    let div = got(s.query_one("#d")?)?
+    let html = s.to_html(div)
+    let twin = s.copy_tree(div)
+    assert s.to_html(twin) == html && s.parent(twin) is .None && s.next_sibling(twin) is .None
+    // Once more, now that the numbers don't follow the tree.
+    s.append(div, got(s.query_one("i")?)?)?
+    let other = Soup.parse("<u>z</u>")?
+    for n in [s.copy_tree(div), s.copy_tree(got(s.query_one("p")?)?), s.copy_tree(got(s.first_child(div))?)] {
+        assert s.same_tree(n, n) && s.parent(n) is .None
+        let moved = other.adopt(s, n)
+        assert other.to_html(moved) == s.to_html(n) && other.position(moved) is .None
+        assert other.descendants(moved).len() == s.descendants(n).len()
+    }
+    assert s.to_html(s.copy_tree(div)) == s.to_html(div) && s.to_html(twin) == html
+    s.decompose(div)
+    assert s.is_decomposed(div) && s.to_html(s.root()) == "<i>1</i>" && s.to_html(twin) == html
+}
+
+test "edits deep down stay fast" {
+    let deep = Soup.parse(std.text.repeat("<i>", 100000))?
+    let at = Node { at: last_inside(deep, 0) }
+    for _ in 0..100000u64 { let _ = deep.append_text(at, "x")? }
+    assert deep.text(at).len() == 100000
+    let top = got(deep.first_child(deep.root()))?
+    assert (try { deep.append(at, top)?; false } catch { e => e == EditError.Cycle })
+}
+
+test "text after tags are taken out" {
+    let html = "a<p>b<i>c</i><script>no</script>d</p><!--e--><ul><li>f<b>g</b><li>h</ul><i>i</i>j<b></b>"
+    let orders: [[u64; 8]; 4] = [[0, 1, 2, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 0, 7, 1, 3, 6, 4], [4, 0, 6, 1, 7, 3, 5, 2]]
+    for order in orders {
+        let s = Soup.parse(html)?
+        let all = s.query("*")?
+        assert s.text(s.root()) == "abcdfghij"
+        for k in order {
+            s.extract(all[k])
+            for n in all { assert s.text(n) == s.text_of(n, if s.name(n) == "script" { [.Script] } else { [.Text] }) }
+            assert s.text(s.root()) == s.text_of(s.root(), [.Text])
+        }
     }
 }

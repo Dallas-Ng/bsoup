@@ -35,6 +35,8 @@ priv struct Matcher {
     // otherwise need tables as long as the document.
     far: Map<(u64, u32), u32> = Map.new()
     covers: Vec<Cover> = []
+    // The last answer of `holds_once`.
+    last: Answer = Answer {}
     // For `narrow`, to use again.
     spots: Vec<u64> = []
     texts: Vec<TextIndex> = []
@@ -47,6 +49,14 @@ priv struct Matcher {
     select_of: Map<u32, u32> = Map.new()
     options: Vec<Map<u32, bool>> = []
     options_of: Map<u32, u64> = Map.new()
+}
+
+/// What the notes would say about the node at `at`.
+@derive(Copy)
+priv struct Answer {
+    id: u64 = 0
+    at: u32 = NIL
+    answer: u32 = 0
 }
 
 /// How far a walk over the tags that match one part of the selector has got, for finding which tags
@@ -664,11 +674,15 @@ priv fn relation_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 
 /// `holds`, remembered, for a parent that each of its children asks about.
 priv fn holds_once(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    let known = recall(m, c.id, at)
-    if known != 0 { return known == YES }
-    let yes = holds(mut m, s, at, c)
-    remember(mut m, c.id, at, if yes { YES } else { NO })
-    yes
+    if m.last.at == at && m.last.id == c.id { return m.last.answer == YES }
+    let answer = recall(m, c.id, at)
+    if answer == 0 { answer = if holds(mut m, s, at, c) { YES } else { NO } }
+    // The next to ask is nearly always another child, so the notes can wait for one that isn't. A
+    // search of a small tag often never needs them.
+    let last = m.last
+    if last.at != NIL { remember(mut m, last.id, last.at, last.answer) }
+    m.last = Answer { id: c.id, at, answer }
+    answer == YES
 }
 
 priv fn along(s: Soup, at: u32, r: Relation) -> u32 {

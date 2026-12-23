@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   check:
-    # The demo in site/ uses Blood's UI package, which needs nothing extra on macOS.
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -27,7 +26,6 @@ jobs:
           pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
           python tools/conformance.py --cases 20000
   linux:
-    # The library and its examples. The demo's UI package needs graphics libraries here.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

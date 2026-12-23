@@ -131,8 +131,7 @@ Agreement.
 
 ## Blood 0.0.19
 
-The built landing page has Blood's UI packages and browser host in it. The library doesn't.
-`tools/build_site.py` changes the host's font names.
+The built landing page has parts of Blood's standard library in it, compiled into `live.wasm`.
 
 ```text
 MIT License

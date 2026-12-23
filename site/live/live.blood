@@ -58,7 +58,25 @@ pub fn live_show(handle: u64, limit: u32) -> u32 {
     s.out.len().to_u32()
 }
 
-/// Copies what `live_show` wrote, or the reason `live_find` gave.
+/// Writes out where the matches are, each as how many tags come before it on the page, with spaces
+/// between them. Returns how many bytes that is.
+@export("live_places")
+pub fn live_places(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let places: Vec<str> = []
+    let tags: u64 = 0
+    for n in s.soup.descendants(s.soup.root()) {
+        if places.len() == s.found.len() { break }
+        // Matches are in page order.
+        if s.found[places.len()] == n { places.push("$tags") }
+        if s.soup.is_tag(n) { tags += 1 }
+    }
+    s.out = std.text.join(places, " ")
+    s.out.len().to_u32()
+}
+
+/// Copies what `live_show` or `live_places` wrote, or the reason `live_find` gave.
 @export("live_read")
 pub fn live_read(handle: u64, mut out: [u8]) -> u32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
@@ -126,6 +144,7 @@ test "finds, shows and refuses" {
     let out: Vec<u8> = Vec.zeroed_u8(live_show(h, 9).to_u64())
     assert live_read(h, mut out) == out.len().to_u32()
     assert std.bytes.to_str(out)? == "h2\t\tA b\na\t/x\tX\n"
+    assert live_places(h) == 3 && live_read(h, mut out) == 3 && std.bytes.to_str(out)?.starts_with("0 2")
     assert live_find(h, std.bytes.of_str("a:nope")) == -1
     assert live_show(h, 9) > 0
     assert live_close(h) && !live_close(h)

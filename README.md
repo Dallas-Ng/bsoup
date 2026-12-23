@@ -6,10 +6,10 @@ get back a tree you can search, edit and print.
 `bsoup` is a port of Python's [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/) and
 its CSS selector engine, [Soup Sieve](https://github.com/facelessuser/soupsieve). It builds the same
 tree from the same markup, because it follows the same rules for mending it, and it is compared with
-the Python original on random documents. It is written only in Blood and asks for no capabilities, so
+the Python original on [100,000s of random documents](docs/testing.md). It is written only in Blood and asks for no capabilities, so
 it can't touch your files or the network.
 
-The [landing page](https://dallas-ng.github.io/bsoup/) has a live demo that runs in your browser.
+The [landing page](https://dallas-ng.github.io/bsoup/) runs `bsoup` in your browser, on itself or on a page you choose.
 
 This is an independent port, not made or endorsed by the authors of Beautiful Soup.
 
@@ -51,6 +51,7 @@ This prints `the docs: /docs`.
 - [Coming from Python](docs/from-python.md): what each call is here, and what differs
 - [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
 - [Examples](examples): short programs, run with `blood run examples.links.main` in this repository
+- [Testing](docs/testing.md): how it is compared with Beautiful Soup, and how to run that yourself
 - [Benchmarks](docs/benchmarks.md): every figure, how it was measured, and what it doesn't show
 
 ## Benchmarks
@@ -90,6 +91,17 @@ The same page in other libraries:
 
 `*`: another answer than Beautiful Soup's, from another tree or other rules for text.
 <!-- /figures -->
+
+## Tested against Beautiful Soup
+
+A script makes up random, broken pages, gives each to Beautiful Soup and to `bsoup`, and compares the
+answers exactly: 100,000 cases each for parsing, selectors, searches, edits and encodings.
+
+```sh
+.venv/bin/python tools/conformance.py
+```
+
+[Testing](docs/testing.md) says how to set it up, what it compares, and what it can't show.
 
 ## Status
 

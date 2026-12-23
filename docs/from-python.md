@@ -29,7 +29,8 @@ becomes a call on the `Soup` with that tag: `tag.parent` is `s.parent(tag)`.
 
 ## Differences
 
-The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5.
+The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [Testing](testing.md)
+says how the two are compared.
 
 - There is one parser, the `html.parser` one. There is no lxml, html5lib or XML mode.
 - Newer releases of Python read unclosed scripts and comments differently from 3.12.5.

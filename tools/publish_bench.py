@@ -74,7 +74,7 @@ def chart(figures, unit, more, less):
         words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
         value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
         rows += (f'          <li class="lib{kind}"><span class="who">{name} <i>{language}</i></span>'
-                 f'<span class="bar" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
+                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
@@ -89,15 +89,16 @@ def page(real):
         tabs += f'        <button type="button" role="tab" id="t-{job}" aria-controls="p-{job}" aria-selected="{str(k == 0).lower()}"{off}><span>{name}</span></button>\n'
         panels += (f'      <div role="tabpanel" id="p-{job}" aria-labelledby="t-{job}"{"" if k == 0 else " hidden"}>\n'
                    + (chart(figures, "MB", "more", "less") if job == "memory" else chart(figures, "ms", "slower", "faster")) + "      </div>\n")
-    return f'''    <div class="top">
+    return f'''    <div class="about stay">
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
-      <p class="lead">Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
+      <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
+      <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of {len(real['ns']['bsoup'])} runs.</p>
+      <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark, and what it doesn’t show</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">
 {tabs}      </div>
 {panels}    </div>
-    <p class="note">bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of {len(real['ns']['bsoup'])} runs. <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">See how it was measured, and a 50 MB page</a>.</p>
 '''
 
 

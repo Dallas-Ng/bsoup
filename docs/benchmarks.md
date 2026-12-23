@@ -125,7 +125,8 @@ doesn't take that selector.
 
 - **The answers are checked.** `bsoup` and Beautiful Soup with `html.parser` have to give the same
   number of nodes, matches and bytes at every step, and exactly the same text, HTML and indented HTML,
-  or the script stops without printing a figure.
+  or the script stops without printing a figure. [Testing](testing.md) says how the answers are compared
+  on many more pages.
 - **Each run is a new process,** and the library that goes first changes from run to run.
 - **Everyone warms up** for two seconds on a small page, so Java and JavaScript are timed after their
   compilers have worked.

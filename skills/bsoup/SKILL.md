@@ -91,3 +91,5 @@ Name them in the function's `fails { ... }`.
 
 For a call that isn't here, see
 [Coming from Python](https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md).
+How its answers are checked against Beautiful Soup is in
+[Testing](https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md).

@@ -62,10 +62,12 @@ function find(css) {
 const run = (html, css) => ({ ...parse(html), ...find(css) })
 
 const ready = start()
-onmessage = async ({ data: { id, html, css } }) => {
+onmessage = async ({ data: { id, html, css, places } }) => {
   try {
     await ready
-    postMessage({ id, ...(html == null ? find(css) : run(html, css)) })
+    const got = html == null ? find(css) : run(html, css)
+    if (places && got.count > 0) got.places = read(wasm.live_places(handle) >>> 0).split(' ').map(Number)
+    postMessage({ id, ...got })
   } catch (error) {
     postMessage({ id, problem: error.message, broken: error instanceof WebAssembly.RuntimeError })
   }

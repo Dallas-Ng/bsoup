@@ -15,8 +15,8 @@ priv fn entity_index(name: str) -> Option<u64> {
     .None
 }
 
-/// The text of the entities that most references name, all of which HTML5 also knows without a semicolon.
-/// Empty for any other.
+/// The text of the entities that most references name, which saves searching for them. Empty for any
+/// other.
 @inline
 priv fn common_entity(name: str) -> str {
     match name {
@@ -25,6 +25,15 @@ priv fn common_entity(name: str) -> str {
         "gt" => ">"
         "quot" => "\""
         "nbsp" => "\u{a0}"
+        "apos" => "'"
+        "copy" => "©"
+        "ndash" => "–"
+        "mdash" => "—"
+        "lsquo" => "‘"
+        "rsquo" => "’"
+        "ldquo" => "“"
+        "rdquo" => "”"
+        "hellip" => "…"
         _ => ""
     }
 }

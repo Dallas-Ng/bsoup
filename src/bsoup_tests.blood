@@ -271,3 +271,44 @@ test "searches still find what is left after tags are taken out" {
     s.append(got(s.query_one("div")?)?, all[0])?
     assert ids(s, s.query("i")?) == "4 1 5" && s.text(root) == ""
 }
+
+test "the entities known without a search are those of the table" {
+    let quick = 0u64
+    for k in 0..ENTITY_BARE.len() {
+        let known = common_entity(ENTITY_NAMES[ENTITY_NAMES_AT[k].to_u64()..ENTITY_NAMES_AT[k + 1].to_u64()])
+        if known == "" { continue }
+        let text = ""
+        push_entity(mut text, k)
+        assert known == text
+        quick += 1
+    }
+    assert quick == 14
+}
+
+test "tags and attributes read alike the first time, again, and near the end of the page" {
+    // The first eight bytes of a name, and whether it was seen before, decide how it is read. So does
+    // how much of the page is left.
+    let after = std.text.repeat("long enough to read in steps ", 8)
+    let tags = [
+        "<b>", "<b >", "<abcdef>", "<abcdefg>", "<abcdefgh>", "<abcdefghi>", "<B>", "<b\u{0}>", "<b\u{0} c=\"1\">", "<b\n>", "<b/>", "<br/>", "<br />", "<é>",
+        "<b a=\"1\">", "<b abcdef=\"1\">", "<b abcdefg=\"1\">", "<b abcdefgh=\"1\">", "<b data-mw-x=\"1\" data-mw-y=\"2\">", "<b data-é=\"1\">",
+        "<b abcdefgh1abcdefgh=\"1\" abcdefgh2abcdefgh=\"2\">", "<b A=\"1\" a=\"2\">", "<b a=\"1\" b=\"2\" a=\"3\">", "<b a='1' a=\"2\"c=\"3\">",
+        "<b a\u{0}=\"1\">", "<b a=\"\" b=\"&\" c=\"&lt;\">", "<b a=\"x\" >", "<b a=\"x\"/>", "<b a=\"x\"  b=\"y\">", "<b a=\"x\"\u{a0}b=\"y\">", "<b a=\"x\" é=\"y\">",
+        "<b class=\"a b\">", "<b class=\" a\">", "<b class=\"abcdefg h\">", "<b class=\"abcdefg  h\">", "<b class=\"abcdefgh  i\">", "<b class=\"abcdefgh \">",
+        "<b class=\"abcdefg\th\">", "<b class=\"abcdéfgh i  j\">", "<b class=\"\">", "<a rel=\"x  y\">", "<b rel=\"x  y\">",
+        "<b a=\"${std.text.repeat("x", 31)}\" b=\"${std.text.repeat("x", 32)}&${std.text.repeat("y", 40)}\" c=\"${std.text.repeat("z", 70)}\">"
+    ]
+    for tag in tags {
+        let open = Soup.parse(tag)?
+        let end = "</${open.name(got(open.first_child(open.root()))?)}>"
+        let once = Soup.parse("$tag$end")?
+        let html = once.to_html(once.root())
+        let twice = Soup.parse("$tag$end$tag$end$after")?
+        assert twice.to_html(twice.root()) == "$html$html$after"
+    }
+}
+
+test "an end tag that names the document closes nothing" {
+    let s = Soup.parse("<b>x</b></[document]>y")?
+    assert s.to_html(s.root()) == "<b>x</b><!--[document]-->y"
+}

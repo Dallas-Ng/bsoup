@@ -79,8 +79,8 @@ priv struct Writer {
 /// comes a step of indentation alone.
 priv struct Lines {
     text: std.bytes.Bytes
-    // The name in each slot.
-    names: [u32; 64] = [NIL; 64]
+    // For each slot the name, and below it how long `<name>` is. That is 0 if its lines can't be used.
+    slots: [u64; 64] = [NOWHERE; 64]
     // How many bytes `Formatter.indent` has.
     indent: u64
 }
@@ -101,18 +101,21 @@ priv fn fill_margin(mut l: Lines, at: u64, indent: str) {
     for i in 0..STEP { l.text.set(at + STEP - 1 - i, indent.byte(l.indent - 1 - i % l.indent)) }
 }
 
-/// Where the lines for `name` are, or `NOWHERE` if they are too long.
+/// Gets the slot of `name` ready, and returns how long `<name>` is, or 0 if it can't have a ready line.
 @inline
 priv fn lines_of(mut l: Lines, s: Soup, name: u32, indent: str) -> u64 {
-    let slot = name.to_u64() % LINE_SLOTS
-    if l.names[slot] == name { slot * SLOT } else { make_lines(mut l, s, name, indent) }
+    let slot = l.slots[name.to_u64() % LINE_SLOTS]
+    if slot >> 32 == name.to_u64() { slot & 0xffffffff } else { make_lines(mut l, s, name, indent) }
 }
 
 @inline(never)
 priv fn make_lines(mut l: Lines, s: Soup, name: u32, indent: str) -> u64 {
     let half = s.tag_names.texts[name.to_u64()].len() + 2
-    if half + 2 > STEP { return NOWHERE }
     let slot = name.to_u64() % LINE_SLOTS
+    if half + 2 > STEP || s.tags[name.to_u64()].keeps_space {
+        l.slots[slot] = name.to_u64() << 32
+        return 0
+    }
     let at = slot * SLOT
     let mark = s.tags[name.to_u64()].mark.to_u64()
     for side in 0..2u64 {
@@ -121,20 +124,21 @@ priv fn make_lines(mut l: Lines, s: Soup, name: u32, indent: str) -> u64 {
         l.text.copy_from_slice(from + STEP, s.pool, mark + side * half, half + side)
         l.text.set(from + STEP + half + side, '\n')
     }
-    l.names[slot] = name
-    at
+    l.slots[slot] = (name.to_u64() << 32) | half
+    half
 }
 
 /// Writes the line of a tag without attributes, if it is a usual one, or of a tag's end when `closing` is 1.
 @inline
+@overflow(wrap)
 priv fn write_ready(mut w: Writer, s: Soup, c: Cell, f: Formatter, level: u64, closing: u64) -> bool {
     let width = level * w.lines.indent
     if width > STEP || w.literal != NIL || !(c.kind is .Tag) || c.rest >= PREFIXED { return false }
-    let at = lines_of(mut w.lines, s, c.name, f.indent)
-    if at == NOWHERE { return false }
-    let n = width + s.tag_names.texts[c.name.to_u64()].len() + 3 + closing
+    let half = lines_of(mut w.lines, s, c.name, f.indent)
+    if half == 0 { return false }
     make_room(mut w.out, STEP * 2)
-    put_pair(mut w.out, w.lines.text, at + closing * STEP * 2 + STEP - width, n)
+    let at = c.name.to_u64() % LINE_SLOTS * SLOT + closing * STEP * 2 + STEP
+    put_pair(mut w.out, w.lines.text, at - width, width + half + 1 + closing)
     true
 }
 
@@ -221,7 +225,7 @@ priv fn write_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whole: b
 @inline
 priv fn open_line(mut w: Writer, s: Soup, at: u32, o: DecodeOptions) {
     let c = s.cells[at]
-    if s.tags[c.name.to_u64()].keeps_space || !write_ready(mut w, s, c, o.formatter, w.level, 0) {
+    if !write_ready(mut w, s, c, o.formatter, w.level, 0) {
         write_part(mut w, s, at, o, .Open)
         return
     }
@@ -446,7 +450,9 @@ priv struct Run {
 
 @inline
 priv fn write_attr(mut out: Sink, mut run: Run, s: Soup, a: AttrCell, o: DecodeOptions) {
-    if a.written > 0 && a.form <= LIST && !(o.formatter.empty_attrs_as_names && a.text.len == 0) && names_print_as_written(s, o.formatter.entities) {
+    // `Minimal` leaves such names and values as they are. The others may have more to do.
+    let usual = o.formatter.entities is .Minimal || names_print_as_written(s, o.formatter.entities)
+    if a.written > 0 && a.form <= LIST && usual && (a.text.len > 0 || !o.formatter.empty_attrs_as_names) {
         let (at, end) = bounds(a.text)
         let from = at - a.written.to_u64()
         if from != run.to {

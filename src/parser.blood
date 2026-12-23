@@ -68,6 +68,8 @@ priv struct Tally {
     // is too long.
     end: u64 = 0
     end_bits: u64 = 0
+    // Whether it changes nothing about the text inside it.
+    is_plain: bool
     // How long the whole end tag is.
     end_len: u64
 }
@@ -115,7 +117,7 @@ priv fn Builder.tallied(mut b: Builder, name: view str) -> u32 {
     let id = tag_name_id(mut b.soup, name)
     while b.tallies.len() <= id.to_u64() {
         let text: view str = b.soup.tag_names.texts[b.tallies.len()]
-        let tally = Tally { end_len: text.len() + 3 }
+        let tally = Tally { end_len: text.len() + 3, is_plain: container_kind(text) is .Text && text != "pre" && text != "textarea" }
         if text.len() < 8 {
             tally.end = first_bytes(text) | (GREATER << (text.len() * 8))
             tally.end_bits = 0xffffffffffffffff >> (56 - text.len() * 8)
@@ -287,7 +289,13 @@ priv fn Builder.closes_last(mut b: Builder, d: [u8], i: u64) -> Option<u64> {
         if d[(i + 2)..(end - 1)] != want { return .None }
     }
     if tally.closed_void > 0 { return .None }
-    b.close_tag(name)
+    if tally.is_plain {
+        b.flush(.Text)
+        b.stack.truncate(b.stack.len() - 1)
+        b.tallies[name.to_u64()].open -= 1
+    } else {
+        b.close_tag(name)
+    }
     .Some(end)
 }
 
@@ -844,8 +852,8 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let from = p.build.soup.attrs.len()
     p.tag += 1
     loop {
-        k = p.usual_attrs(d, k)
-        if k >= d.len() || d[k] == '>' { break }
+        if k < d.len() && d[k] > '>' { k = p.usual_attrs(d, k) }
+        if k >= d.len() || d[k] == '>' || d[k] == '/' { break }
         let a = usual_attr(src, k)
         if a.end == 0 {
             let .Some(found) = attr_at(src, k) else { break }

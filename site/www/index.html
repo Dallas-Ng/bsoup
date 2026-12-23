@@ -115,9 +115,9 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .flow .in i { background: linear-gradient(90deg, #eceef11f 1px, transparent 1px) 0 0 / 25% 100%, #eceef114; border: solid #8b919c; border-width: 0 1px }
 .flow .in:last-child i { border-bottom-width: 1px }
 
-.chart { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.chart { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
 .lib { display: grid; grid-template-columns: 196px minmax(0, 1fr) 104px; gap: 16px; align-items: center; min-height: 42px }
-.who { font-weight: 550; line-height: 1.25 } .who a:not(:hover) { text-decoration-color: var(--edge) } .who i { display: block; font-style: normal; font-weight: 400; font-size: 14px; color: var(--soft) }
+.who { font-weight: 550; line-height: 1.25 } .who a { padding-block: 4px } .who a:not(:hover) { text-decoration-color: var(--edge) } .who i { display: block; font-style: normal; font-weight: 400; font-size: 14px; color: var(--soft) }
 .bar-of { display: flex; align-items: center; gap: 10px; white-space: nowrap }
 .bar-of::before { content: ""; height: 22px; flex: 0 0 auto; width: calc((100% - 80px) * var(--of)); min-width: 3px; background: #4a4f59 }
 .bar-of b { font-weight: 550 } .than { color: var(--soft); font-size: 15px; text-align: right }
@@ -183,7 +183,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
   .fix code { padding-left: 62px } .fix code::before { margin-left: -62px }
   .tabs { gap: 0 16px } .tabs button { font-size: 13px; letter-spacing: 0 }
   thead { display: none } tr { display: grid; grid-template-columns: 1fr auto; padding: 14px 0; border-top: 1px solid var(--line) } tr:last-child { border-bottom: 1px solid var(--line) } th, td, tr:last-child > * { padding: 0; border: 0 } td:nth-child(2) { grid-column: 1 / -1; grid-row: 2 }
-  .job td:last-child { width: auto; white-space: nowrap } .job code { font-size: 14px } .steps li { padding-left: 32px } .steps li > .copy { margin-left: -32px }
+  .job td:last-child { width: auto; white-space: nowrap } .job code { font-size: 14px } .steps li { padding-left: 32px } .steps li > .copy { margin-left: -32px } .steps .blood { white-space: pre } .steps pre:has(.blood) { overflow-x: auto }
   .next { grid-template-columns: minmax(0, 1fr) } .next a { min-height: 0 }
   .trip { width: calc(100% - 24px) } .trip p { flex: 1; min-width: 0; padding: 0 4px 0 8px } .trip code { display: none }
   .lists { grid-template-columns: 1fr 1fr } .lists a { padding: 10px 0 }
@@ -825,7 +825,7 @@ for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => {
 
 // Scraping another page.
 const ask = scraper()
-let page, turn = 0
+let page, turn = 0, typing, busy = false
 const say = text => { $('told').textContent = text }
 const now = () => performance.timeOrigin + performance.now()
 
@@ -833,6 +833,10 @@ const now = () => performance.timeOrigin + performance.now()
 async function scrape(get, last = 'Download it') {
   const mine = ++turn
   const pressed = now()
+  // A selector still being typed goes with this scrape, not before it.
+  clearTimeout(typing)
+  busy = true
+  press()
   const steps = []
   const step = name => steps.push({ name, to: now() })
   $('report').classList.add('old')
@@ -842,15 +846,20 @@ async function scrape(get, last = 'Download it') {
     step(last)
     if (mine !== turn) return
     say('Reading it')
-    const got = await ask({ html, css: $('css').value })
+    const css = $('css').value
+    const got = await ask({ html, css })
     if (mine !== turn) return
+    busy = false
     page = got.parsed ? got : undefined
     report(got, pressed, steps)
     // On to the results, unless the visitor has gone to read something else.
     const { top, bottom } = $('scrape').getBoundingClientRect()
     if (!got.problem && top < innerHeight && bottom > 0) $('report').scrollIntoView()
+    // The visitor chose another selector in the meantime.
+    if (css !== $('css').value) again()
   } catch (error) {
     if (mine !== turn) return
+    busy = false
     page = undefined
     $('report').hidden = true
     say(error.message)
@@ -883,6 +892,12 @@ function list(got) {
 function report(got, pressed, steps) {
   $('report').classList.remove('old')
   $('report').hidden = !page
+  if (got.problem && steps) {
+    // What is on show belongs to an earlier page.
+    $('report').hidden = true
+    $('sum').replaceChildren()
+    $('flow').replaceChildren()
+  }
   if (got.problem) return say(page ? `That selector doesn’t work: ${got.problem}` : got.problem)
   say('')
   list(got)
@@ -934,7 +949,8 @@ function bar({ name, from, to, ours, kind }, start, whole, later = false) {
 const press = () => { for (const b of document.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === $('css').value.trim()) }
 async function again() {
   press()
-  if (!page) return
+  // A scrape that is under way reads the selector itself.
+  if (!page || busy) return
   const mine = ++turn
   const got = await ask({ css: $('css').value })
   if (mine !== turn) return
@@ -945,6 +961,7 @@ async function again() {
 
 async function download(where, step) {
   let address = where.trim()
+  if (!address) throw new Error('Name an article, or paste an address.')
   const wiki = address.match(/^https?:\/\/([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/)
   const isAddress = /^https?:\/\//.test(address) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(address)
   if (wiki) address = `https://${wiki[1]}.wikipedia.org/api/rest_v1/page/html/${wiki[2].replaceAll('/', '%2F')}`
@@ -985,7 +1002,6 @@ for (const b of document.querySelectorAll('[data-css]')) b.onclick = () => {
   $('css').value = b.dataset.css
   again()
 }
-let typing
 $('css').oninput = () => {
   clearTimeout(typing)
   typing = setTimeout(again, 200)

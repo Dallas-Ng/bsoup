@@ -33,6 +33,9 @@ The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [
 says how the two are compared.
 
 - There is one parser, the `html.parser` one. There is no lxml, html5lib or XML mode.
+- Markup over 1 GB fails with `ParseError`.
+- A document keeps the text that edits replace until the document itself goes, so one that is edited
+  for a very long time grows.
 - Newer releases of Python read unclosed scripts and comments differently from 3.12.5.
 - Regular expressions use the syntax of Blood's `regex` package.
 - Bytes in a multi-byte East Asian charset, such as Shift JIS or GB2312, fail with

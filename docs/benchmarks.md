@@ -133,6 +133,8 @@ doesn't take that selector.
 - **The figure is a median, not a best.** Each step is repeated until it has taken half a second, up to
   25 times. The table has the median of all the runs. "Largest spread" is the gap between a library's
   fastest and slowest run, for the step where that was widest.
+- **Both compiled the same way.** `bsoup` is built with `--release --lto full --opt 3`, and the Rust
+  library with its release profile, `lto = true` and one codegen unit.
 - **Usual settings.** Python's garbage collector is on, as it is in your program. `--no-gc` turns it off.
   Every library is used as its own documentation shows, and in its current release.
 - **One page is real.** The other is generated to be huge and varied, by

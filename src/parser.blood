@@ -488,6 +488,7 @@ priv fn entity_end(src: str, amp: u64) -> u64 {
 }
 
 /// Adds the text of a numeric reference, given what follows its `&#`.
+@inline(never)
 priv fn Parser.char_reference(mut p: Parser, digits: str) {
     let hex = digits.byte(0) == 'x' || digits.byte(0) == 'X'
     let n = if hex { parse_digits(digits[1..digits.len()], true) } else { parse_digits(digits, false) }
@@ -504,6 +505,7 @@ priv fn Parser.char_reference(mut p: Parser, digits: str) {
 }
 
 /// Reads the `<!...>` at `i` and returns the offset after it, or `None` when it is cut short.
+@inline(never)
 priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails { ParseError } {
     if src.matches_at(i, "<!--") {
         if p.no_comment_end { return .None }
@@ -610,12 +612,11 @@ priv struct AttrSpan {
     has_reference: bool
     // Whether it reads ` name="value"`, with nothing in the name that printing would escape.
     usual: bool = false
-    // The number for its name, if that is known already.
-    name: u32 = NIL
     end: u64
 }
 
 /// The attribute at `i`, with the filler after it, or `None` when there isn't one.
+@inline(never)
 priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
     // An attribute starts after a space, a slash or a closing quote.
     if i >= src.len() || src.byte(i) == '/' || src.byte(i) == '>' || space_at(src, i) > 0 { return .None }
@@ -653,23 +654,63 @@ priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
     .Some(AttrSpan { name_to, value_from: NOWHERE, value_to: NOWHERE, has_reference: false, end: skip_filler(src, name_to) })
 }
 
-/// Reads ` name="value"`, which is what most attributes look like. For anything else, or near the end
-/// of the page, `end` is 0 and it's up to `attr_at`.
-@inline
-priv fn Parser.usual_attr(p: Parser, src: str, i: u64) -> AttrSpan {
+/// Reads attributes from `i` on for as long as each is ` name="value"`, with a short name seen before and
+/// no references in the value. Nearly all are, so this does no more than it has to. Returns where it
+/// stopped, for `usual_attr` and `attr_at` to go on from.
+@inline(never)
+priv fn Parser.usual_attrs(mut p: Parser, d: [u8], i: u64) -> u64 {
+    if !p.dead.is_empty() { return i }
+    let k = i
+    while k + SPAN * 2 <= d.len() && d[k - 1] == ' ' {
+        let word = std.bytes.load_u64_le(d, k)
+        let equals = same_bytes(word, '=')
+        if equals == 0 { break }
+        let name = learnt(p.attr_words, name_word(word, equals))
+        if name == NIL { break }
+        let from = k + equals.trailing_zeros() / 8 + 2
+        if d[from - 1] != '"' || p.build.soup.attr_info[name.to_u64()].tag == p.tag { break }
+        let close = from
+        loop {
+            let v = std.simd.u8x32.load(d, close)
+            let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('"')) | (v == std.simd.u8x32.splat('&')))
+            if marks != 0 {
+                close += marks.trailing_zeros().to_u64()
+                break
+            }
+            close += SPAN
+            if close + SPAN + 2 > d.len() { return k }
+            continue
+        }
+        // What follows has to be the end of the tag, or one space and the next name.
+        if d[close] != '"' { break }
+        let end = close + 1
+        if d[end] != '>' {
+            end += 1
+            if d[end - 1] != ' ' || d[end] <= '>' || d[end] >= 128 { break }
+        }
+        p.build.soup.attr_info[name.to_u64()].tag = p.tag
+        p.build.soup.attr_info[name.to_u64()].at = p.build.soup.attrs.len()
+        p.build.soup.attrs.push(AttrCell {
+            name,
+            form: ONE,
+            text: Span { at: from.to_u32(), len: (close - from).to_u32() },
+            written: (from - k + 1).to_u8(),
+        })
+        k = end
+    }
+    k
+}
+
+/// Reads ` name="value"` with any name that prints as it is. For anything else, or near the end of the
+/// page, `end` is 0 and it's up to `attr_at`.
+@inline(never)
+priv fn usual_attr(src: str, i: u64) -> AttrSpan {
     let d: [u8] = src
     let other = AttrSpan { name_to: 0, value_from: 0, value_to: 0, has_reference: false, end: 0 }
-    if i + 8 > d.len() || d[i - 1] != ' ' { return other }
+    if d[i - 1] != ' ' { return other }
+    if d[i] <= '>' { return other }
     let to = i
-    let word = std.bytes.load_u64_le(d, i)
-    let equals = same_bytes(word, '=')
-    let name = if equals == 0 { NIL } else { learnt(p.attr_words, name_word(word, equals)) }
-    if name != NIL {
-        to += equals.trailing_zeros() / 8
-    } else {
-        if d[i] <= '>' { return other }
-        while to < d.len() && is_plain_in_name(d[to]) { to += 1 }
-    }
+    while to < d.len() && is_plain_in_name(d[to]) { to += 1 }
     let from = to + 2
     if from + SPAN + 2 > d.len() || d[to] != '=' || d[to + 1] != '"' { return other }
     let close = from
@@ -695,7 +736,7 @@ priv fn Parser.usual_attr(p: Parser, src: str, i: u64) -> AttrSpan {
     } else if d[end] != '>' {
         end = skip_filler(src, end)
     }
-    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual: true, name, end }
+    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual: true, end }
 }
 
 /// Whether printing leaves `b` as it is in an attribute's name, and it doesn't end one.
@@ -717,6 +758,7 @@ priv fn bare_value(src: str, name_to: u64, from: u64) -> AttrSpan {
 }
 
 /// Reads the start tag at `i` and returns the offset after it, or `None` when it has no end.
+@inline(never)
 priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let d: [u8] = src
     let id = NIL
@@ -745,8 +787,9 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let from = p.build.soup.attrs.len()
     p.tag += 1
     loop {
+        k = p.usual_attrs(d, k)
         if k >= d.len() || d[k] == '>' { break }
-        let a = p.usual_attr(src, k)
+        let a = usual_attr(src, k)
         if a.end == 0 {
             let .Some(found) = attr_at(src, k) else { break }
             a = found
@@ -790,6 +833,7 @@ priv fn Builder.named(mut b: Builder, written: view str) -> u32 {
 
 /// Drops the attributes of an unfinished tag, which are from `from` on, and marks where they are, up to
 /// those already marked.
+@inline(never)
 priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64, from: u64) -> Option<u64> {
     p.build.soup.attrs.truncate(from)
     if p.dead.is_empty() { p.dead = Vec.zeroed_u8(src.len()) }
@@ -803,6 +847,7 @@ priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64, from: u64) -> O
 }
 
 /// Adds the attribute that starts at `k` to those of the tag being read, or settles a repeated one.
+@inline(never)
 priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
     let text = Span {}
     if a.value_from != NOWHERE {
@@ -812,14 +857,10 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
             text = keep(mut p.build.soup, value)
         }
     }
-    let name = a.name
-    let plain = true
-    if name == NIL {
-        let written: view str = src[k..a.name_to]
-        plain = is_ascii_lower(written)
-        name = if plain { attr_name_id(mut p.build.soup, written) } else { attr_name_id(mut p.build.soup, lower(written)) }
-        if plain && a.usual { learn(mut p.attr_words, written, name) }
-    }
+    let written: view str = src[k..a.name_to]
+    let plain = is_ascii_lower(written)
+    let name = if plain { attr_name_id(mut p.build.soup, written) } else { attr_name_id(mut p.build.soup, lower(written)) }
+    if plain && a.usual { learn(mut p.attr_words, written, name) }
     let info = p.build.soup.attr_info[name.to_u64()]
     if info.tag == p.tag {
         if p.build.options.duplicate_attr is .Replace { p.build.soup.attrs[info.at] = AttrCell { name, form: ONE, text } }

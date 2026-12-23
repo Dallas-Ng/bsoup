@@ -435,7 +435,11 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
                 if last && i + 2 == n { i += 1 }
                 break
             }
-            if entity_index(src[(i + 1)..end]) is .Some(e) {
+            let name: view str = src[(i + 1)..end]
+            let known = common_entity(name)
+            if known != "" {
+                p.build.push_text(known)
+            } else if entity_index(name) is .Some(e) {
                 p.build.mix()
                 push_entity(mut p.build.text, e)
             } else {
@@ -881,8 +885,9 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
     if a.value_from != NOWHERE {
         text = Span { at: a.value_from.to_u32(), len: (a.value_to - a.value_from).to_u32() }
         if a.has_reference {
-            let value = unescape(src[a.value_from..a.value_to])
-            text = keep(mut p.build.soup, value)
+            let at = p.build.soup.pool.len()
+            unescape_into(mut p.build.soup.pool, src[a.value_from..a.value_to])
+            text = Span { at: at.to_u32(), len: (p.build.soup.pool.len() - at).to_u32() }
         }
     }
     let written: view str = src[k..a.name_to]

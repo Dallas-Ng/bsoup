@@ -17,12 +17,12 @@ pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { 
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
     let p = Parser { build: Builder.new(move options), last_gt: std.bytes.rfind_byte(markup, '>') ?? 0 }
     // Most text is used as it stands in the markup. The rest goes after it.
-    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8)
+    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
     p.build.soup.pool.push(markup)
     // A tag or its end usually brings one node, so this is about how many there will be.
     let nodes = std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8)
-    p.build.soup.cells.reserve(nodes)
-    p.build.soup.attrs.reserve(nodes)
+    p.build.soup.cells.reserve(nodes + nodes / 4)
+    p.build.soup.attrs.reserve(nodes + nodes / 2)
     // `html.parser` scans once as if more input could follow, then again from where that stopped.
     let at = p.scan(markup, 0, false)?
     let _ = p.scan(markup, at, true)?
@@ -84,7 +84,7 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         soup: Soup.new(),
         options: move options,
         stack: [0],
-        tallies: [],
+        tallies: Vec.with_capacity(FEW_NAMES),
         from: 0,
         to: 0,
         mixed: false,
@@ -198,7 +198,7 @@ priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, start: u64) -> bo
         }
     }
     let at = add_tag(mut b.soup, name, from)
-    b.soup.cells[at].from = start.to_u32() + 1
+    b.soup.cells[at].rest = start.to_u32() + 1
     b.soup.tags[k].tags.push(at)
     link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
     b.stack.push(at)
@@ -257,11 +257,17 @@ priv fn Builder.close_tag(mut b: Builder, name: u32) {
 /// Links a detached node as the last child of `parent`.
 @inline
 priv fn link_last(mut s: Soup, parent: u32, at: u32) {
-    let prev = s.cells[parent].last
+    let first = s.cells[parent].first
     s.cells[at].parent = parent
-    s.cells[at].prev = prev
-    if prev == NIL { s.cells[parent].first = at } else { s.cells[prev].next = at }
-    s.cells[parent].last = at
+    if first == NIL {
+        s.cells[parent].first = at
+        s.cells[at].prev = at
+        return
+    }
+    let last = s.cells[first].prev
+    s.cells[at].prev = last
+    s.cells[last].next = at
+    s.cells[first].prev = at
 }
 
 priv struct Parser {

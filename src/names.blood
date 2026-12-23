@@ -5,10 +5,11 @@ namespace bsoup
 priv struct NameTable {
     texts: Vec<str>
     // Where each name is in `texts`. The page picks the names, and could pick ones that collide in a
-    // `Map`, whose hash has no secret. A tree has no such worst case.
+    // `Map`, whose hash has no secret. A tree has no such worst case. Empty up to `FEW_NAMES`.
     places: std.BTreeMap<str, u32>
-    // The last name used with each `quick_hash`, to answer most lookups without the tree.
-    recent: Vec<u32>
+    // The last name used with each `quick_hash`, to answer most lookups without the tree. Names past
+    // the first 65536 do without.
+    recent: Vec<u16>
     // Whether any name has a capital or a letter past ASCII. The parser's never have capitals.
     mixed_case: bool = false
 }
@@ -50,15 +51,27 @@ priv const NO_NAME: u32 = 0
 /// The name of the document, which is what `name(root())` reports, as in Beautiful Soup.
 priv const DOCUMENT_NAME: u32 = 1
 
+/// This many names, which is all that most small pages have, are quicker to go through than a tree.
+priv const FEW_NAMES: u64 = 16
+
 priv fn new_names() -> NameTable {
-    NameTable { texts: [], places: std.BTreeMap.new(), recent: Vec.filled(256, 0u32) }
+    NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(256, 0u16) }
 }
 
 /// The number for `name`, or `NIL` if the document has never used it.
 @inline
 priv fn known_name(t: NameTable, name: str) -> u32 {
     let guess = t.recent[quick_hash(name)].to_u64()
-    if guess < t.texts.len() && t.texts[guess] == name { guess.to_u32() } else { t.places.get_cloned(name) ?? NIL }
+    if guess < t.texts.len() && t.texts[guess] == name { guess.to_u32() } else { find_name(t, name) }
+}
+
+/// The number for `name`, or `NIL`, without `NameTable.recent`.
+priv fn find_name(t: NameTable, name: str) -> u32 {
+    if t.texts.len() > FEW_NAMES { return t.places.get_cloned(name) ?? NIL }
+    for i in 0..t.texts.len() {
+        if t.texts[i] == name { return i.to_u32() }
+    }
+    NIL
 }
 
 /// `known_name`, for a name that is about to be used again.
@@ -67,8 +80,8 @@ priv fn recall_name(mut t: NameTable, name: str) -> u32 {
     let slot = quick_hash(name)
     let guess = t.recent[slot].to_u64()
     if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
-    let id = t.places.get_cloned(name) ?? NIL
-    if id != NIL { t.recent[slot] = id }
+    let id = find_name(t, name)
+    if id <= 0xffff { t.recent[slot] = id.to_u16() }
     id
 }
 
@@ -77,8 +90,11 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
     let id = t.texts.len().to_u32()
     if !is_ascii_lower(name) { t.mixed_case = true }
     t.texts.push(name.to_owned())
-    t.places.insert(name.to_owned(), id)
-    t.recent[quick_hash(name)] = id
+    if t.texts.len() > FEW_NAMES {
+        // The first time, that is all of them.
+        for i in (if t.places.is_empty() { 0 } else { id })..t.texts.len().to_u32() { t.places.insert(t.texts[i].clone(), i) }
+    }
+    if id <= 0xffff { t.recent[quick_hash(name)] = id.to_u16() }
     id
 }
 
@@ -86,7 +102,12 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
 priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.tag_names, name)
     if id != NIL { return id }
-    let mark = keep(mut s, "<$name></$name>").at
+    let mark = s.pool.len().to_u32()
+    s.pool.push("<")
+    s.pool.push(name)
+    s.pool.push("></")
+    s.pool.push(name)
+    s.pool.push(">")
     s.tags.push(TagInfo {
         mark
         texts: container_kind(name),
@@ -101,7 +122,10 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
 priv fn attr_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.attr_names, name)
     if id != NIL { return id }
-    let mark = keep(mut s, " $name=\"").at
+    let mark = s.pool.len().to_u32()
+    s.pool.push(" ")
+    s.pool.push(name)
+    s.pool.push("=\"")
     s.attr_info.push(AttrInfo { lists: list_tags(name), mark, key: sort_key(name) })
     add_name(mut s.attr_names, name)
 }

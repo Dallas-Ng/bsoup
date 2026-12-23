@@ -78,35 +78,53 @@ priv struct Span {
     len: u32 = 0
 }
 
-/// One node. A page has a great many, so this holds only numbers.
+/// What else there is to know about a node.
+@derive(Copy)
+priv enum State {
+    Usual
+    // A tag that prints as `<br/>` when it is empty.
+    Void
+    // `decompose` destroyed it.
+    Dead
+}
+
+/// One node. A page has a great many, so this holds only numbers, and exactly 32 bytes of them: two
+/// fit in a cache line. Strings and tags use `at` and `rest` for different things.
 @derive(Copy)
 priv struct Cell {
     kind: Kind
     // The text a tag's own `text` collects: `Text` for most, `Script` for `<script>` and so on.
     texts: Kind = .Text
-    can_be_void: bool = false
-    dead: bool = false
-    // Places in `Soup.tag_names`.
+    state: State = .Usual
+    // How many attributes a tag has, or `MANY`. Use `attrs_of`.
+    many: u8 = 0
+    // A place in `Soup.tag_names`.
     name: u32 = NO_NAME
-    prefix: u32 = NO_NAME
-    // A string's text in `Soup.pool`, or a tag's attributes in `Soup.attrs`.
-    held: Span = Span {}
     parent: u32 = NIL
+    // For the first child, the last one: see `last_of` and `prev_of`.
     prev: u32 = NIL
     next: u32 = NIL
     first: u32 = NIL
-    last: u32 = NIL
-    // For a tag the parser made, one more than where it starts in the markup. Otherwise 0.
-    from: u32 = 0
+    // Where a string's text is in `Soup.pool`, or a tag's attributes in `Soup.attrs`.
+    at: u32 = 0
+    // The length of a string's text. For a tag the parser made, one more than where it starts in the
+    // markup. For one that has a prefix, `PREFIXED` and the prefix's place in `Soup.tag_names`.
+    rest: u32 = 0
 }
 
-/// One attribute of a tag.
+/// `Cell.many` of a tag with this many attributes or more, which `Soup.crowds` counts.
+priv const MANY: u64 = 255
+
+/// Set in `Cell.rest` for a prefix. No place in the markup is this high: see `MAX_MARKUP`.
+priv const PREFIXED: u32 = 0x80000000
+
+/// One attribute of a tag, in 16 bytes.
 @derive(Copy)
 priv struct AttrCell {
     // A place in `Soup.attr_names`.
     name: u32
-    // One of the four below, or `ODD_LIST` and up for a place in `Soup.odd_lists`.
-    form: u32
+    // One of the five below.
+    form: u8
     // If the markup around the value is ` name="value"`, the way it would print: how much of that
     // comes before the value. Otherwise 0.
     written: u8 = 0
@@ -114,12 +132,13 @@ priv struct AttrCell {
     text: Span
 }
 
-priv const ONE: u32 = 0
-priv const LIST: u32 = 1
-priv const CHARSET: u32 = 2
-priv const CONTENT_TYPE: u32 = 3
-/// A list that `set_attr_list` made with items that are empty or have spaces in them.
-priv const ODD_LIST: u32 = 4
+priv const ONE: u8 = 0
+priv const LIST: u8 = 1
+priv const CHARSET: u8 = 2
+priv const CONTENT_TYPE: u8 = 3
+/// A list that `set_attr_list` made with items that are empty or have spaces in them. They are in
+/// `Soup.odd_lists`.
+priv const ODD_LIST: u8 = 4
 
 /// A parsed document. It owns every node; `Node` handles index into it.
 pub struct Soup {
@@ -127,7 +146,10 @@ pub struct Soup {
     priv attrs: Vec<AttrCell>
     // The markup, and after it any text that isn't in the markup as it reads. It only grows.
     priv pool: str
-    priv odd_lists: Vec<Vec<str>>
+    // The items of each `ODD_LIST`, by where its text is in the pool, in order.
+    priv odd_lists: Vec<(u32, Vec<str>)>
+    // How many attributes the tags with `MANY` or more have, by where those start in `attrs`.
+    priv crowds: Map<u32, u32>
     // The position of the first byte of each `BLOCK` of the markup.
     priv blocks: Vec<(u32, u32)>
     priv tag_names: NameTable
@@ -151,9 +173,10 @@ pub fn Soup.new() -> Soup {
         attrs: [],
         pool: "",
         odd_lists: [],
+        crowds: Map.new(),
         blocks: [],
         tag_names: new_names(),
-        tags: [],
+        tags: Vec.with_capacity(FEW_NAMES),
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,
@@ -181,7 +204,45 @@ priv fn text_at(s: Soup, span: Span) -> view str {
 /// The text of the string node at `at`, or empty for a tag.
 @inline
 priv fn data_at(s: Soup, at: u32) -> view str {
-    if s.cells[at].kind.is_tag() { "" } else { text_at(s, s.cells[at].held) }
+    let c = s.cells[at]
+    if c.kind.is_tag() { "" } else { text_at(s, string_of(c)) }
+}
+
+/// Where the text of a string node is.
+@inline
+priv fn string_of(c: Cell) -> Span { Span { at: c.at, len: c.rest } }
+
+/// Where the attributes of a tag are in `Soup.attrs`.
+@inline
+priv fn attrs_of(s: Soup, c: Cell) -> Span {
+    Span { at: c.at, len: if c.many.to_u64() < MANY { c.many.to_u32() } else { s.crowds.get_cloned(c.at) ?? 0 } }
+}
+
+/// Notes where the attributes of the tag at `at` are.
+@inline
+priv fn hold_attrs(mut s: Soup, at: u32, held: Span) {
+    s.cells[at].at = held.at
+    if held.len.to_u64() < MANY {
+        s.cells[at].many = held.len.to_u8()
+        return
+    }
+    s.cells[at].many = MANY.to_u8()
+    s.crowds.insert(held.at, held.len)
+}
+
+/// The last child of the node at `at`, or `NIL`.
+@inline
+priv fn last_of(s: Soup, at: u32) -> u32 {
+    let first = s.cells[at].first
+    if first == NIL { NIL } else { s.cells[first].prev }
+}
+
+/// The sibling before the node at `at`, or `NIL`.
+@inline
+priv fn prev_of(s: Soup, at: u32) -> u32 {
+    let prev = s.cells[at].prev
+    // Nothing comes after the last child, so this is the first one.
+    if prev == NIL || s.cells[prev].next == NIL { NIL } else { prev }
 }
 
 /// Keeps `text` in the pool.
@@ -196,7 +257,8 @@ priv fn keep(mut s: Soup, text: str) -> Span {
 priv fn attrs_at(s: Soup, at: u32) -> [AttrCell] {
     let c = s.cells[at]
     if !(c.kind is .Tag) { return s.attrs[0..0] }
-    s.attrs[c.held.at.to_u64()..(c.held.at.to_u64() + c.held.len.to_u64())]
+    let (from, to) = bounds(attrs_of(s, c))
+    s.attrs[from..to]
 }
 
 /// The document node, which holds the top-level nodes.
@@ -223,7 +285,11 @@ pub fn Soup.is_tag(s: Soup, n: Node) -> bool { s.cells[n.at].kind.is_tag() }
 pub fn Soup.name(s: Soup, n: Node) -> view str { name_at(s, n.at) }
 
 /// A tag's namespace prefix, or empty. Only `new_tag_with_prefix` sets one.
-pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[s.cells[n.at].prefix.to_u64()] }
+pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s.cells[n.at]).to_u64()] }
+
+/// The place of a node's prefix in `Soup.tag_names`.
+@inline
+priv fn prefix_of(c: Cell) -> u32 { if c.kind is .Tag && c.rest >= PREFIXED { c.rest - PREFIXED } else { NO_NAME } }
 
 @inline
 priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].name.to_u64()] }
@@ -240,8 +306,9 @@ pub fn Soup.data(s: Soup, n: Node) -> view str { data_at(s, n.at) }
 
 /// Where `n` started in the markup, when `n` is a tag the parser made.
 pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
-    if s.cells[n.at].from == 0 { return .None }
-    let at = s.cells[n.at].from.to_u64() - 1
+    let c = s.cells[n.at]
+    if !(c.kind is .Tag) || c.rest == 0 || c.rest >= PREFIXED { return .None }
+    let at = c.rest.to_u64() - 1
     let (line, column) = s.blocks[at / BLOCK]
     let place = Position { line: line.to_u64(), column: column.to_u64() }
     .Some(step_over(place, s.pool, at - at % BLOCK, at))
@@ -282,22 +349,22 @@ priv fn step_over(p: Position, text: str, from: u64, to: u64) -> Position {
 }
 
 /// Whether `decompose` destroyed `n`.
-pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].dead }
+pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state is .Dead }
 
 // Navigation
 
 pub fn Soup.parent(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].parent) }
 pub fn Soup.first_child(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].first) }
-pub fn Soup.last_child(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].last) }
+pub fn Soup.last_child(s: Soup, n: Node) -> Option<Node> { some_node(last_of(s, n.at)) }
 pub fn Soup.next_sibling(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].next) }
-pub fn Soup.previous_sibling(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].prev) }
+pub fn Soup.previous_sibling(s: Soup, n: Node) -> Option<Node> { some_node(prev_of(s, n.at)) }
 
 /// The node parsed right after `n`: its first child, else the next node that isn't inside it.
 pub fn Soup.next_element(s: Soup, n: Node) -> Option<Node> { some_node(next_in(s, n.at, NIL)) }
 
 /// The node parsed right before `n`. The document itself is never one.
 pub fn Soup.previous_element(s: Soup, n: Node) -> Option<Node> {
-    let prev = s.cells[n.at].prev
+    let prev = prev_of(s, n.at)
     if prev != NIL { return .Some(Node { at: last_inside(s, prev) }) }
     let up = s.cells[n.at].parent
     if up == 0 { .None } else { some_node(up) }
@@ -323,7 +390,7 @@ priv fn next_after(s: Soup, at: u32, top: u32) -> u32 {
 /// The last node in document order inside `at`, or `at` itself.
 priv fn last_inside(s: Soup, at: u32) -> u32 {
     let i = at
-    while s.cells[i].last != NIL { i = s.cells[i].last }
+    while s.cells[i].first != NIL { i = last_of(s, i) }
     i
 }
 
@@ -375,7 +442,7 @@ priv fn step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
         .Children => if at == start { s.cells[at].first } else { s.cells[at].next }
         .Parents => s.cells[at].parent
         .NextSiblings => s.cells[at].next
-        .PreviousSiblings => s.cells[at].prev
+        .PreviousSiblings => prev_of(s, at)
         .NextElements => next_in(s, at, NIL)
         .PreviousElements => match s.previous_element(Node { at }) {
             .Some(p) => p.at
@@ -388,10 +455,10 @@ priv fn step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
 pub fn Soup.index(s: Soup, child: Node) -> Option<u64> {
     if s.cells[child.at].parent == NIL { return .None }
     let count: u64 = 0
-    let i = s.cells[child.at].prev
+    let i = prev_of(s, child.at)
     while i != NIL {
         count += 1
-        i = s.cells[i].prev
+        i = prev_of(s, i)
     }
     .Some(count)
 }
@@ -421,7 +488,7 @@ priv fn value_of(s: Soup, a: AttrCell) -> AttrValue {
 
 /// The items of an attribute, which is the whole value unless it is a list.
 priv fn items_of(s: Soup, a: AttrCell) -> Vec<str> {
-    if a.form >= ODD_LIST { return s.odd_lists[(a.form - ODD_LIST).to_u64()].clone() }
+    if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.clone() }
     let text = text_at(s, a.text)
     if a.form != LIST { return [text.to_owned()] }
     let out: Vec<str> = []
@@ -435,13 +502,25 @@ priv fn items_of(s: Soup, a: AttrCell) -> Vec<str> {
     out
 }
 
+/// Where the items of the `ODD_LIST` `a` are in `Soup.odd_lists`.
+priv fn odd_place(s: Soup, a: AttrCell) -> u64 { first_from(s.odd_lists.len(), a.text.at) { i => s.odd_lists[i].0 } }
+
+/// Keeps a list as an `ODD_LIST`, and returns where its text is.
+priv fn keep_odd(mut s: Soup, items: Vec<str>) -> Span {
+    let text = keep(mut s, std.text.join(items, " "))
+    s.odd_lists.push((text.at, items.clone()))
+    // Even an empty text needs a place of its own.
+    s.pool.push(" ")
+    text
+}
+
 /// Whether an attribute is a list.
 @inline
-priv fn is_list(a: AttrCell) -> bool { a.form == LIST || a.form >= ODD_LIST }
+priv fn is_list(a: AttrCell) -> bool { a.form == LIST || a.form == ODD_LIST }
 
 /// Whether the list `a` has `item`.
 priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
-    if a.form >= ODD_LIST { return s.odd_lists[(a.form - ODD_LIST).to_u64()].contains(item) }
+    if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.contains(item) }
     let b: [u8] = text_at(s, a.text)
     let want: [u8] = item
     let i: u64 = 0
@@ -460,8 +539,7 @@ priv fn find_attr(s: Soup, at: u32, name: str) -> u64 { attr_numbered(s, at, kno
 @inline
 priv fn attr_numbered(s: Soup, at: u32, id: u32) -> u64 {
     if id == NIL || !(s.cells[at].kind is .Tag) { return NOWHERE }
-    let i = s.cells[at].held.at.to_u64()
-    let to = i + s.cells[at].held.len.to_u64()
+    let (i, to) = bounds(attrs_of(s, s.cells[at]))
     while i < to {
         if s.attrs[i].name == id { return i }
         i += 1
@@ -496,41 +574,42 @@ pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
 /// Sets attribute `name` to a list, which prints joined with spaces.
 pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
     if !(s.cells[n.at].kind is .Tag) { return }
-    let form = LIST
     if items.any({ x => x.is_empty() || x.contains(" ") }) {
-        form = ODD_LIST + s.odd_lists.len().to_u32()
-        s.odd_lists.push(items.clone())
+        let text = keep_odd(mut s, items)
+        put_attr(mut s, n.at, name, ODD_LIST, text)
+    } else {
+        let text = keep(mut s, std.text.join(items, " "))
+        put_attr(mut s, n.at, name, LIST, text)
     }
-    let text = keep(mut s, std.text.join(items, " "))
-    put_attr(mut s, n.at, name, form, text)
 }
 
 /// Removes attribute `name`, and reports whether it was there.
 pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
     let i = find_attr(s, n.at, name)
     if i == NOWHERE { return false }
-    let last = s.cells[n.at].held.at.to_u64() + s.cells[n.at].held.len.to_u64() - 1
+    let held = attrs_of(s, s.cells[n.at])
+    let last = bounds(held).1 - 1
     while i < last {
         s.attrs[i] = s.attrs[i + 1]
         i += 1
     }
-    s.cells[n.at].held.len -= 1
+    hold_attrs(mut s, n.at, Span { at: held.at, len: held.len - 1 })
     true
 }
 
 /// Sets an attribute of the tag at `at`.
-priv fn put_attr(mut s: Soup, at: u32, name: str, form: u32, text: Span) {
+priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
     let i = find_attr(s, at, name)
     if i != NOWHERE {
         s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
         return
     }
     let id = attr_name_id(mut s, name)
-    let held = s.cells[at].held
+    let held = attrs_of(s, s.cells[at])
     // A tag's attributes are side by side, so they move to the end to make room for one more.
     if held.at.to_u64() + held.len.to_u64() != s.attrs.len() { held.at = copy_attrs(mut s, held) }
     s.attrs.push(AttrCell { name: id, form, text })
-    s.cells[at].held = Span { at: held.at, len: held.len + 1 }
+    hold_attrs(mut s, at, Span { at: held.at, len: held.len + 1 })
 }
 
 /// Copies some of `s.attrs` to its end, and returns where that is.
@@ -569,20 +648,20 @@ pub fn Soup.stripped_strings(s: Soup, n: Node) -> Vec<str> {
 
 priv fn each_string(s: Soup, n: Node, f: Span -> ()) {
     if !s.is_tag(n) {
-        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(s.cells[n.at].held) }
+        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(string_of(s.cells[n.at])) }
         return
     }
     let texts = s.cells[n.at].texts
     if inside(s, n.at) is .Some(range) {
         // Every node in the range is in the tree, one after another.
         for i in range.0..range.1 {
-            if collects(texts, s.cells[i].kind) { f(s.cells[i].held) }
+            if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
         }
         return
     }
     let i = next_in(s, n.at, n.at)
     while i != NIL {
-        if collects(texts, s.cells[i].kind) { f(s.cells[i].held) }
+        if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
         i = next_in(s, i, n.at)
     }
 }
@@ -701,7 +780,7 @@ priv fn same_cell(s: Soup, i: u32, j: u32) -> bool {
 
 priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
     if is_list(a) != is_list(b) { return false }
-    if a.form >= ODD_LIST || b.form >= ODD_LIST { return items_of(s, a) == items_of(s, b) }
+    if a.form == ODD_LIST || b.form == ODD_LIST { return items_of(s, a) == items_of(s, b) }
     text_at(s, a.text) == text_at(s, b.text)
 }
 
@@ -767,18 +846,14 @@ priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
     let k = name.to_u64()
     let many = s.attrs.len() - from
     if many > 0 { type_attrs(mut s, name, from) }
-    s.cells.push(Cell {
-        kind: .Tag,
-        name,
-        held: Span { at: from.to_u32(), len: many.to_u32() },
-        texts: s.tags[k].texts,
-        can_be_void: s.tags[k].is_void,
-    })
-    s.cells.len().to_u32() - 1
+    s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { .Void } else { .Usual } })
+    let at = s.cells.len().to_u32() - 1
+    hold_attrs(mut s, at, Span { at: from.to_u32(), len: many.to_u32() })
+    at
 }
 
 /// Adds a string node that is not in the tree yet.
 priv fn add_string(mut s: Soup, kind: Kind, held: Span) -> u32 {
-    s.cells.push(Cell { kind, held })
+    s.cells.push(Cell { kind, at: held.at, rest: held.len })
     s.cells.len().to_u32() - 1
 }

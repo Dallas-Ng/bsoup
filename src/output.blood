@@ -83,7 +83,7 @@ priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
     while i != NIL {
         if !s.cells[i].kind.is_tag() {
             write_part(mut w, s, i, o, .Str)
-        } else if s.cells[i].first == NIL && s.cells[i].can_be_void {
+        } else if s.cells[i].first == NIL && s.cells[i].state is .Void {
             write_part(mut w, s, i, o, .Void)
         } else {
             write_part(mut w, s, i, o, .Open)
@@ -110,12 +110,12 @@ priv fn write_plain(mut w: Writer, s: Soup, top: u32, o: DecodeOptions, whole: b
     while i != NIL {
         let c = s.cells[i]
         if c.kind is .Tag {
-            write_tag(mut w.out, s, i, o, if c.first != NIL || !c.can_be_void { .Open } else { .Void })
+            write_tag(mut w.out, s, i, o, if c.first != NIL || !(c.state is .Void) { .Open } else { .Void })
             if c.first != NIL {
                 i = c.first
                 continue
             }
-            if !c.can_be_void { write_tag(mut w.out, s, i, o, .Close) }
+            if !(c.state is .Void) { write_tag(mut w.out, s, i, o, .Close) }
         } else if c.kind is .Document {
             if c.first != NIL {
                 i = c.first
@@ -151,7 +151,7 @@ priv fn write_part(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, part: Part
     if part is .Str {
         if pretty && (before || after) {
             // Escaping can hide a space, such as the one that prints as `&nbsp;`, so it goes first.
-            let text = new_sink(s.cells[at].held.len.to_u64() + 16)
+            let text = new_sink(s.cells[at].rest.to_u64() + 16)
             write_string(mut text, s, at, o.formatter, w.raw)
             let whole = finish(move text)
             let kept = strip(whole)
@@ -181,7 +181,7 @@ priv fn write_indent(mut w: Writer, f: Formatter) {
 /// the tags whose text is not escaped.
 @inline
 priv fn write_string(mut out: Sink, s: Soup, at: u32, f: Formatter, raw: Vec<u32>) {
-    let (from, to) = bounds(s.cells[at].held)
+    let (from, to) = bounds(string_of(s.cells[at]))
     let (opening, closing) = match s.cells[at].kind {
         .CData => ("<![CDATA[", "]]>")
         .Comment => ("<!--", "-->")
@@ -227,7 +227,7 @@ priv const FEW_ATTRS: u64 = 8
 
 priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part) {
     let c = s.cells[at]
-    if c.prefix != NO_NAME {
+    if prefix_of(c) != NO_NAME {
         put_str(mut out, if part is .Close { "</" } else { "<" })
         put_str(mut out, s.prefix(Node { at }).to_owned())
         put_byte(mut out, ':')
@@ -244,7 +244,7 @@ priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part)
         put(mut out, s.pool, mark + half, mark + half * 2 + 1)
         return
     }
-    if c.held.len == 0 && part is .Open {
+    if c.many == 0 && part is .Open {
         put(mut out, s.pool, mark, mark + half)
         return
     }

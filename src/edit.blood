@@ -27,7 +27,7 @@ pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
 /// `new_tag` with a namespace prefix, which prints as `prefix:name`.
 pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<(str, str)>) -> Node {
     let n = s.new_tag(name, attrs)
-    s.cells[n.at].prefix = tag_name_id(mut s, prefix)
+    s.cells[n.at].rest = PREFIXED + tag_name_id(mut s, prefix)
     n
 }
 
@@ -47,8 +47,10 @@ priv fn detach(mut s: Soup, at: u32) {
     mark_gone(mut s, at)
     let prev = s.cells[at].prev
     let next = s.cells[at].next
-    if prev == NIL { s.cells[parent].first = next } else { s.cells[prev].next = next }
-    if next == NIL { s.cells[parent].last = prev } else { s.cells[next].prev = prev }
+    let first = s.cells[parent].first
+    if first == at { s.cells[parent].first = next } else { s.cells[prev].next = next }
+    // The first child knows the last.
+    if next != NIL { s.cells[next].prev = prev } else if first != at { s.cells[first].prev = prev }
     s.cells[at].parent = NIL
     s.cells[at].prev = NIL
     s.cells[at].next = NIL
@@ -97,18 +99,22 @@ priv fn mark_gone(mut s: Soup, at: u32) {
 /// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
 priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
     s.sorted = 0
-    let prev = if before == NIL { s.cells[parent].last } else { s.cells[before].prev }
+    if before == NIL {
+        link_last(mut s, parent, at)
+        return
+    }
+    let prev = s.cells[before].prev
     s.cells[at].parent = parent
     s.cells[at].prev = prev
     s.cells[at].next = before
-    if prev == NIL { s.cells[parent].first = at } else { s.cells[prev].next = at }
-    if before == NIL { s.cells[parent].last = at } else { s.cells[before].prev = at }
+    if s.cells[parent].first == before { s.cells[parent].first = at } else { s.cells[prev].next = at }
+    s.cells[before].prev = at
 }
 
 /// Refuses to put `child` into `parent` when that can't work.
 priv fn check_insert(s: Soup, parent: u32, child: u32) fails { EditError } {
     if !s.cells[parent].kind.is_tag() { fail .NotATag }
-    if s.cells[parent].dead || s.cells[child].dead { fail .Decomposed }
+    if s.cells[parent].state is .Dead || s.cells[child].state is .Dead { fail .Decomposed }
     let i = parent
     while i != NIL {
         if i == child { fail .Cycle }
@@ -125,12 +131,12 @@ pub fn Soup.extract(mut s: Soup, n: Node) { detach(mut s, n.at) }
 pub fn Soup.decompose(mut s: Soup, n: Node) {
     detach(mut s, n.at)
     let doomed = s.descendants(n)
-    for d in doomed { s.cells[d.at] = Cell { kind: s.cells[d.at].kind, dead: true } }
+    for d in doomed { s.cells[d.at] = Cell { kind: s.cells[d.at].kind, state: .Dead } }
     if n.at == 0 { s.sorted = 0 }
     s.cells[n.at] = if n.at == 0 {
         Cell { kind: .Document, name: DOCUMENT_NAME }
     } else {
-        Cell { kind: s.cells[n.at].kind, dead: true }
+        Cell { kind: s.cells[n.at].kind, state: .Dead }
     }
 }
 
@@ -273,7 +279,9 @@ pub fn Soup.smooth(mut s: Soup, n: Node) {
                 text.push(data_at(s, gone))
                 detach(mut s, gone)
             }
-            s.cells[i].held = keep(mut s, text)
+            let held = keep(mut s, text)
+            s.cells[i].at = held.at
+            s.cells[i].rest = held.len
             s.cells[i].kind = .Text
         }
         i = next_in(s, i, n.at)
@@ -284,39 +292,46 @@ priv fn joins(s: Soup, at: u32) -> bool { !s.cells[at].kind.is_tag() && !is_pref
 
 /// A copy of `n` and everything inside it, outside the tree.
 pub fn Soup.copy_tree(mut s: Soup, n: Node) -> Node {
-    let cells = lift(s, n.at)
+    let top = plant(mut s, lift(s, n.at))
     // The copies can share their text, which never changes, but not their attributes.
-    for c in mut cells {
-        if c.kind is .Tag { c.held.at = copy_attrs(mut s, c.held) }
+    for i in top.at..s.cells.len().to_u32() {
+        if s.cells[i].kind is .Tag {
+            let held = attrs_of(s, s.cells[i])
+            let at = copy_attrs(mut s, held)
+            hold_attrs(mut s, i, Span { at, len: held.len })
+        }
     }
-    plant(mut s, cells)
+    top
 }
 
 /// Copies `n` and everything inside it from another document, outside this one's tree.
 pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
     let cells = lift(other, n.at)
-    for c in mut cells {
-        c.name = tag_name_id(mut s, other.tag_names.texts[c.name.to_u64()])
-        c.prefix = tag_name_id(mut s, other.tag_names.texts[c.prefix.to_u64()])
+    let top = plant(mut s, cells)
+    let at = top.at
+    for c in cells {
+        s.cells[at].name = tag_name_id(mut s, other.tag_names.texts[c.name.to_u64()])
         if c.kind is .Tag {
-            let from = c.held.at
-            c.held.at = s.attrs.len().to_u32()
-            for i in from..(from + c.held.len) {
+            // Its place in the markup means nothing here.
+            s.cells[at].rest = 0
+            if prefix_of(c) != NO_NAME { s.cells[at].rest = PREFIXED + tag_name_id(mut s, other.tag_names.texts[prefix_of(c).to_u64()]) }
+            let from = s.attrs.len().to_u32()
+            let held = attrs_of(other, c)
+            for i in held.at..(held.at + held.len) {
                 let a = other.attrs[i]
-                let form = a.form
-                if form >= ODD_LIST {
-                    form = ODD_LIST + s.odd_lists.len().to_u32()
-                    s.odd_lists.push(other.odd_lists[(a.form - ODD_LIST).to_u64()].clone())
-                }
                 let name = attr_name_id(mut s, other.attr_names.texts[a.name.to_u64()])
-                let text = keep(mut s, text_at(other, a.text))
-                s.attrs.push(AttrCell { name, form, text })
+                let text = if a.form == ODD_LIST { keep_odd(mut s, items_of(other, a)) } else { keep(mut s, text_at(other, a.text)) }
+                s.attrs.push(AttrCell { name, form: a.form, text })
             }
+            hold_attrs(mut s, at, Span { at: from, len: held.len })
         } else if !c.kind.is_tag() {
-            c.held = keep(mut s, text_at(other, c.held))
+            let held = keep(mut s, text_at(other, string_of(c)))
+            s.cells[at].at = held.at
+            s.cells[at].rest = held.len
         }
+        at += 1
     }
-    plant(mut s, cells)
+    top
 }
 
 /// Copies the nodes of the tree at `top`, linked by their positions in the result.
@@ -332,12 +347,18 @@ priv fn lift(s: Soup, top: u32) -> Vec<Cell> {
             let _ = open.pop() ?? 0
             let _ = made.pop() ?? 0
         }
-        let c = Cell { parent: NIL, prev: NIL, next: NIL, first: NIL, last: NIL, ..s.cells[i] }
+        let c = Cell { parent: NIL, prev: NIL, next: NIL, first: NIL, ..s.cells[i] }
         if !made.is_empty() {
             c.parent = made[made.len() - 1]
-            c.prev = out[c.parent].last
-            if c.prev == NIL { out[c.parent].first = at } else { out[c.prev].next = at }
-            out[c.parent].last = at
+            let first = out[c.parent].first
+            if first == NIL {
+                out[c.parent].first = at
+                c.prev = at
+            } else {
+                c.prev = out[first].prev
+                out[c.prev].next = at
+                out[first].prev = at
+            }
         }
         out.push(c)
         if c.kind.is_tag() {
@@ -355,7 +376,7 @@ priv fn plant(mut s: Soup, cells: Vec<Cell>) -> Node {
     for c in cells {
         s.cells.push(Cell {
             parent: shift(c.parent, base), prev: shift(c.prev, base), next: shift(c.next, base)
-            first: shift(c.first, base), last: shift(c.last, base), ..c
+            first: shift(c.first, base), ..c
         })
     }
     Node { at: base }

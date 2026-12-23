@@ -40,7 +40,7 @@ blood test
 ```
 
 These cover what random documents rarely reach: long texts, very deep pages, input made to be slow,
-and every bug found so far. They also run the [examples](../examples).
+and bugs the comparison has found. They also run the [examples](../examples).
 
 ## The documentation
 

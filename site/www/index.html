@@ -131,6 +131,7 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 table { width: 100%; border-collapse: collapse; text-align: left } th, td { padding: 13px 20px 13px 0; border-top: 1px solid var(--line); vertical-align: top }
 tr:last-child > * { border-bottom: 1px solid var(--line) } th { font-weight: 650; white-space: nowrap } td { color: var(--soft) } td:last-child { padding-right: 0; text-align: right; color: var(--ink); white-space: nowrap }
 thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { border: 0 !important; padding-top: 0; font-weight: 400; font-size: 15px; color: var(--soft) !important }
+#tests :is(th, td) { text-align: left } #tests td { color: var(--soft); white-space: normal } #tests tr > :first-child { width: 28% }
 .run { margin-top: 24px }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; margin-top: 44px } .facts p { margin-top: 6px; color: var(--soft) }
 .next { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px }
@@ -472,24 +473,24 @@ assert s.text(s.root()) == "Суп"
   <div class="wrap row">
     <div class="about stay">
       <h2>Tested against Beautiful Soup itself</h2>
-      <p>A script makes up random, broken pages, gives each to both libraries, and compares the answers exactly.</p>
+      <p>A script makes up random, broken pages, gives each to both libraries, and compares the answers exactly. A full run is 100,000 cases for each suite.</p>
       <p><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md">How we test, and what it can’t show</a></p>
     </div>
     <div>
       <table>
-        <thead><tr><th scope="col">Suite</th><th scope="col">What has to be the same</th><th scope="col">Cases in a full run</th></tr></thead>
+        <thead><tr><th scope="col">Suite</th><th scope="col">What has to be the same</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Pages</th><td>The tree, its text, and four ways to print it</td><td>100,000</td></tr>
-          <tr><th scope="row">Selectors</th><td>Which tags a CSS selector finds</td><td>100,000</td></tr>
-          <tr><th scope="row">Searches</th><td>What <code>find</code> returns, in every direction</td><td>100,000</td></tr>
-          <tr><th scope="row">Edits</th><td>The page after a run of changes</td><td>100,000</td></tr>
-          <tr><th scope="row">Encodings</th><td>Which one is detected, and the text it gives</td><td>100,000</td></tr>
+          <tr><th scope="row">Pages</th><td>The tree, its text, and four ways to print it</td></tr>
+          <tr><th scope="row">Selectors</th><td>Which tags a CSS selector finds</td></tr>
+          <tr><th scope="row">Searches</th><td>What <code>find</code> returns, in every direction</td></tr>
+          <tr><th scope="row">Edits</th><td>The page after a run of changes</td></tr>
+          <tr><th scope="row">Encodings</th><td>Which one is detected, and the text it gives</td></tr>
         </tbody>
       </table>
       <div class="copy run"><pre tabindex="0"><code class="sh">python tools/conformance.py --seed 7</code></pre><button type="button">Copy</button></div>
       <div class="facts">
         <div><h3>No access to your files or network</h3><p>Blood makes a package ask for that, and bsoup asks for nothing. You <a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md">download the page</a>, and bsoup reads it.</p></div>
-        <div><h3>Hostile pages don’t hang it</h3><p>100,000 tags inside each other, or a comment that never ends, takes it milliseconds.</p></div>
+        <div><h3>Hostile pages don’t hang it</h3><p>Tags nested many thousands deep, or a comment that never ends, takes it milliseconds.</p></div>
       </div>
     </div>
   </div>

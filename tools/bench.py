@@ -250,7 +250,7 @@ def machine(timed):
 
 def ms(ns):
     n = ns / 1e6
-    return f"{n:,.2f}" if n < 1 else f"{n:,.1f}" if n < 100 else f"{n:,.0f}"
+    return f"{n:.3f}" if n < 0.1 else f"{n:.2f}" if n < 1 else f"{n:,.1f}" if n < 100 else f"{n:,.0f}"
 
 
 def table(head, rows, words=1):

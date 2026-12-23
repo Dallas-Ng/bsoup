@@ -31,19 +31,29 @@ priv fn steps_fit(o: Sink, d: [u8], from: u64, n: u64) -> bool {
 }
 
 /// Adds `d[from..to]`.
-@inline
+@inline(always)
 @overflow(wrap)
 priv fn put(mut o: Sink, d: [u8], from: u64, to: u64) {
+    // Most are short enough for one step.
+    if to - from <= STEP && from + STEP <= d.len() && o.len + STEP <= o.data.len() {
+        put_step(mut o, d, from, to - from)
+    } else {
+        put_steps(mut o, d, from, to)
+    }
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn put_steps(mut o: Sink, d: [u8], from: u64, to: u64) {
     let n = to - from
     if !steps_fit(o, d, from, n) {
         put_long(mut o, d, from, to)
         return
     }
+    let room: [u8] = o.data.slice_mut(o.len, o.len + n + STEP)
     let i: u64 = 0
     while i < n {
-        let v = std.simd.u8x32.load(d, from + i)
-        let room: [u8] = o.data.slice_mut(o.len + i, o.len + i + STEP)
-        std.simd.u8x32.store(v, mut room, 0)
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut room, i)
         i += STEP
     }
     o.len += n
@@ -104,7 +114,8 @@ priv fn put_escaped(mut o: Sink, d: [u8], from: u64, to: u64) {
 /// so the end matters.
 @inline
 priv fn to_escape(v: simd<u8, 32>, n: u64) -> simd<bool, 32> {
-    let special = (v == std.simd.u8x32.splat('&')) | (v == std.simd.u8x32.splat('<')) | (v == std.simd.u8x32.splat('>'))
+    // `<` and `>` differ in one bit.
+    let special = (v == std.simd.u8x32.splat('&')) | ((v & std.simd.u8x32.splat(0xfd)) == std.simd.u8x32.splat('<'))
     special & first_places(n)
 }
 
@@ -154,6 +165,15 @@ priv fn put_step(mut o: Sink, d: [u8], from: u64, n: u64) {
     let v = std.simd.u8x32.load(d, from)
     let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
     std.simd.u8x32.store(v, mut room, 0)
+    o.len += n
+}
+
+/// Adds `n` bytes of `d`, at most two steps, where both have room for that much.
+@inline
+priv fn put_pair(mut o: Sink, d: [u8], from: u64, n: u64) {
+    let room: [u8] = o.data.slice_mut(o.len, o.len + STEP * 2)
+    std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut room, 0)
+    std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut room, STEP)
     o.len += n
 }
 

@@ -487,6 +487,38 @@ test "printing with named entities" {
     assert odd.prettify(odd.root()) == "<!DOCTYPE html>\n<p>\n <!-- a -->\n b\n <pre> c </pre>\n</p>\n"
 }
 
+test "prettify, at every width" {
+    // Lines and margins are copied in steps of 32 bytes, so go past that in each.
+    for indent in ["", " ", "abc", "0123456789012345678901234567890123456789"] {
+        for depth in [0u64, 1, 10, 11, 31, 32, 33, 70] {
+            for n in 1..36u64 {
+                let name = std.text.repeat("x", n)
+                let text = std.text.repeat("w", n * 8)
+                let page = "${std.text.repeat("<q>", depth)}<$name><$name z=\"$text\"> $text&lt; <br></$name></$name><pre> <$name> </pre>"
+                let want = ""
+                for i in 0..depth { want.push("${std.text.repeat(indent, i)}<q>\n") }
+                let (a, b, c) = (std.text.repeat(indent, depth), std.text.repeat(indent, depth + 1), std.text.repeat(indent, depth + 2))
+                want.push("$a<$name>\n$b<$name z=\"$text\">\n$c$text&lt;\n$c<br/>\n$b</$name>\n$a</$name>\n$a<pre> <$name> </$name></pre>\n")
+                for i in 0..depth { want.push("${std.text.repeat(indent, depth - 1 - i)}</q>\n") }
+                let s = Soup.parse(page)?
+                assert s.decode(s.root(), DecodeOptions { formatter: Formatter { indent: indent.clone() }, indent_level: .Some(0) }) == want
+            }
+        }
+    }
+}
+
+test "prettify, with more names than there are ready lines" {
+    let (page, want) = ("", "")
+    for _ in 0..2u64 {
+        for i in 0..200u64 {
+            page.push("<t$i><b>x</b></t$i>")
+            want.push("  <t$i>\n   <b>\n    x\n   </b>\n  </t$i>\n")
+        }
+    }
+    let s = Soup.parse(page)?
+    assert s.decode(s.root(), DecodeOptions { indent_level: .Some(2) }) == want
+}
+
 test "encodings, at every place in a step" {
     let codes: [(str, bool); 2] = [("utf-16le", false), ("utf-16be", true)]
     for n in 0..70u64 {

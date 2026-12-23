@@ -24,6 +24,7 @@ import bs4
 import soupsieve
 from bs4 import BeautifulSoup, Tag
 from bs4.dammit import UnicodeDammit
+from bs4.formatter import HTMLFormatter
 
 from build import build
 
@@ -106,7 +107,44 @@ def dump(soup):
     return "".join(out)
 
 
-def tree_answer(op, markup, _args):
+def lines_document(r):
+    """Nested deeper, with longer names, text and values, than `document` makes them."""
+    names = TAGS + ["x" * r.randint(24, 34) for _ in range(3)] + [f"t{i}" for i in range(80)]
+    out, open_tags = ["<div>" * r.choice([0, 0, 0, 5, 15, 40])], []
+    for _ in range(r.randint(1, 30)):
+        k = r.random()
+        if k < 0.45:
+            name = r.choice(names)
+            pad = "v" * r.choice([0, 0, 0, 1, 14, 30, 33, 300])
+            out.append(f"<{name}{''.join(' ' + attribute(r) for _ in range(r.choice([0, 0, 1, 3])))}"
+                       + (f' z="{pad}{r.choice(VALUES[:-4])}"' if pad else "") + ">")
+            open_tags.append(name)
+        elif k < 0.65 and open_tags:
+            out.append(f"</{open_tags.pop()}>")
+        elif k < 0.72:
+            out.append(r.choice(JUNK))
+        else:
+            ends = ["", "", "", " ", "\n", "\xa0", "\u2003", "\x1c", "\x7f", "é", "&nbsp;", "&amp;", "&lt;"]
+            out.append(r.choice(ends) + "w" * r.choice([0, 1, 5, 15, 16, 31, 32, 33, 64, 254, 255, 256, 257, 600]) + r.choice(ends))
+    return "".join(out)
+
+
+def lines_args(r):
+    indent = r.choice([" ", " ", "", "  ", "\t", "    ", "ab", "é", "0123456789" * 4, "abcdefghijklmnopqrstuvwxyz012345"])
+    return [indent, str(r.choice([0, 0, 1, 7, 31, 32, 33])), r.choice(["minimal", "minimal", "html", "html5", "raw"]), str(r.randrange(1000))]
+
+
+def lines_answer(s, args):
+    named = HTMLFormatter.REGISTRY[None if args[2] == "raw" else args[2]]
+    formatter = HTMLFormatter(named.entity_substitution, named.void_element_close_prefix,
+                              empty_attributes_are_booleans=named.empty_attributes_are_booleans, indent=args[0])
+    tags = [s, *s.find_all(True)]
+    n = tags[int(args[3]) % len(tags)]
+    whole = n.decode(int(args[1]), formatter=formatter)
+    return whole + "|" + n.decode_contents(int(args[1]), formatter=formatter)
+
+
+def tree_answer(op, markup, args):
     try:
         s = BeautifulSoup(markup, "html.parser")
     except bs4.ParserRejectedMarkup:
@@ -117,6 +155,7 @@ def tree_answer(op, markup, _args):
         "html5": lambda: s.decode(formatter="html5"),
         "raw": lambda: s.decode(formatter=None, eventual_encoding=None),
         "pretty": s.prettify,
+        "lines": lambda: lines_answer(s, args),
         "text": s.get_text,
         "stripped": lambda: "|".join(s.stripped_strings),
         "dump": lambda: dump(s),
@@ -125,7 +164,7 @@ def tree_answer(op, markup, _args):
 
 def tree_cases(r):
     m = document(r)
-    return [(op, m, []) for op in ("dump", "str", "html", "html5", "raw", "pretty", "text", "stripped")]
+    return [(op, m, []) for op in ("dump", "str", "html", "html5", "raw", "pretty", "text", "stripped")] + [("lines", lines_document(r), lines_args(r))]
 
 
 # CSS

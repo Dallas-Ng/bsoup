@@ -12,7 +12,7 @@ entities, odd characters and names.
 
 | Suite | What it does | What has to be the same |
 | --- | --- | --- |
-| `tree` | Parses a document | Every node with its attributes and its line and column, the text, and the page as printed by `str`, `prettify` and the `html`, `html5` and `None` formatters |
+| `tree` | Parses a document | Every node with its attributes and its line and column, the text, and the page as printed by `str`, `prettify` and the `html`, `html5` and `None` formatters, with different indentation |
 | `css` | Runs a random CSS selector | Which tags it finds |
 | `find` | Searches with random names, attributes, strings and regular expressions, inside a tag and in every direction from it | Which nodes it finds, and in what order |
 | `edit` | Makes a run of random changes | The whole tree afterwards, and the last node taken out |

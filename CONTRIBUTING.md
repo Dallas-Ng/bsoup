@@ -7,6 +7,8 @@
 | `examples/` | Short programs, with tests |
 | `docs/` | The guides |
 | `conformance/`, `bench/` | Programs that `tools/` compares and times against Python |
+| `site/` | The landing page, and its demo in Blood |
+| `skills/` | The skill for agents that use the package |
 | `tools/` | Scripts, and the generator for the `*_data.blood` tables |
 
 Before you send a change:
@@ -17,7 +19,18 @@ python3 tools/check_docs.py
 ```
 
 `check_docs.py` makes a new project, adds this package to it from your last commit, and runs the
-README's program and every sample in `docs/`.
+README's program and every sample in `docs/`, the skill and the landing page.
+
+## The landing page
+
+```sh
+python3 tools/build_site.py
+python3 -m http.server -d build/site
+```
+
+The demo is `bsoup` and Blood's `ui` package, built to WebAssembly, so this needs `wasm-ld`: `brew
+install lld`, or name one in `BLOOD_WASM_LD`. The page itself is `site/www/index.html`. The `site`
+workflow publishes it to GitHub Pages when you run it.
 
 ## Comparing with Python
 

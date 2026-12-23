@@ -1,0 +1,161 @@
+/// What the demo shows: the markup read so far, as a tree, with a selector's matches marked.
+namespace site
+
+/// One node of the tree, in document order.
+pub struct Row {
+    pub depth: u64
+    /// `li.item` for a tag, or the text itself.
+    pub label: str
+    pub tag: bool
+    pub hit: bool
+    /// A selector for this tag alone.
+    pub path: str
+    /// The row of the tag that this one is in, or its own row at the top.
+    pub parent: u64
+}
+
+/// One match: its tag, its text and its link or other useful attribute.
+pub struct Hit {
+    pub name: str
+    pub text: str
+    pub link: str
+}
+
+pub struct Look {
+    pub rows: Vec<Row> = []
+    pub hits: Vec<Hit> = []
+    /// The page as `bsoup` would print it.
+    pub mended: str = ""
+    /// Why the selector or the page was refused, or "".
+    pub problem: str = ""
+    /// Where each match's start tag begins and ends in the markup, in characters.
+    pub marks: Vec<(u64, u64)> = []
+}
+
+/// `text` on one line, cut to `limit` characters.
+pub fn short(text: str, limit: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    let gap = false
+    for c in text.chars() {
+        if c <= ' ' {
+            gap = out.len() > 0
+            continue
+        }
+        if n + 1 >= limit {
+            out.push("...")
+            break
+        }
+        if gap { out.push(" "); n += 1 }
+        gap = false
+        out.push_char(c)
+        n += 1
+    }
+    out
+}
+
+priv fn label_of(s: bsoup.Soup, n: bsoup.Node) -> str {
+    let out = s.name(n).to_owned()
+    if s.attr(n, "id") is .Some(id) { out.push("#$id") }
+    for c in s.attr_list(n, "class") { out.push(".$c") }
+    out
+}
+
+/// A selector that finds only `n`.
+priv fn path_of(s: bsoup.Soup, n: bsoup.Node) -> str {
+    let out = ""
+    let cur = n
+    loop {
+        let name = s.name(cur).to_owned()
+        let twins = s.find_previous_siblings(cur, bsoup.Filter.tag(name)).len()
+        let after = s.find_next_siblings(cur, bsoup.Filter.tag(name)).len()
+        let step = bsoup.Selector.escape(name)
+        if twins + after > 0 { step.push(":nth-of-type(${twins + 1})") }
+        out = if out.is_empty() { step } else { "$step > $out" }
+        let .Some(up) = s.parent(cur) else { break }
+        if !s.is_tag(up) || up == s.root() { break }
+        cur = up
+        continue
+    }
+    out
+}
+
+/// Where each line of `text` starts, in characters.
+priv fn line_starts(text: str) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    let at: u64 = 0
+    for c in text.chars() {
+        at += 1
+        if c == '\n' { out.push(at) }
+    }
+    out
+}
+
+/// The end of the start tag at character `from`, past its `>`. A `>` in quotes doesn't end it.
+priv fn tag_end(text: str, from: u64) -> u64 {
+    let at: u64 = 0
+    let single = false
+    let double = false
+    for c in text.chars() {
+        at += 1
+        if at <= from { continue }
+        if c == '\'' && !double { single = !single }
+        if c == '"' && !single { double = !double }
+        if c == '>' && !single && !double { return at }
+    }
+    at
+}
+
+/// Reads `html` and runs `selector` on it. A problem with either is in the answer, not a failure.
+pub fn look(html: str, selector: str) -> Look {
+    let out = Look {}
+    try {
+        let s = bsoup.Soup.parse(html)?
+        let root = s.root()
+        let found: Vec<bsoup.Node> = []
+        if !selector.trim().is_empty() {
+            try { found = s.select(root, selector)? } catch {
+                bsoup.SelectorError { reason, .. } => out.problem = reason
+            }
+        }
+        // The rows of the tags around the current node, innermost last.
+        let open: Vec<(bsoup.Node, u64)> = []
+        for n in s.descendants(root) {
+            let tag = s.is_tag(n)
+            let words = if tag { "" } else { short(s.data(n), 60) }
+            let label = if tag { label_of(s, n) } else if s.kind(n) is .Comment { "<!-- $words -->" } else { words }
+            if label.is_empty() { continue }
+            let up = s.parent(n) ?? root
+            while open.len() > 0 {
+                if open[open.len() - 1].0 == up { break }
+                open.truncate(open.len() - 1)
+            }
+            let at = out.rows.len()
+            out.rows.push(Row {
+                depth: open.len()
+                label
+                tag
+                hit: found.contains(n)
+                path: if tag { path_of(s, n) } else { "" }
+                parent: if open.len() > 0 { open[open.len() - 1].1 } else { at }
+            })
+            if tag { open.push((n, at)) }
+        }
+        let starts = line_starts(html)
+        for n in found {
+            out.hits.push(Hit {
+                name: label_of(s, n)
+                text: short(s.text_with(n, " ", true), 80)
+                link: s.attr(n, "href") ?? s.attr(n, "src") ?? ""
+            })
+            if s.position(n) is .Some(p) {
+                let from = starts[p.line - 1] + p.column
+                out.marks.push((from, tag_end(html, from)))
+            }
+        }
+        out.mended = s.prettify(root)
+    } catch {
+        bsoup.ParseError { at } => out.problem = "This page can't be read past character $at"
+    }
+    out
+}

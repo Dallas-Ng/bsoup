@@ -21,6 +21,12 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0
 
 Needs Blood 0.0.19.
 
+Or paste this into your coding agent:
+
+```text
+Add bsoup (Beautiful Soup for Blood) to this project with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`. Before you write code with it, read https://raw.githubusercontent.com/Dallas-Ng/bsoup/v0.1.0/skills/bsoup/SKILL.md
+```
+
 ## Use
 
 ```blood
@@ -40,6 +46,7 @@ This prints `the docs: /docs`.
 - [Getting started](docs/getting-started.md): a first program, step by step
 - [Guide](docs/guide.md): parsing, searching, selectors, editing, printing and encodings
 - [Coming from Python](docs/from-python.md): what each call is here, and what differs
+- [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
 - [Examples](examples): short programs, run with `blood run examples.links.main` in this repository
 
 ## The command

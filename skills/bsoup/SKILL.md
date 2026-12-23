@@ -1,0 +1,92 @@
+---
+name: bsoup
+description: Parse, search, edit and print HTML in Blood with the bsoup package, a port of Python's Beautiful Soup 4. Use when a Blood project scrapes a page, reads or changes HTML, runs CSS selectors, or depends on `bsoup`, or when porting Python code that imports `bs4`.
+---
+
+# bsoup
+
+Beautiful Soup 4 for Blood. Add it with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0` (Blood 0.0.19).
+It asks for no capabilities: it can't fetch a page or open a file, so get the HTML some other way and
+pass it in. Every signature: `blood map bsoup --sig`, or `--docs` for what each one does.
+
+## The one idea
+
+The `Soup` owns every node. A `Node` is a small `Copy` handle that means nothing without its `Soup`,
+so Python's `tag.method()` is `s.method(tag)`.
+
+```blood
+let s = bsoup.Soup.parse("<ul id=menu><li class='dish new'><a href=/leek>Leek</a></li><li class=dish>Pea</li></ul>")?
+let root = s.root()
+
+for a in s.select(root, "li.new > a[href]")? {
+    assert s.text(a) == "Leek"
+    assert s.attr(a, "href") == .Some("/leek")
+}
+```
+
+## Write this
+
+| Write | Not |
+| --- | --- |
+| `s.text(n)`, `s.parent(n)`, `s.attr(n, "href")` | `n.text`, `n.parent`, `n["href"]` |
+| `s.select(s.root(), "a")?` | `s.select("a")` |
+| `s.attr(n, "href") ?? ""` | Treating an attribute as a `str`: it is an `Option<str>` |
+| `s.attr_list(n, "class")` for the classes | Splitting `attr(n, "class")` |
+| `if s.select_one(root, "h1")? is .Some(h) { ... }` | Indexing a `Vec` that may be empty: `[0]` traps |
+| `s.text_with(n, " ", true)` for tidy text | `s.text(n)` when words in separate tags must not run together |
+| `s.name(n).to_owned()` to keep it past an edit | Holding the view that `s.name(n)` or `s.data(n)` gives |
+| `bsoup.Selector.escape(id)` inside a selector | Pasting text you don't control into a selector |
+| `bsoup.Soup.from_bytes(data, bsoup.ByteOptions {})?` for a download | Turning bytes into a `str` yourself |
+
+## Search
+
+```blood
+assert s.find_all_tags(root, "li").len() == 2
+assert s.find_all(root, bsoup.Filter.tag("li").with_class("new")).len() == 1
+assert s.find_all(root, bsoup.Filter.any().with_attr_rule("href", .Present)).len() == 1
+assert s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^(ul|a)$")?)).len() == 2
+
+let dish = bsoup.Selector.compile(".dish")?
+assert dish.select(s, root).len() == 2
+```
+
+- `find*` takes a `Filter` and gives an `Option`; `find_all*` and `select` give a `Vec`.
+- Compile a selector that you use more than once.
+- `sel.filter(s, n)` looks at `n`'s direct children, `sel.closest(s, n)` looks upwards.
+
+## Edit and print
+
+```blood
+let .Some(menu) = s.select_one(root, "#menu")? else { return }
+let li = s.new_tag("li", [("class", "dish")])
+s.set_string(li, "Fish & chips")?
+s.append(menu, li)?
+for n in s.select(root, ".new")? { s.decompose(n) }
+assert s.to_html(root) == "<ul id=\"menu\"><li class=\"dish\">Pea</li><li class=\"dish\">Fish &amp; chips</li></ul>"
+```
+
+- `extract` takes a node out to use again. `decompose` destroys it.
+- Make nodes with the `Soup` they go into. To bring one from another document, use `s.adopt(other, n)`.
+- `to_html` changes nothing about the spacing. `prettify` adds line breaks, so use it for people only.
+
+## Errors
+
+| Error | From |
+| --- | --- |
+| `bsoup.ParseError { at }` | `parse`, only for a malformed `<![...]>` section |
+| `bsoup.SelectorError { at, reason }` | `select`, `select_one`, `Selector.compile` |
+| `bsoup.EditError` | `append`, `insert`, `wrap` and the like, which then change nothing |
+| `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `encode` |
+
+Name them in the function's `fails { ... }`.
+
+## Surprises
+
+- It is Python's `html.parser`, not a browser. A new `<li>` or `<p>` doesn't close the last one, so in
+  `<ul><li>a<li>b</ul>` the second `li` is inside the first and `ul > li` finds one.
+- No `<html>`, `<head>` or `<body>` is added, so don't select through them unless the page has them.
+- Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
+- There is no XML mode, and no Shift JIS, GB or other multi-byte East Asian encodings.
+
+For a call that isn't here, see
+[Coming from Python](https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md).

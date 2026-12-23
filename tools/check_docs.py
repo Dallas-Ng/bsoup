@@ -5,6 +5,7 @@ usage: python3 tools/check_docs.py
 
 It takes the package from the last commit, so commit first. Needs `blood` and `git`.
 """
+import html
 import re
 import subprocess
 import sys
@@ -12,7 +13,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ["docs/getting-started.md", "docs/guide.md"]
+DOCS = ["docs/getting-started.md", "docs/guide.md", "skills/bsoup/SKILL.md"]
+SITE = "site/www/index.html"
 
 
 def blood(*args, cwd):
@@ -24,6 +26,11 @@ def blood(*args, cwd):
 
 def samples(path):
     return re.findall(r"```blood\n(.*?)```", (ROOT / path).read_text(), re.S)
+
+
+def site_samples():
+    found = re.findall(r'<code class="blood">(.*?)</code>', (ROOT / SITE).read_text(), re.S)
+    return [html.unescape(re.sub(r"</?b>", "", code)) for code in found]
 
 
 def main():
@@ -41,6 +48,10 @@ def main():
         for page in DOCS:
             body = "\n".join(samples(page))
             (app / f"{Path(page).stem.replace('-', '_')}_tests.blood").write_text(f'namespace app\n\ntest "{page}" {{\n{body}}}\n')
+        # The landing page's samples stand alone.
+        tests = [f'test "{SITE} {i}" {{\n{body}}}\n' for i, body in enumerate(site_samples())]
+        assert tests, f"no samples in {SITE}"
+        (app / "site_tests.blood").write_text("namespace app\n\n" + "\n".join(tests))
         out = blood("run", "app.main", cwd=app)
         assert out.endswith("the docs: /docs\n"), out
         print(blood("test", cwd=app).strip())

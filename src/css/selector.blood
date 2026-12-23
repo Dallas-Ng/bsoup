@@ -69,6 +69,8 @@ priv struct Compound {
     checks: u32 = 0
     // Whether only the tag, the ids, the classes and the attributes have to be right.
     plain: bool = false
+    // Whether only the tag and the compound before this one have to be right.
+    bare: bool = false
     // The compound before this one, if any, and how it is reached.
     related: Vec<Compound> = []
     relation: Relation = .Itself

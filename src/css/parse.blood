@@ -160,6 +160,7 @@ priv fn finish_list(mut c: ListContext, at: u64, mut ids: u64) -> Vec<Compound> 
         if checks != 0 {
             c.items[last].checks = checks
             c.items[last].plain = false
+            c.items[last].bare = false
         }
     }
     std.mem.take(mut c.items)
@@ -190,7 +191,9 @@ priv fn measure(mut sel: Compound, at: u64) fails { SelectorError } {
         }
     }
     sel.depth = most + 1
-    sel.plain = sel.checks == 0 && sel.nth.is_empty() && sel.lists.is_empty() && sel.related.is_empty() && sel.langs.is_empty() && sel.texts.is_empty()
+    let simple = sel.checks == 0 && sel.nth.is_empty() && sel.lists.is_empty() && sel.langs.is_empty() && sel.texts.is_empty()
+    sel.plain = simple && sel.related.is_empty()
+    sel.bare = simple && !sel.never && sel.ids.is_empty() && sel.classes.is_empty() && sel.attrs.is_empty()
     if sel.depth > MAX_STEPS { bad(at, "too many combinators and pseudo-classes in a row")? }
 }
 

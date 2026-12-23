@@ -449,7 +449,7 @@ priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
     // Most items are short, so this is quicker than a search for each space.
     while i + want.len() <= b.len() {
         let to = i + want.len()
-        if b[i] == want[0] && (to == b.len() || b[to] == ' ') && b[i..to] == want { return !item.contains(" ") }
+        if b[i] == want[0] && (to == b.len() || b[to] == ' ') && b[i..to] == want { return std.bytes.find_byte(want, 0, want.len(), ' ') == want.len() }
         while i < b.len() && b[i] != ' ' { i += 1 }
         i += 1
     }

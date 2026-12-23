@@ -130,14 +130,18 @@ priv fn rest_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
     for k in 0..f.attrs.len() {
         let want = f.attrs[k]
         let i = if k < 4 { attr_numbered(s, at, known.attrs[k]) } else { find_attr(s, at, want.name) }
-        let ok = if i == NOWHERE { any_passes(want.rules, false, "") } else { value_passes(want.rules, s, s.attrs[i]) }
-        if !ok { return false }
+        if !attr_matches(want.rules, s, i) { return false }
     }
     if f.strings.is_empty() { return true }
     match s.string_node(Node { at }) {
         .Some(t) => any_passes(f.strings, true, s.data(t))
         .None => false
     }
+}
+
+/// Whether the attribute at `i` in `Soup.attrs`, or `NOWHERE`, passes one of `rules`.
+priv fn attr_matches(rules: Vec<Rule>, s: Soup, i: u64) -> bool {
+    if i == NOWHERE { any_passes(rules, false, "") } else { value_passes(rules, s, s.attrs[i]) }
 }
 
 priv fn names_pass(f: Filter, prefix: str, name: str) -> bool {

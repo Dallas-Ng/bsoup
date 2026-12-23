@@ -34,6 +34,9 @@ priv struct Matcher {
     // The same for the nodes before `start`, by id and node. A search of a small tag would
     // otherwise need tables as long as the document.
     far: Map<(u64, u32), u32> = Map.new()
+    covers: Vec<Cover> = []
+    // For `narrow`, to use again.
+    spots: Vec<u64> = []
     texts: Vec<TextIndex> = []
     langs: Vec<str> = []
     lang_of: Map<u32, u64> = Map.new()
@@ -44,6 +47,19 @@ priv struct Matcher {
     select_of: Map<u32, u32> = Map.new()
     options: Vec<Map<u32, bool>> = []
     options_of: Map<u32, u64> = Map.new()
+}
+
+/// How far a walk over the tags that match one part of the selector has got, for finding which tags
+/// are inside one of those.
+@derive(Copy)
+priv struct Cover {
+    // The part's id.
+    id: u64
+    // The next of `TagInfo.tags` to look at.
+    next: u64 = 0
+    // The last match that isn't inside another, and the first node after everything in it.
+    start: u32 = 0
+    end: u32 = 0
 }
 
 /// The descendants of `n` that match, in document order. The contents of a `<template>` are not
@@ -103,38 +119,42 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
     if !s.is_tag(n) { return out }
     let m = matcher(s, n)
+    // One selector says which name nearly every other tag can be skipped by, and which of its tests
+    // are quick.
+    let single = sel.list.items.len() == 1 && !sel.list.negate
     let name = NO_NAME
     let deepest = NOWHERE
-    if sel.list.items.len() == 1 && !sel.list.negate {
+    if single {
         let only = sel.list.items[0]
-        // A tag to look for says which name nearly every other node can be skipped by.
         if !only.tag.is_empty() && !s.tag_names.mixed_case {
             name = known_name(s.tag_names, only.tag)
             if name == NIL { return out }
-            if !s.has_template() {
-                if tags_inside(s, n.at, name) is .Some(found) {
-                    let w = found
-                    loop {
-                        let i = next_named(mut w, s)
-                        if i == NIL { break }
-                        if !named_holds(mut m, s, i, only) { continue }
-                        out.push(Node { at: i })
-                        if out.len() == limit { break }
-                        continue
-                    }
-                    return out
-                }
-            }
         }
         if m.scope == n.at { deepest = steps_from_scope(only) }
     }
-    if deepest == NOWHERE && !s.has_template() {
-        if inside(s, n.at) is .Some(range) {
-            // Nodes one after another are quicker to read than to follow.
-            for i in range.0..range.1 {
-                if !(s.cells[i].kind is .Tag) || !list_holds(mut m, s, i, sel.list) { continue }
-                out.push(Node { at: i })
-                if out.len() == limit { break }
+    if !s.has_template() && (deepest == NOWHERE || name != NO_NAME) {
+        if tags_inside(s, n.at, name) is .Some(found) {
+            let w = found
+            if limit != 0 || is_short(w) {
+                loop {
+                    let i = next_named(mut w, s)
+                    if i == NIL { break }
+                    if !(if name != NO_NAME { named_holds(mut m, s, i, sel.list.items[0]) } else { list_holds(mut m, s, i, sel.list) }) { continue }
+                    out.push(Node { at: i })
+                    if out.len() == limit { break }
+                    continue
+                }
+                return out
+            }
+            let many = w.to - w.at
+            let block: Vec<u32> = []
+            while next_block(mut w, s, mut block) {
+                if name != NO_NAME || single && sel.list.items[0].tag.is_empty() {
+                    narrow(mut m, s, sel.list.items[0], many, mut block)
+                } else {
+                    keep_where(mut block) { _, i => list_holds(mut m, s, i, sel.list) }
+                }
+                for i in block { out.push(Node { at: i }) }
             }
             return out
         }
@@ -159,6 +179,129 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
         i = if i == n.at { NIL } else { s.cells[i].next }
     }
     out
+}
+
+/// Leaves only the tags in `block` that pass every test of `c` besides its name, which they are known
+/// to have. `named_holds` does the same for one tag. `many` is about how many tags the whole search
+/// looks at.
+priv fn narrow(mut m: Matcher, s: Soup, c: Compound, many: u64, mut block: Vec<u32>) {
+    if s.tag_names.mixed_case || s.attr_names.mixed_case || !c.ids.is_empty() || !c.langs.is_empty() || !c.texts.is_empty() || c.checks != 0 {
+        keep_where(mut block) { _, i => named_holds(mut m, s, i, c) }
+        return
+    }
+    if c.never { block.truncate(0) }
+    let left = !narrow_related(mut m, s, c, 0, many, mut block)
+    let spots = std.mem.take(mut m.spots)
+    for t in c.attrs {
+        find_attrs(s, block, number_or_nil(m.number_of(s.attr_names, t.id, t.name)), mut spots)
+        keep_where(mut block) { k, _ => attr_passes(s, spots[k], t) }
+    }
+    if !c.classes.is_empty() {
+        find_attrs(s, block, number_or_nil(m.class_number(s)), mut spots)
+        keep_where(mut block) { k, _ => spots[k] != NOWHERE && has_classes(s, spots[k], c.classes) }
+    }
+    for l in c.lists {
+        if !l.negate {
+            keep_where(mut block) { _, i => list_holds(mut m, s, i, l) }
+            continue
+        }
+        for x in l.items {
+            if x.never { continue }
+            if x.plain && x.tag.is_empty() && x.ids.is_empty() && x.attrs.is_empty() && !x.classes.is_empty() {
+                find_attrs(s, block, number_or_nil(m.class_number(s)), mut spots)
+                keep_where(mut block) { k, _ => spots[k] == NOWHERE || !has_classes(s, spots[k], x.classes) }
+            } else {
+                keep_where(mut block) { _, i => !holds(mut m, s, i, x) }
+            }
+        }
+    }
+    m.spots = move spots
+    for n in c.nth {
+        keep_where(mut block) { _, i => nth_holds(mut m, s, i, n, !c.tag.is_empty()) }
+    }
+    if left {
+        for r in c.related { keep_where(mut block) { _, i => relation_holds(mut m, s, i, r) } }
+    }
+}
+
+/// Does the part of `narrow` that is about the tags around each. `c` is for the tag `steps` above each
+/// in `block`. Returns whether there is nothing more to test about what `c` relates to.
+priv fn narrow_related(mut m: Matcher, s: Soup, c: Compound, steps: u64, many: u64, mut block: Vec<u32>) -> bool {
+    // There is at most one.
+    for r in c.related {
+        if r.tag.is_empty() || !(r.relation is .Parent | .Ancestor) { return false }
+        let number = m.number_of(s.tag_names, r.id, r.tag)
+        if number == ABSENT {
+            block.truncate(0)
+            return true
+        }
+        // The document has a name too, but it is not a tag.
+        if number - 1 == DOCUMENT_NAME { return false }
+        if r.relation is .Parent {
+            keep_where(mut block) { _, i =>
+                let up = above(s, i, steps + 1)
+                up != NIL && s.cells[up].name == number - 1
+            }
+            return r.bare && narrow_related(mut m, s, r, steps + 1, many, mut block)
+        }
+        // Looking at every tag of that name has to be worth it.
+        if !s.gone.is_empty() || s.tags[(number - 1).to_u64()].tags.len() / 4 > many { return false }
+        // From a tag that is above what is searched, it would not be enough to know the nearest match.
+        if steps > 0 && m.start != 0 { return false }
+        keep_inside(mut m, s, r, number - 1, steps, mut block)
+    }
+    true
+}
+
+/// The tag `steps` above `at`, or `NIL`.
+@inline
+priv fn above(s: Soup, at: u32, steps: u64) -> u32 {
+    let i = at
+    for _ in 0..steps {
+        if i != NIL { i = s.cells[i].parent }
+    }
+    i
+}
+
+/// Leaves only the tags for which the tag `steps` above is inside a tag that matches `c`, whose name
+/// has the number `name`. Blocks have to come in document order.
+priv fn keep_inside(mut m: Matcher, s: Soup, c: Compound, name: u32, steps: u64, mut block: Vec<u32>) {
+    let all = s.tags[name.to_u64()].tags.view_of()
+    let k = m.covers.find_index({ x => x.id == c.id }) ?? NOWHERE
+    if k == NOWHERE {
+        let first = Cover { id: c.id }
+        if m.start != 0 {
+            // What is before the tag being searched only matters if it is around it.
+            first.next = first_from(all.len(), m.start + 1) { x => all[x] }
+            let up = m.start
+            while up != NIL && !holds(mut m, s, up, c) { up = parent_tag(s, up) }
+            if up != NIL {
+                first.start = up
+                first.end = next_after(s, up, NIL)
+            }
+        }
+        k = m.covers.len()
+        m.covers.push(first)
+    }
+    let cover = m.covers[k]
+    let kept: u64 = 0
+    for b in 0..block.len() {
+        let i = block[b]
+        while cover.next < all.len() && all[cover.next] < i {
+            let around = all[cover.next]
+            cover.next += 1
+            // One inside another ends no later than it. So no tag is climbed past twice here.
+            if around >= cover.end && named_holds(mut m, s, around, c) {
+                cover.start = around
+                cover.end = next_after(s, around, NIL)
+            }
+        }
+        block[kept] = i
+        // The outermost match around a tag is around all those between them too.
+        if i < cover.end && (steps == 0 || cover.start < above(s, i, steps)) { kept += 1 }
+    }
+    block.truncate(kept)
+    m.covers[k] = cover
 }
 
 /// How far below `:scope` all that `c` can match is, as 2 for `:scope > ul > li`. `NOWHERE` when `c`
@@ -381,7 +524,10 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
         let i = css_attr(s, at, "id")
         if i == NOWHERE || is_list(s.attrs[i]) || text_at(s, s.attrs[i].text) != id { return false }
     }
-    if !c.classes.is_empty() && !has_classes(mut m, s, at, c.classes) { return false }
+    if !c.classes.is_empty() {
+        let i = classes_of(mut m, s, at)
+        if i == NOWHERE || !has_classes(s, i, c.classes) { return false }
+    }
     for t in c.attrs {
         if !attr_holds(mut m, s, at, t) { return false }
     }
@@ -427,19 +573,28 @@ priv fn has_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     m.number_of(s.tag_names, c.id, c.tag) == s.cells[at].name + 1
 }
 
-priv fn has_classes(mut m: Matcher, s: Soup, at: u32, classes: Vec<str>) -> bool {
+/// The number that `number_of` gave, or `NIL` for `ABSENT`.
+@inline
+priv fn number_or_nil(number: u32) -> u32 { if number == ABSENT { NIL } else { number - 1 } }
+
+/// The number of the name `class` plus one, or `ABSENT`.
+priv fn Matcher.class_number(mut m: Matcher, s: Soup) -> u32 {
     if m.class == 0 {
         let known = known_name(s.attr_names, "class")
         m.class = if known == NIL { ABSENT } else { known + 1 }
     }
-    let i = if s.attr_names.mixed_case {
-        css_attr(s, at, "class")
-    } else if m.class == ABSENT {
-        NOWHERE
-    } else {
-        attr_numbered(s, at, m.class - 1)
-    }
-    if i == NOWHERE { return false }
+    m.class
+}
+
+/// Where in `Soup.attrs` the classes of the tag at `at` are, or `NOWHERE`.
+priv fn classes_of(mut m: Matcher, s: Soup, at: u32) -> u64 {
+    if s.attr_names.mixed_case { return css_attr(s, at, "class") }
+    let number = m.class_number(s)
+    if number == ABSENT { NOWHERE } else { attr_numbered(s, at, number - 1) }
+}
+
+/// Whether the attribute at `i` in `Soup.attrs` has all of `classes`.
+priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
     let a = s.attrs[i]
     for class in classes {
         if !(if is_list(a) { has_item(s, a, class) } else { has_word(text_at(s, a.text), class) }) { return false }
@@ -448,7 +603,12 @@ priv fn has_classes(mut m: Matcher, s: Soup, at: u32, classes: Vec<str>) -> bool
 }
 
 priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
-    let i = css_attr_of(mut m, s, at, t.id, t.name)
+    attr_passes(s, css_attr_of(mut m, s, at, t.id, t.name), t)
+}
+
+/// Whether the attribute at `i` in `Soup.attrs`, or `NOWHERE`, passes `t`.
+@inline
+priv fn attr_passes(s: Soup, i: u64, t: AttrTest) -> bool {
     if i == NOWHERE { return t.op is .NotEquals }
     t.op is .Exists || value_holds(text_at(s, s.attrs[i].text), t)
 }

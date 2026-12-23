@@ -176,7 +176,7 @@ pub fn Soup.new() -> Soup {
         crowds: Map.new(),
         blocks: [],
         tag_names: new_names(),
-        tags: [],
+        tags: Vec.with_capacity(FEW_NAMES),
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,

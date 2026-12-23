@@ -349,3 +349,18 @@ test "lists with odd items, prefixes and places survive a move to another docume
     assert s.position(svg) is .None && t.prefix(far) == "svg" && t.to_html(far) == "<svg:g id=\"i\"></svg:g>"
     assert s.to_html(s.copy_tree(svg)) == t.to_html(far)
 }
+
+test "a page with few names, many and very many" {
+    // The document and the empty name count too, so 14 of these fill the short list.
+    for n in [13u64, 14, 15, 16, 17, 40, 66000] {
+        let page = ""
+        for i in 0..n { page.push("<x$i y$i=\"$i\"></x$i>") }
+        let s = Soup.parse("$page$page")?
+        assert s.to_html(s.root()) == "$page$page"
+        for i in [0u64, 12, n - 2, n - 1] {
+            let found = s.find_all_tags(s.root(), "x$i")
+            assert found.len() == 2 && s.attr_list(found[1], "y$i") == ["$i"]
+        }
+        assert s.find_all_tags(s.root(), "x$n").is_empty() && s.find_all_tags(s.root(), "z").is_empty()
+    }
+}

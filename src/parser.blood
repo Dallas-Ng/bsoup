@@ -17,7 +17,7 @@ pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { 
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
     let p = Parser { build: Builder.new(move options), last_gt: std.bytes.rfind_byte(markup, '>') ?? 0 }
     // Most text is used as it stands in the markup. The rest goes after it.
-    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8)
+    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
     p.build.soup.pool.push(markup)
     // A tag or its end usually brings one node, so this is about how many there will be.
     let nodes = std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8)
@@ -84,7 +84,7 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         soup: Soup.new(),
         options: move options,
         stack: [0],
-        tallies: [],
+        tallies: Vec.with_capacity(FEW_NAMES),
         from: 0,
         to: 0,
         mixed: false,

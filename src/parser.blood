@@ -21,8 +21,8 @@ pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { 
     p.build.soup.pool.push(markup)
     // A tag or its end usually brings one node, so this is about how many there will be.
     let nodes = std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8)
-    p.build.soup.cells.reserve(nodes)
-    p.build.soup.attrs.reserve(nodes)
+    p.build.soup.cells.reserve(nodes + nodes / 4)
+    p.build.soup.attrs.reserve(nodes + nodes / 2)
     // `html.parser` scans once as if more input could follow, then again from where that stopped.
     let at = p.scan(markup, 0, false)?
     let _ = p.scan(markup, at, true)?

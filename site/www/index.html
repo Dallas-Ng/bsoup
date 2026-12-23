@@ -74,10 +74,12 @@ input[type=text]:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 
 /* What bsoup found on this page. */
 .hit { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: 2px }
-.hit:is(a, b, i, em, code, h2, h3, span, th) { background: var(--mark); outline-offset: 0; color: var(--on) !important } .hit:is(a, b, i, em, code, h2, h3, span, th) * { color: inherit !important }
+.hit:is(a, b, i, em, code, h2, h3, span, th) { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%; outline-offset: 0; color: var(--on) !important } .hit:is(a, b, i, em, code, h2, h3, span, th) * { color: inherit !important }
 .hit.at { outline: 3px solid var(--ink) }
 h1 em { position: relative; isolation: isolate; display: inline-block; line-height: .98; padding: 0 .09em .05em; margin: 0 -.09em 0 -.05em }
-h1 em.hit { background: none; outline: 0 } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; z-index: -1; background: var(--mark); filter: url(#rough) }
+/* The marker and the dark letters lie over the pale ones, so both can be drawn from left to right. */
+h1 em.hit { background: none; outline: 0; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
+h1 em.hit::after { content: "anything"; content: "anything" / ""; position: absolute; inset: 0; padding: inherit; color: var(--on) }
 
 .bar { position: relative } .bar input { padding-right: 150px !important } .bar .button { position: absolute; top: 8px; right: 8px }
 .tally b { display: block; margin-bottom: 6px; color: var(--ink); font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15 }
@@ -121,7 +123,7 @@ thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { bor
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; margin-top: 44px } .facts p { margin-top: 6px; color: var(--soft) }
 .next { display: grid; border-bottom: 1px solid var(--line) }
 .next a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 20px; gap: 4px 24px; align-items: baseline; padding: 19px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--soft); transition: color .15s } .next a:hover { color: var(--ink) }
-.next b { color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -.015em } .next a::after { content: "→"; font-family: var(--mono); color: var(--red); transition: transform .15s } .next a:hover::after { transform: translateX(4px) }
+.next b { color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -.015em } .next a::after { content: "→"; font-family: var(--mono); color: var(--red); transition: transform .15s } @media (hover: hover) and (pointer: fine) { .next a:hover::after { transform: translateX(4px) } }
 
 footer { border-top: 1px solid var(--line); padding: 48px 0 56px; font-size: 16px; color: var(--soft) }
 footer .about { gap: 10px } footer .name { color: var(--ink) }
@@ -150,6 +152,25 @@ footer .about { gap: 10px } footer .name { color: var(--ink) }
   .next a { grid-template-columns: minmax(0, 1fr) 20px } .next span { grid-row: 2 }
   .lists { grid-template-columns: 1fr 1fr } .lists a { padding: 10px 0 }
 }
+@media (prefers-reduced-motion: no-preference) {
+  :root { --out: cubic-bezier(.23, 1, .32, 1) }
+  /* A match is marked as if with a pen. */
+  h1 em.hit::before, h1 em.hit::after { animation: draw .7s var(--out) .25s backwards }
+  .hit:is(a, b, i, em, code, h2, h3, span, th):not(h1 em) { animation: mark .3s var(--out) calc(var(--n, 0) * 30ms) backwards }
+  /* The bars race: each grows for as long as that library takes, slowed down. */
+  .chart.wait .bar-of::before { transform: scaleX(0) } .chart.wait .bar-of b { opacity: 0 }
+  .chart.play .bar-of::before { transform-origin: 0 50%; animation: grow calc(var(--of) * 1.8s) linear backwards }
+  .chart.play .bar-of b { animation: show .2s ease calc(var(--of) * 1.8s) backwards }
+  #p-memory .chart.play .bar-of::before { animation: grow .5s var(--out) backwards } #p-memory .chart.play .bar-of b { animation-delay: .2s }
+  /* A scrape plays back in the order it happened. */
+  .flow.play i::before { transform-origin: 0 50%; animation: grow var(--for) linear var(--at) backwards }
+  .flow.play time { animation: show .2s ease calc(var(--at) + var(--for)) backwards }
+  .flow.play .zoom { animation: show .2s ease var(--at) backwards }
+}
+@keyframes draw { from { clip-path: inset(-10% 100% -10% -5%) } to { clip-path: inset(-10% -5%) } }
+@keyframes mark { from { background-size: 0 100%; color: var(--ink); outline-color: transparent } }
+@keyframes grow { from { transform: scaleX(0) } }
+@keyframes show { from { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }
 </style>
 </head>
@@ -176,7 +197,7 @@ footer .about { gap: 10px } footer .name { color: var(--ink) }
         <button type="button" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true"><span>Agent</span></button>
         <button type="button" role="tab" id="t-terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1"><span>Terminal</span></button>
       </div>
-      <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup to this project from https://github.com/Dallas-Ng/bsoup and read its skill.</code></pre><button type="button">Copy</button></div>
+      <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup from https://github.com/Dallas-Ng/bsoup and read its skill.</code></pre><button type="button">Copy</button></div>
       <div class="copy" role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code>blood new app &amp;&amp; cd app
 blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div>
     </div>
@@ -564,10 +585,21 @@ async function find(css) {
   const got = await search({ html: find.sent ? undefined : markup, css, places: true })
   find.sent = !got.lost
   if (mine !== asked) return
-  for (const tag of tags) if (tag.classList.contains('hit')) tag.classList.remove('hit', 'at')
   hits = (got.places ?? []).map(k => tags[k])
   at = -1
-  for (const tag of hits) tag.classList.add('hit')
+  // What stays a match keeps its mark. The new ones on screen are marked one after another.
+  const still = new Set(hits)
+  for (const tag of tags) {
+    tag.classList.remove('at')
+    if (!still.has(tag)) tag.classList.remove('hit')
+  }
+  let n = 0
+  for (const tag of hits) {
+    if (tag.classList.contains('hit')) continue
+    const { top, bottom } = tag.getBoundingClientRect()
+    tag.style.setProperty('--n', bottom > 0 && top < innerHeight ? Math.min(n++, 15) : 0)
+    tag.classList.add('hit')
+  }
   const line = document.createElement('span'), big = document.createElement('b')
   big.textContent = got.problem ? 'Not a selector yet' : `${number(got.count)} ${got.count === 1 ? 'match' : 'matches'}`
   line.append(big, got.problem ?? `bsoup searched the page you are reading in ${ms(took(got.searched))}, inside your browser. Try another selector and see what lights up.`)
@@ -646,6 +678,7 @@ function report(got, pressed, steps) {
   big.textContent = ms(ours)
   $('sum').replaceChildren('bsoup took ', big, ` of ${ms(whole)}`)
   // Too short to say anything about.
+  $('flow').classList.toggle('play', fetched > 0)
   const shown = steps.filter(s => s.ours || s.to - s.from >= 0.05)
   const after = steps[fetched].from, rest = end - after
   if (!fetched || rest > whole / 4) return $('flow').replaceChildren(...shown.map(s => bar(s, pressed, whole)))
@@ -653,15 +686,19 @@ function report(got, pressed, steps) {
     ...shown.filter(s => s.to <= after).map(s => bar(s, pressed, whole)),
     bar({ name: 'Everything else', from: after, to: end }, pressed, whole),
     bar({ name: `Those ${ms(rest)}, enlarged`, from: after, to: end, zoom: true }, pressed, whole),
-    ...shown.filter(s => s.to > after || s.ours).map(s => bar(s, after, rest)))
+    ...shown.filter(s => s.to > after || s.ours).map(s => bar(s, after, rest, true)))
 }
-function bar({ name, from, to, ours, zoom }, start, whole) {
+function bar({ name, from, to, ours, zoom }, start, whole, later = false) {
   const li = document.createElement('li'), label = document.createElement('span'), track = document.createElement('i'), time = document.createElement('time')
   label.textContent = name
   time.textContent = zoom ? '' : ms(to - from).replace('under ', '<')
   li.className = zoom ? 'zoom' : ours ? 'ours' : ''
   li.style.setProperty('--from', `${(from - start) / whole * 100}%`)
   li.style.setProperty('--long', `${(to - from) / whole * 100}%`)
+  // Playing it back takes a second, and as long again for the enlarged part.
+  const enlarged = later ? 1200 : 0
+  li.style.setProperty('--at', `${zoom ? 1000 : enlarged + (from - start) / whole * 1000}ms`)
+  li.style.setProperty('--for', `${(to - from) / whole * 1000}ms`)
   li.append(label, track, time)
   return li
 }
@@ -739,6 +776,16 @@ $('file').onchange = () => {
   $('file').value = ''
 }
 press()
+
+// The race starts when someone can see it, and again with each tab.
+const charts = document.querySelectorAll('.chart')
+for (const chart of charts) chart.classList.add('wait')
+new IntersectionObserver(([entry], seen) => {
+  if (!entry.isIntersecting) return
+  seen.disconnect()
+  for (const chart of charts) chart.classList.replace('wait', 'play')
+}, { threshold: 0.35 }).observe(charts[0].closest('[data-tabs]'))
+
 // Get bsoup ready before anyone presses the button.
 new IntersectionObserver(([entry], seen) => {
   if (!entry.isIntersecting) return

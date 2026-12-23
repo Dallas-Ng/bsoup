@@ -26,7 +26,7 @@ Needs Blood 0.0.19.
 Or paste this into your coding agent:
 
 ```text
-Add bsoup to this project from https://github.com/Dallas-Ng/bsoup and read its skill.
+Add bsoup from https://github.com/Dallas-Ng/bsoup and read its skill.
 ```
 
 ## Use

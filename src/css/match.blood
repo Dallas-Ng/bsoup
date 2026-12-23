@@ -139,6 +139,7 @@ priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
         return
     }
     let k = (at - m.start).to_u64()
+    if id >= m.notes.len() { m.notes.reserve(id + 1 - m.notes.len()) }
     while m.notes.len() <= id { m.notes.push([]) }
     let len = m.notes[id].len()
     // Doubling keeps the growing cheap.

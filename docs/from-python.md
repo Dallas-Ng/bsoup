@@ -17,6 +17,9 @@ becomes a call on the `Soup` with that tag: `tag.parent` is `s.parent(tag)`.
 | `re.compile(...)`, `True`, `None` in a search | `Rule.regex(...)?`, `Rule.Present`, `Rule.Absent` |
 | A function in a search | `s.find_where(n, .Descendants, { s, n => ... })` |
 | `tag.select(css)`, `select_one`, `soupsieve.compile` | `s.select(n, css)?`, `s.select_one(n, css)?`, `Selector.compile(css)?` |
+| `soup.select(css)`, `soup.select_one(css)` on the whole document | `s.query(css)?`, `s.query_one(css)?` |
+| `[t.get_text(" ", strip=True) for t in soup.select(css)]` | `s.query_text(css)?`, or `s.clean_text(n)` for one node |
+| `[t["href"] for t in soup.select("a[href]")]` | `s.query_attr("a", "href")?` |
 | `append`, `insert`, `insert_before`, `replace_with`, `wrap`, `unwrap`, `extract`, `decompose`, `clear`, `smooth` | The same names |
 | `copy.copy(tag)` | `s.copy_tree(n)`, or `s.adopt(other, n)` from another document |
 | `str(tag)`, `prettify()`, `decode(formatter="html")`, `encode("latin-1")` | `s.to_html(n)`, `s.prettify(n)`, `s.decode(n, options)`, `s.encode(n, "latin-1", options)?` |

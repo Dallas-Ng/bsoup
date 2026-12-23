@@ -18,7 +18,7 @@ so Python's `tag.method()` is `s.method(tag)`.
 let s = bsoup.Soup.parse("<ul id=menu><li class='dish new'><a href=/leek>Leek</a></li><li class=dish>Pea</li></ul>")?
 let root = s.root()
 
-for a in s.select(root, "li.new > a[href]")? {
+for a in s.query("li.new > a[href]")? {
     assert s.text(a) == "Leek"
     assert s.attr(a, "href") == .Some("/leek")
 }
@@ -29,11 +29,12 @@ for a in s.select(root, "li.new > a[href]")? {
 | Write | Not |
 | --- | --- |
 | `s.text(n)`, `s.parent(n)`, `s.attr(n, "href")` | `n.text`, `n.parent`, `n["href"]` |
-| `s.select(s.root(), "a")?` | `s.select("a")` |
+| `s.query("a")?` for the document, `s.select(n, "a")?` inside `n` | `s.select("a")` |
+| `s.query_attr("a", "href")?`, `s.query_text("h1")?` | A loop that only collects one attribute or the text |
 | `s.attr(n, "href") ?? ""` | Treating an attribute as a `str`: it is an `Option<str>` |
 | `s.attr_list(n, "class")` for the classes | Splitting `attr(n, "class")` |
 | `if s.select_one(root, "h1")? is .Some(h) { ... }` | Indexing a `Vec` that may be empty: `[0]` traps |
-| `s.text_with(n, " ", true)` for tidy text | `s.text(n)` when words in separate tags must not run together |
+| `s.clean_text(n)` for tidy text | `s.text(n)` when words in separate tags must not run together |
 | `s.name(n).to_owned()` to keep it past an edit | Holding the view that `s.name(n)` or `s.data(n)` gives |
 | `bsoup.Selector.escape(id)` inside a selector | Pasting text you don't control into a selector |
 | `bsoup.Soup.from_bytes(data, bsoup.ByteOptions {})?` for a download | Turning bytes into a `str` yourself |
@@ -50,7 +51,7 @@ let dish = bsoup.Selector.compile(".dish")?
 assert dish.select(s, root).len() == 2
 ```
 
-- `find*` takes a `Filter` and gives an `Option`; `find_all*` and `select` give a `Vec`.
+- `find*` takes a `Filter` and gives an `Option`; `find_all*`, `query` and `select` give a `Vec`.
 - Compile a selector that you use more than once.
 - `sel.filter(s, n)` looks at `n`'s direct children, `sel.closest(s, n)` looks upwards.
 
@@ -74,7 +75,7 @@ assert s.to_html(root) == "<ul id=\"menu\"><li class=\"dish\">Pea</li><li class=
 | Error | From |
 | --- | --- |
 | `bsoup.ParseError { at }` | `parse`, only for a malformed `<![...]>` section |
-| `bsoup.SelectorError { at, reason }` | `select`, `select_one`, `Selector.compile` |
+| `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile` |
 | `bsoup.EditError` | `append`, `insert`, `wrap` and the like, which then change nothing |
 | `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `encode` |
 

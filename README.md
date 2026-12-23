@@ -37,7 +37,7 @@ namespace app
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError } {
     let s = bsoup.Soup.parse("<p class=intro>Hello <a href=/docs>the docs</a><p>Bye")?
 
-    for a in s.select(s.root(), "p.intro > a[href]")? {
+    for a in s.query("p.intro > a[href]")? {
         std.sys.Stdio.write_out("${s.text(a)}: ${s.attr(a, "href") ?? ""}\n")?
     }
 }

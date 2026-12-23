@@ -146,7 +146,7 @@ footer p { flex: 1 1 440px; max-width: 72ch } footer a { padding: 4px 0 }
 <pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
     "&lt;nav&gt;&lt;a href=/docs&gt;Docs&lt;/a&gt;&lt;a href=/blog&gt;Blog&lt;/a&gt;&lt;/nav&gt;",
 )?
-let links = s.select(s.root(), <b>"nav &gt; a[href]"</b>)?
+let links = s.query(<b>"nav &gt; a[href]"</b>)?
 
 assert [s.text(a) for a in links] == ["Docs", "Blog"]
 assert s.attr(links[0], "href") == .Some("/docs")
@@ -170,8 +170,8 @@ assert s.find_all(s.root(), bsoup.Filter.tag("p")).len() == 1
 <pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse(
     "&lt;p&gt;Fish &amp; chips&lt;script&gt;track()&lt;/script&gt;",
 )?
-for n in s.select(s.root(), <b>"script"</b>)? { s.decompose(n) }
-let .Some(p) = s.find_tag(s.root(), "p") else { return }
+for n in s.query(<b>"script"</b>)? { s.decompose(n) }
+let .Some(p) = s.query_one("p")? else { return }
 s.set_attr(p, "class", "dish")
 
 assert s.to_html(s.root()) ==

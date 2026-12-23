@@ -1,0 +1,26 @@
+namespace bsoup
+
+// Short ways to do what most scrapers do. Beautiful Soup has no names for these.
+
+/// Every tag in the document that matches the CSS selector `css`, in document order. To search
+/// inside one tag, use `select`.
+pub fn Soup.query(s: Soup, css: str) -> Vec<Node> fails { SelectorError } { s.select(s.root(), css)? }
+
+/// The first tag in the document that matches the CSS selector `css`.
+pub fn Soup.query_one(s: Soup, css: str) -> Option<Node> fails { SelectorError } { s.select_one(s.root(), css)? }
+
+/// The `clean_text` of everything in the document that matches the CSS selector `css`.
+pub fn Soup.query_text(s: Soup, css: str) -> Vec<str> fails { SelectorError } { [s.clean_text(n) for n in s.query(css)?] }
+
+/// Attribute `name` of everything in the document that matches the CSS selector `css` and has it.
+pub fn Soup.query_attr(s: Soup, css: str, name: str) -> Vec<str> fails { SelectorError } {
+    let out: Vec<str> = []
+    for n in s.query(css)? {
+        if s.attr(n, name) is .Some(value) { out.push(value) }
+    }
+    out
+}
+
+/// The text inside `n` without the whitespace around each string, and one space between strings:
+/// Python's `get_text(" ", strip=True)`.
+pub fn Soup.clean_text(s: Soup, n: Node) -> str { s.text_with(n, " ", true) }

@@ -38,8 +38,8 @@ fn read_page(url: str) -> Page needs { http.Client } fails { http.ClientError, b
 
     // Pass the bytes on, not text: the page may be in any encoding.
     let s = bsoup.Soup.from_bytes(response.bytes(), bsoup.ByteOptions {})?
-    let title = if s.find_tag(s.root(), "title") is .Some(t) { s.text_with(t, " ", true) } else { "" }
-    Page { title, links: [s.attr(a, "href") ?? "" for a in s.select(s.root(), "a[href]")?] }
+    let title = if s.query_one("title")? is .Some(t) { s.clean_text(t) } else { "" }
+    Page { title, links: s.query_attr("a", "href")? }
 }
 
 pub fn main() fails { std.sys.IoError, http.ClientError, bsoup.ParseError, bsoup.SelectorError, bsoup.UnsupportedEncoding } {

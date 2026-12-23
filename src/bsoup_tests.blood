@@ -116,6 +116,29 @@ test "selectors" {
     assert !within.matches(s, link)
 }
 
+test "short ways to read a page" {
+    let s = Soup.parse("<h1> A <b>b</b>\n</h1><a href=/x>X</a><a>none</a><a href=/y> Y </a>")?
+    assert s.query("a[href]")?.len() == 2
+    assert s.query_text("h1, a")? == ["A b", "X", "none", "Y"]
+    assert s.query_attr("a", "href")? == ["/x", "/y"]
+    assert s.clean_text(got(s.query_one("h1")?)?) == "A b"
+    assert s.query_one("h2")? is .None
+}
+
+test "searching one tag finds the same as searching the document" {
+    // The copy has higher numbers than the tags around it, and `x` has lower ones.
+    let s = Soup.parse("<div class=o><p id=x>k</p><div id=in><p id=y>k</p><p id=z><i>k</i></p></div></div>")?
+    let inner = got(s.query_one("#in")?)?
+    for css in ["p:nth-child(2)", ".o p", "p ~ div p", "p:has(i)", "p:-soup-contains(k)", ".o:-soup-contains(k) p + p", "p:last-of-type"] {
+        let all = [n for n in s.query(css)? if s.find_parents(n, Filter.any()).contains(inner)]
+        assert s.select(inner, css)? == all
+    }
+    let twin = s.copy_tree(got(s.query_one("#y")?)?)
+    s.insert(inner, 0, twin)?
+    assert ids(s, s.select(inner, "p:nth-child(-n+2)")?) == "y y"
+    assert ids(s, s.select(inner, "p:-soup-contains(k):not(:has(i))")?) == "y y"
+}
+
 test "says where a selector is wrong" {
     for bad in ["", "a >", "a,", "a[", "a:nope", ":is(a", "a)", "::before", "a:nth-child(x)", ".1a", "${std.text.repeat("i ", 8000)}i"] {
         assert (try { let _ = Selector.compile(bad)?; false } catch { SelectorError { .. } => true })

@@ -384,7 +384,16 @@ pub fn Soup.text(s: Soup, n: Node) -> str {
 /// The text inside `n`, with `separator` between strings. `trim` strips each string and drops
 /// the blank ones first.
 pub fn Soup.text_with(s: Soup, n: Node, separator: str, trim: bool) -> str {
-    std.text.join(if trim { s.stripped_strings(n) } else { s.strings(n) }, separator)
+    let out = ""
+    let first = true
+    each_string(s, n) { t =>
+        if !trim || skip_space(t, 0) < t.len() {
+            if !first { out.push(separator) }
+            first = false
+            if trim { out.push(strip(t)) } else { out.push(t) }
+        }
+    }
+    out
 }
 
 /// The text inside `n` whose kind is in `kinds`, so comments or scripts can be asked for.

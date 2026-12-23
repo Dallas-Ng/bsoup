@@ -53,7 +53,7 @@ priv fn run(s: bsoup.Soup, step: str) -> u64 fails { bsoup.SelectorError, regex.
 
 priv fn links(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
     let total: u64 = 0
-    for a in s.select(s.root(), "a[href]")? { total += (s.attr(a, "href") ?? "").len() + s.text(a).len() }
+    for a in s.query("a[href]")? { total += (s.attr(a, "href") ?? "").len() + s.text(a).len() }
     total
 }
 
@@ -63,7 +63,7 @@ priv fn cards(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
     let price = bsoup.Selector.compile("span.price")?
     let tag = bsoup.Selector.compile(".tags li")?
     let total: u64 = 0
-    for card in s.select(s.root(), "article.product:not(.sold-out)")? {
+    for card in s.query("article.product:not(.sold-out)")? {
         total += (s.attr(card, "data-sku") ?? "").len()
         if name.select_one(s, card) is .Some(n) { total += s.text(n).len() }
         if price.select_one(s, card) is .Some(n) { total += s.text(n).len() }
@@ -92,10 +92,10 @@ priv fn comments(s: bsoup.Soup) -> u64 fails { bsoup.SelectorError } {
     let user = bsoup.Selector.compile(":scope > .meta > a.user")?
     let body = bsoup.Selector.compile(":scope > .body")?
     let total: u64 = 0
-    for c in s.select(s.root(), "li.comment")? {
+    for c in s.query("li.comment")? {
         total += s.find_parents(c, around).len()
         if user.select_one(s, c) is .Some(n) { total += s.text(n).len() }
-        if body.select_one(s, c) is .Some(n) { total += s.text_with(n, " ", true).len() }
+        if body.select_one(s, c) is .Some(n) { total += s.clean_text(n).len() }
     }
     total
 }

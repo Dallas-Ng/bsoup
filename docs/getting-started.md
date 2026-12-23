@@ -34,9 +34,14 @@ assert s.attr(items[1], "id") == .Some("p")
 ## Search with CSS
 
 ```blood
-let pear = s.select(root, "ul > li#p")?
+let pear = s.query("ul > li#p")?
 assert s.text(pear[0]) == "Pear"
+
+assert s.query_text("li")? == ["Apple", "Pear"]
+assert s.query_attr("li", "id")? == ["a", "p"]
 ```
+
+`query` looks through the whole document. `s.select(n, css)` looks inside one node.
 
 ## Change it and print it
 

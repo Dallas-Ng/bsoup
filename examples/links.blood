@@ -10,7 +10,7 @@ pub struct Link {
 pub fn external_links(html: str) -> Vec<Link> fails { bsoup.ParseError, bsoup.SelectorError } {
     let s = bsoup.Soup.parse(html)?
     let out: Vec<Link> = []
-    for a in s.select(s.root(), "a[href^='http']:not([rel~=nofollow])")? {
+    for a in s.query("a[href^='http']:not([rel~=nofollow])")? {
         out.push(Link { text: s.text_with(a, " ", true), url: s.attr(a, "href") ?? "" })
     }
     out

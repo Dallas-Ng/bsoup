@@ -69,6 +69,13 @@ let first = s.select_one(root, "div p")?
 assert first == .Some(p)
 ```
 
+The whole document has shorter names. `query_text` and `query_attr` read what they find.
+
+```blood
+assert s.query("p:has(> b)")?.len() == 1
+assert s.query_attr("p[id]", "id")?.len() == s.query("p[id]")?.len()
+```
+
 To use one selector many times, compile it. `matches`, `closest` and `filter` are there too.
 
 ```blood

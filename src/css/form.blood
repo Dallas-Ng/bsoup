@@ -77,7 +77,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
     let closed: Map<u32, bool> = Map.new()
     // A tag and the form around it. `NIL` for the tag closes that form.
     let stack: Vec<(u32, u32)> = []
-    if whole || nesting { push_tags(mut stack, s, s.cells[tree].last, NIL) } else { stack.push((tree, NIL)) }
+    if whole || nesting { push_tags(mut stack, s, last_of(s, tree), NIL) } else { stack.push((tree, NIL)) }
     while !stack.is_empty() {
         let (at, form) = stack.pop() ?? (NIL, NIL)
         if at == NIL {
@@ -98,7 +98,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
                 controls.push((at, form))
             }
         }
-        if !is_template(s, at) { push_tags(mut stack, s, s.cells[at].last, form) }
+        if !is_template(s, at) { push_tags(mut stack, s, last_of(s, at), form) }
     }
     let forms = Forms {}
     for c in controls {
@@ -125,7 +125,7 @@ priv fn push_tags(mut stack: Vec<(u32, u32)>, s: Soup, last: u32, with: u32) {
     let i = last
     while i != NIL {
         if s.cells[i].kind.is_tag() { stack.push((i, with)) }
-        i = s.cells[i].prev
+        i = prev_of(s, i)
     }
 }
 
@@ -171,7 +171,7 @@ priv fn options_in(mut m: Matcher, s: Soup, select_at: u32) -> u64 {
     let found: Vec<(u32, bool)> = []
     // A tag, and 1 when it is in a disabled group.
     let stack: Vec<(u32, u32)> = []
-    push_tags(mut stack, s, s.cells[select_at].last, 0)
+    push_tags(mut stack, s, last_of(s, select_at), 0)
     while !stack.is_empty() {
         let (at, disabled) = stack.pop() ?? (NIL, 0)
         // A select inside a select ends the outer one.
@@ -179,7 +179,7 @@ priv fn options_in(mut m: Matcher, s: Soup, select_at: u32) -> u64 {
         if named(s, at, "option") { found.push((at, disabled == 1)) }
         if named_one_of(s, at, ["hr", "datalist"]) || is_template(s, at) { continue }
         if named(s, at, "optgroup") { disabled = if has_css_attr(s, at, "disabled") { 1 } else { 0 } }
-        push_tags(mut stack, s, s.cells[at].last, disabled)
+        push_tags(mut stack, s, last_of(s, at), disabled)
     }
     let many = has_css_attr(s, select_at, "multiple")
     let chosen: Map<u32, bool> = Map.new()

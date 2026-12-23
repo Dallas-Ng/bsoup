@@ -205,8 +205,8 @@ priv fn next_tag(s: Soup, at: u32) -> u32 { tag_from(s, s.cells[at].next) }
 
 @inline
 priv fn previous_tag(s: Soup, at: u32) -> u32 {
-    let i = s.cells[at].prev
-    while i != NIL && !s.cells[i].kind.is_tag() { i = s.cells[i].prev }
+    let i = prev_of(s, at)
+    while i != NIL && !s.cells[i].kind.is_tag() { i = prev_of(s, i) }
     i
 }
 
@@ -230,8 +230,7 @@ priv fn is_content(k: Kind) -> bool { !k.is_tag() && !is_preformatted(k) }
 priv fn css_attr(s: Soup, at: u32, name: str) -> u64 {
     if !s.attr_names.mixed_case { return find_attr(s, at, name) }
     if !(s.cells[at].kind is .Tag) { return NOWHERE }
-    let i = s.cells[at].held.at.to_u64()
-    let to = i + s.cells[at].held.len.to_u64()
+    let (i, to) = bounds(attrs_of(s, s.cells[at]))
     while i < to {
         if std.text.eq_ignore_ascii_case(s.attr_names.texts[s.attrs[i].name.to_u64()], name) { return i }
         i += 1
@@ -529,7 +528,7 @@ priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
         let count: u32 = 0
         // By name in lower case. A tree, as for `NameTable.places`.
         let by_name: std.BTreeMap<str, u32> = std.BTreeMap.new()
-        let i = if n.from_end { s.cells[up].last } else { s.cells[up].first }
+        let i = if n.from_end { last_of(s, up) } else { s.cells[up].first }
         while i != NIL {
             if s.cells[i].kind.is_tag() {
                 if n.of_type {
@@ -544,7 +543,7 @@ priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
                     remember(mut m, n.id, i, 1)
                 }
             }
-            i = if n.from_end { s.cells[i].prev } else { s.cells[i].next }
+            i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
         }
     }
     recall(m, n.id, at).to_i64() - 1

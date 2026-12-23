@@ -102,7 +102,7 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
         }
     }
     if !found { return "" }
-    let i = s.cells[within].last
+    let i = last_of(s, within)
     while i != NIL {
         if s.cells[i].kind.is_tag() && named(s, i, "meta") && keyword(s, i, "http-equiv") == "content-language" {
             let content = css_attr_text(s, i, "content")
@@ -114,7 +114,7 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
                 if to > from { return content[from..to].clone() }
             }
         }
-        i = s.cells[i].prev
+        i = prev_of(s, i)
     }
     ""
 }

@@ -198,7 +198,7 @@ priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, start: u64) -> bo
         }
     }
     let at = add_tag(mut b.soup, name, from)
-    b.soup.cells[at].from = start.to_u32() + 1
+    b.soup.cells[at].rest = start.to_u32() + 1
     b.soup.tags[k].tags.push(at)
     link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
     b.stack.push(at)
@@ -257,11 +257,17 @@ priv fn Builder.close_tag(mut b: Builder, name: u32) {
 /// Links a detached node as the last child of `parent`.
 @inline
 priv fn link_last(mut s: Soup, parent: u32, at: u32) {
-    let prev = s.cells[parent].last
+    let first = s.cells[parent].first
     s.cells[at].parent = parent
-    s.cells[at].prev = prev
-    if prev == NIL { s.cells[parent].first = at } else { s.cells[prev].next = at }
-    s.cells[parent].last = at
+    if first == NIL {
+        s.cells[parent].first = at
+        s.cells[at].prev = at
+        return
+    }
+    let last = s.cells[first].prev
+    s.cells[at].prev = last
+    s.cells[last].next = at
+    s.cells[first].prev = at
 }
 
 priv struct Parser {

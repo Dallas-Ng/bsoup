@@ -271,3 +271,81 @@ test "searches still find what is left after tags are taken out" {
     s.append(got(s.query_one("div")?)?, all[0])?
     assert ids(s, s.query("i")?) == "4 1 5" && s.text(root) == ""
 }
+
+test "a tag with more attributes than a cell can count" {
+    for n in [254u64, 255, 256, 600] {
+        let written = ""
+        for i in 0..n { written.push(" a${1000 + i}=\"$i\"") }
+        let page = "<p$written>x</p><b id=\"b\"></b>"
+        let s = Soup.parse(page)?
+        let p = got(s.find_tag(s.root(), "p"))?
+        assert s.attrs(p).len() == n
+        assert s.to_html(s.root()) == page
+        assert ids(s, s.select(s.root(), "[a${999 + n}] + b")?) == "b"
+        // Over the limit and back, on a copy and in another document as well.
+        let copy = s.copy_tree(p)
+        let t = Soup.new()
+        let away = t.adopt(s, p)
+        s.set_attr(p, "new", "1")
+        s.set_attr(p, "newer", "2")
+        assert s.attrs(p).len() == n + 2 && s.attr(p, "newer") == .Some("2")
+        for name in ["newer", "a1000", "new"] { assert s.remove_attr(p, name) }
+        assert s.attrs(p).len() == n - 1 && s.attr(p, "a1001") == .Some("1") && !s.has_attr(p, "a1000")
+        assert s.attrs(copy).len() == n && s.attr(copy, "a1000") == .Some("0")
+        assert t.attrs(away).len() == n && t.to_html(away) == s.to_html(copy)
+    }
+}
+
+/// Whether the children of `n` are the same from either end.
+priv fn agrees(s: Soup, n: Node) -> bool {
+    let back: Vec<Node> = []
+    let i = s.last_child(n)
+    while i is .Some(c) {
+        back.push(c)
+        i = s.previous_sibling(c)
+    }
+    back.reverse()
+    s.children(n) == back
+}
+
+test "siblings both ways after every kind of edit" {
+    let s = Soup.parse("<ul><li id=a></li>1<li id=b></li><li id=c></li></ul>")?
+    let ul = got(s.find_tag(s.root(), "ul"))?
+    assert agrees(s, ul)
+    for at in [0u64, 1, 2, 9] {
+        s.insert(ul, at, s.new_tag("i", []))?
+        assert agrees(s, ul)
+    }
+    // The first, one in the middle, the last, and then the rest.
+    let all = s.children(ul)
+    for k in [0u64, 3, all.len() - 1] {
+        s.extract(all[k])
+        assert agrees(s, ul) && s.previous_sibling(all[k]) is .None && s.next_sibling(all[k]) is .None
+    }
+    let copy = s.copy_tree(ul)
+    assert agrees(s, copy) && s.to_html(copy) == s.to_html(ul)
+    for c in s.children(ul) {
+        s.decompose(c)
+        assert agrees(s, ul)
+    }
+    assert s.last_child(ul) is .None && s.last_child(copy) is .Some(_)
+}
+
+test "lists with odd items, prefixes and places survive a move to another document" {
+    let s = Soup.parse("<p>x</p>")?
+    let p = got(s.find_tag(s.root(), "p"))?
+    let odd: Vec<Vec<str>> = [[""], ["a", ""], ["b c", "d"], ["", ""]]
+    for i in 0..odd.len() { s.set_attr_list(p, "k$i", odd[i]) }
+    let t = Soup.new()
+    let there = t.adopt(s, p)
+    let copy = s.copy_tree(p)
+    for i in 0..odd.len() {
+        assert s.attr_list(p, "k$i") == odd[i] && s.attr_list(copy, "k$i") == odd[i] && t.attr_list(there, "k$i") == odd[i]
+    }
+    assert s.position(p) == .Some(Position { line: 1, column: 0 }) && s.position(copy) == s.position(p)
+    assert t.position(there) is .None
+    let svg = s.new_tag_with_prefix("svg", "g", [("id", "i")])
+    let far = t.adopt(s, svg)
+    assert s.position(svg) is .None && t.prefix(far) == "svg" && t.to_html(far) == "<svg:g id=\"i\"></svg:g>"
+    assert s.to_html(s.copy_tree(svg)) == t.to_html(far)
+}

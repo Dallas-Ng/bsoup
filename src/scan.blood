@@ -2,13 +2,20 @@ namespace bsoup
 
 /// Byte length of the whitespace scalar at `i`, or 0. This is Python's `str.isspace`, which its
 /// `\s` and `str.strip` share, so it covers the Unicode spaces and the four ASCII separators.
-@inline
+@inline(always)
 priv fn space_at(s: str, i: u64) -> u64 {
     if i >= s.len() { return 0 }
     let b = s.byte(i)
     if b < 128 {
-        return if b == ' ' || (b >= 9 && b <= 13) || (b >= 28 && b <= 31) { 1 } else { 0 }
+        return if b <= ' ' && (b == ' ' || (b >= 9 && b <= 13) || b >= 28) { 1 } else { 0 }
     }
+    wide_space_at(s, i)
+}
+
+/// `space_at` for the scalars past ASCII.
+@inline(never)
+priv fn wide_space_at(s: str, i: u64) -> u64 {
+    let b = s.byte(i)
     if b == 0xc2 {
         let c = s.byte(i + 1)
         return if c == 0x85 || c == 0xa0 { 2 } else { 0 }

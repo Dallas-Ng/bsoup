@@ -58,6 +58,8 @@ pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str { w
 priv struct Writer {
     out: str = ""
     level: u64 = 0
+    // The indentation of the deepest level so far.
+    margin: str = ""
     // The `<pre>` or `<textarea>` being written, whose contents get no whitespace.
     literal: u64 = NIL
 }
@@ -129,7 +131,9 @@ priv fn write_part(mut w: Writer, s: Soup, at: u64, o: DecodeOptions, part: Part
 }
 
 priv fn write_indent(mut w: Writer, f: Formatter) {
-    for _ in 0..w.level { w.out.push(f.indent) }
+    let width = w.level * f.indent.len()
+    while w.margin.len() < width { w.margin.push(f.indent) }
+    w.out.push(w.margin[0..width])
 }
 
 /// Writes a string node, with the marks around a comment or a CDATA section.

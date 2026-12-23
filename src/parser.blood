@@ -11,6 +11,8 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 /// `parse`, with options.
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     let p = Parser { build: Builder.new(move options) }
+    // A tag or its end usually brings one node, so this is about how many there will be.
+    p.build.soup.cells.reserve(std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8))
     // `html.parser` scans once as if more input could follow, then again from where that stopped.
     let at = p.scan(markup, 0, false)?
     let _ = p.scan(markup, at, true)?
@@ -452,9 +454,10 @@ priv fn is_declaration_name(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == 
 
 /// The end of a tag name: everything up to a space, `/`, `>` or NUL.
 priv fn tag_name_end(src: str, from: u64) -> u64 {
+    let d: [u8] = src
     let to = from
-    while to < src.len() {
-        let b = src.byte(to)
+    while to < d.len() {
+        let b = d[to]
         if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 12 || b == '/' || b == '>' || b == 0 { break }
         to += 1
     }
@@ -491,7 +494,7 @@ priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
     // An attribute starts after a space, a slash or a closing quote.
     if i >= src.len() || src.byte(i) == '/' || src.byte(i) == '>' || space_at(src, i) > 0 { return .None }
     let before = src.byte(i - 1)
-    if before != '\'' && before != '"' && before != '/' && space_at(src, std.text.char_start_before(src, i)) == 0 { return .None }
+    if before != ' ' && before != '\'' && before != '"' && before != '/' && space_at(src, std.text.char_start_before(src, i)) == 0 { return .None }
     let name_to = i + scalar_len(src.byte(i))
     while name_to < src.len() {
         let b = src.byte(name_to)
@@ -536,13 +539,13 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let places: std.BTreeMap<str, u64> = std.BTreeMap.new()
     let k = skip_filler(src, name_to)
     while attr_at(src, k) is .Some(a) {
-        if k < p.dead.len() && p.dead[k] == 1 { break }
+        if k < p.dead.len() && p.dead[k] == 1 { return p.unfinished(src, name_to) }
         let value = if a.value_from == NIL { "" } else { unescape(src[a.value_from..a.value_to]) }
         add_attr(mut attrs, mut places, lower(src[k..a.name_to]), move value, p.build.options.duplicate_attr)
         k = a.end
     }
     // What stopped the attributes decides how the tag ends.
-    if k >= src.len() || attr_at(src, k) is .Some(_) { return p.unfinished(src, name_to) }
+    if k >= src.len() { return p.unfinished(src, name_to) }
     let b = src.byte(k)
     if b == '>' || b == '/' {
         p.advance(src, i)

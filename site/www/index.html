@@ -24,7 +24,7 @@
 :root { color-scheme: dark; --ground: #0e0f11; --raised: #17191d; --line: #2b2e34; --edge: #7d8490; --ink: #eceef1; --soft: #a3a9b3; --mark: #f23b53; --red: #ff6d80; --on: #15171b;
   --body: "Schibsted Grotesk", "Body stand-in", system-ui, sans-serif; --mono: "IBM Plex Mono", "Mono stand-in", ui-monospace, Menlo, monospace }
 * { box-sizing: border-box }
-html { scroll-behavior: smooth; scroll-padding-top: 24px }
+html { scroll-behavior: smooth; scroll-padding-top: 24px } #main { scroll-margin-top: 200px }
 body { margin: 0; font: 400 17px/1.55 var(--body); color: var(--ink); background: var(--ground); -webkit-font-smoothing: antialiased }
 .wrap { width: min(1280px, 100% - 48px); margin-inline: auto }
 a { color: inherit; text-decoration-color: var(--mark); text-decoration-thickness: 1px; text-underline-offset: 4px }
@@ -72,25 +72,34 @@ label { display: block; font-weight: 600; margin-bottom: 8px }
 input[type=text] { width: 100%; height: 56px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); caret-color: var(--mark); font: 400 18px/1.3 var(--mono) }
 input[type=text]:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 
-/* What bsoup found on this page. */
-.hit { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: 2px }
-.hit:is(a, b, i, em, code, h2, h3, span, th) { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%; outline-offset: 0; color: var(--on) !important } .hit:is(a, b, i, em, code, h2, h3, span, th) * { color: inherit !important }
-.hit.at { outline: 3px solid var(--ink) }
+/* What bsoup found on this page. A heading is marked line by line, around its words: see `ink`. */
+.hit { --pen: var(--mark); outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 2px }
+.hit:is(a, b, i, em, code, span, h2, h3, th) { outline: 0; color: var(--on) !important } .hit:is(a, b, i, em, code, span, h2, h3, th) * { color: inherit !important }
+.hit:is(a, b, i, em, code, span), .hit > .ink { background: linear-gradient(var(--pen), var(--pen)) no-repeat 0 100% / 100% var(--tall, 100%) }
+/* Under the letters, where an outline would go over their tails. */
+.hit:is(a, b, i, em, code, span) { box-shadow: 0 0 0 2px var(--pen); -webkit-box-decoration-break: clone; box-decoration-break: clone }
+.ink { padding-inline: .12em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone } :is(h2, h3):has(> .ink) { margin-inline: -.12em } th > .ink { margin-inline: -.12em }
+h2 { --tall: 1.09em }
+.hit.at:not(h2, h3, th), .hit.at > .ink { outline: 3px solid var(--ink); outline-offset: 2px }
 h1 em { position: relative; isolation: isolate; display: inline-block; line-height: .98; padding: 0 .09em .05em; margin: 0 -.09em 0 -.05em }
 /* The marker and the dark letters lie over the pale ones, so both can be drawn from left to right. */
-h1 em.hit { background: none; outline: 0; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
+h1 em.hit { background: none; outline: 0; box-shadow: none; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
 h1 em.hit::after { content: "anything"; content: "anything" / ""; position: absolute; inset: 0; padding: inherit; color: var(--on) }
 
 .bar { position: relative } .bar input { padding-right: 150px !important } .bar .button { position: absolute; top: 8px; right: 8px }
-.tally b { display: block; margin-bottom: 6px; color: var(--ink); font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15 }
-.rows { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); font: 400 14px/1.45 var(--mono) }
-.rows li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 16px; padding: 11px 0; border-bottom: 1px solid var(--line) }
+.tally b, .tally i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tally i { font-style: normal } .tally b { color: var(--ink); font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15 }
+.rows { --row: 44px; list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); font: 400 14px/1.45 var(--mono) }
+.rows li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 16px; align-items: center; height: var(--row); border-bottom: 1px solid var(--line) } .rows b { overflow: hidden; text-overflow: ellipsis }
+/* Room for as many as it ever shows, so that the page below stays where it is. */
+.ruled { min-height: calc(var(--row) * var(--lines) + 1px); background: repeating-linear-gradient(transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)) }
 .rows b { font-weight: 400; color: var(--red) } .rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rows i { font-style: normal; color: var(--soft) } .rows .also { margin-left: 16px }
 
 .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px }
 .ask input { font-size: 16px }
-.ask .button { grid-column: 1 / -1; justify-self: start; min-height: 48px; padding: 0 24px; font-size: 16px }
-.told { margin-top: 28px } .told:empty { display: none }
+.press { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px 20px; min-height: 52px } .press .button { flex: none; min-height: 48px; padding: 0 24px; font-size: 16px } .press p { color: var(--soft); line-height: 1.4 }
+#report { transition: opacity .15s } #report.old { opacity: .35 }
+.got { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .got b { color: var(--ink) } .got + .rows { margin-top: 12px }
+.more { display: flex; align-items: center; gap: 16px; min-height: 44px; margin-top: 12px; color: var(--soft) } .more button { min-height: 44px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--ink); font: 600 15px/1 var(--body); cursor: pointer } .more button:hover { background: var(--raised) } .more [hidden] { display: none }
 .sum { margin-top: 36px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; text-wrap: balance } .sum b { color: var(--red) }
 /* From the press of the button to the results, each step where it happened. */
 .flow { list-style: none; margin: 22px 0 32px; padding: 0 }
@@ -141,12 +150,12 @@ thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { bor
 /* The page ends in the marker's red, with its rough edge. */
 footer { position: relative; margin-top: 28px; padding: clamp(48px, 5vw, 72px) 0 0; background: var(--mark); color: var(--on); overflow-x: clip }
 footer::before { content: ""; position: absolute; inset: -12px -40px auto; height: 40px; background: var(--mark); filter: url(#torn) }
-footer .wrap { position: relative; container-type: inline-size } footer .row { align-items: start }
-footer .about { color: inherit; font-size: 19px; line-height: 1.45; font-weight: 550 }
+footer .wrap { position: relative; container-type: inline-size }
+footer .small { margin-top: clamp(36px, 4vw, 56px); font-size: 14px; font-weight: 550; text-align: center; text-wrap: balance }
 .lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px } .lists h3 { margin-bottom: 8px; font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase }
 .lists a { display: block; width: fit-content; padding: 8px 0; font-size: 18px; font-weight: 600; line-height: 1.35; text-decoration: none } .lists a:hover { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 2px }
 footer :focus-visible { outline-color: var(--on) }
-footer .hit { outline-color: var(--on); background: var(--on) !important; color: var(--mark) !important }
+footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(h3) { background: var(--on) }
 .big { display: block; overflow-y: clip; margin: clamp(20px, 3vw, 40px) 0 0 -.066em; height: .57em; font-size: 36.4cqw; font-weight: 800; line-height: .78; letter-spacing: -.065em; text-decoration: none; white-space: nowrap }
 
 @media (max-width: 960px) {
@@ -161,7 +170,7 @@ footer .hit { outline-color: var(--on); background: var(--on) !important; color:
   pre { font-size: 13px; padding: 16px }
   .copy pre { padding: 14px 16px 64px } .copy button { top: auto; bottom: 11px }
   .chips button { min-height: 44px }
-  .ask, .facts { grid-template-columns: minmax(0, 1fr) } .ask .button { justify-self: stretch }
+  .ask, .facts { grid-template-columns: minmax(0, 1fr) } .press { flex-direction: column; align-items: stretch } .press p { min-height: 2.8em }
   .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 48px !important } .flow .zoom span { grid-row: 2; padding: 8px 0 2px } .flow .in { padding: 0 0 6px !important } .flow .in i { height: 28px !important; border-width: 1px }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 } .bar-of::before { height: 16px } .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
@@ -175,8 +184,8 @@ footer .hit { outline-color: var(--on); background: var(--on) !important; color:
 @media (prefers-reduced-motion: no-preference) {
   :root { --out: cubic-bezier(.23, 1, .32, 1) }
   /* A match is marked as if with a pen. */
-  h1 em.hit::before, h1 em.hit::after { animation: draw .7s var(--out) .25s backwards }
-  .hit:is(a, b, i, em, code, h2, h3, span, th):not(h1 em) { animation: mark .3s var(--out) calc(var(--n, 0) * 30ms) backwards }
+  h1 em.fresh::before, h1 em.fresh::after { animation: draw .7s var(--out) .25s backwards }
+  .fresh:is(a, b, i, em, code, span):not(h1 em), .fresh > .ink { animation: mark .22s var(--out) backwards } .fresh:is(h2, h3, th) { animation: letters .22s var(--out) backwards }
   /* The bars race: each grows for as long as that library takes, slowed down. */
   .chart.wait .bar-of::before { transform: scaleX(0) } .chart.wait .bar-of b { opacity: 0 }
   .chart.play .bar-of::before { transform-origin: 0 50%; animation: grow calc(var(--of) * 1.8s) linear backwards }
@@ -188,7 +197,8 @@ footer .hit { outline-color: var(--on); background: var(--on) !important; color:
   .flow.play .zoom { animation: show .2s ease var(--at) backwards }
 }
 @keyframes draw { from { clip-path: inset(-10% 100% -10% -5%) } to { clip-path: inset(-10% -5%) } }
-@keyframes mark { from { background-size: 0 100%; color: var(--ink); outline-color: transparent } }
+@keyframes mark { from { background-size: 0 var(--tall, 100%); color: var(--ink); box-shadow: none } }
+@keyframes letters { from { color: var(--ink) } }
 @keyframes grow { from { transform: scaleX(0) } }
 @keyframes show { from { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }
@@ -209,7 +219,7 @@ footer .hit { outline-color: var(--on); background: var(--on) !important; color:
 </header>
 <main id="main">
 <div class="wrap hero">
-  <h1>Find <em class="hit">anything</em> in any web page</h1>
+  <h1>Find <em class="hit fresh">anything</em> in any web page</h1>
   <div class="row">
     <p class="lead">bsoup is Python’s Beautiful Soup, for the Blood language. Give it a web page, even a broken one, and pull out what you need with CSS selectors.</p>
     <div data-tabs>
@@ -226,7 +236,10 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
 
 <section class="finder" aria-label="Search this page with bsoup" style="padding-top:clamp(32px,3.4vw,48px)">
   <div class="wrap row">
-    <p class="about tally" role="status" id="tally"><span><b>1 match</b>bsoup searches the page you are reading, inside your browser. Try another selector and see what lights up.</span></p>
+    <div class="about tally">
+      <p role="status" id="tally"><b>1 match</b><i>on this page</i></p>
+      <p>bsoup searches the page you are reading, inside your browser. Try another selector and see what lights up.</p>
+    </div>
     <div>
       <div class="bar">
         <input type="text" id="find" value="h1 em" aria-label="CSS selector to find on this page" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
@@ -240,7 +253,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
             <button type="button" data-find="li:not(.us) b">li:not(.us) b</button>
             <button type="button" data-find="tr:nth-child(odd) th">tr:nth-child(odd) th</button>
       </div>
-      <ol class="rows" id="found"><li><b>em</b><span>anything</span></li></ol>
+      <ol class="rows ruled" style="--lines:4" id="found"><li><b>em</b><span>anything</span></li></ol>
     </div>
   </div>
 </section>
@@ -441,13 +454,14 @@ assert s.text(s.root()) == "Суп"
             <button type="button" data-css="img[src]">img[src]</button>
           </div>
         </div>
-        <button class="button" type="submit">Scrape the page</button>
+        <div class="press"><button class="button" type="submit">Scrape the page</button><p id="told" role="status"></p></div>
       </form>
-      <p class="told" id="told" role="status"></p>
       <div id="report" hidden>
         <p class="sum" id="sum"></p>
         <ol class="flow" id="flow" aria-label="Where the time went"></ol>
-        <ol class="rows" id="results" tabindex="0" aria-label="What was found"></ol>
+        <p class="got" id="got" role="status"></p>
+        <ol class="rows ruled" style="--lines:6" id="results" aria-label="What was found"></ol>
+        <p class="more"><button type="button" id="more" hidden></button><span id="rest"></span></p>
       </div>
     </div>
   </div>
@@ -496,14 +510,12 @@ assert s.text(s.root()) == "Суп"
 </main>
 <footer>
   <div class="wrap">
-    <div class="row">
-      <p class="about">An independent port, not made or endorsed by the authors of Beautiful Soup. MIT licence.</p>
       <div class="lists">
         <div><h3>Learn</h3><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/guide.md">Guide</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md">Reading from the web</a><a href="https://github.com/Dallas-Ng/bsoup/tree/main/examples">Examples</a></div>
         <div><h3>Check</h3><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md">How we test</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md#differences">Known differences</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/SECURITY.md">Security</a></div>
         <div><h3>Built on</h3><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a><a href="https://github.com/facelessuser/soupsieve">Soup Sieve</a><a href="https://github.com/anomalyco/blood">Blood</a><a href="notices.txt">Notices</a></div>
       </div>
-    </div>
+      <p class="small">An independent port, not made or endorsed by the authors of Beautiful Soup. MIT licence.</p>
     <a class="big" href="#main" aria-label="bsoup, back to the top">bsoup</a>
   </div>
 </footer>
@@ -574,15 +586,22 @@ function scraper() {
 
 const $ = id => document.getElementById(id)
 const number = n => n.toLocaleString('en-GB')
+const count = n => `${number(n)} ${n === 1 ? 'match' : 'matches'}`
 const ms = n => n < 0.1 ? 'under 0.1\u00a0ms' : `${n < 10 ? n.toFixed(1) : number(Math.round(n))}\u00a0ms`
 
+/** The end of a long address, which is the part that differs. */
+function short(link) {
+  const name = link.length > 60 ? link.split(/[?#]/)[0].split('/').filter(Boolean).pop() : ''
+  if (!name) return link.slice(0, 160)
+  try { return `…/${decodeURIComponent(name)}` } catch { return `…/${name}` }
+}
 /** A line for each match: its tag, its text, and where it points. */
 function lines(rows) {
   return rows.map(([name, link, text]) => {
     const li = document.createElement('li'), tag = document.createElement('b'), what = document.createElement('span')
     tag.textContent = name
     what.textContent = text || (link ? '' : '(no text)')
-    if (link) what.append(Object.assign(document.createElement('i'), { textContent: link.slice(0, 160), className: text ? 'also' : '' }))
+    if (link) what.append(Object.assign(document.createElement('i'), { textContent: short(link), className: text ? 'also' : '' }))
     li.append(tag, what)
     return li
   })
@@ -595,9 +614,16 @@ sample.remove()
 const tags = [document.body, ...document.body.querySelectorAll('*')]
 const markup = document.body.outerHTML
 $('found').append(sample)
+// Around the words of a heading, for its mark. After the copy was taken, so that it isn't in it.
+for (const tag of document.querySelectorAll('h2, h3, th')) {
+  const ink = document.createElement('span')
+  ink.className = 'ink'
+  ink.append(...tag.childNodes)
+  tag.append(ink)
+}
 const search = scraper()
 const took = ([from, to]) => to - from
-let hits = [], at = -1, asked = 0
+let hits = [], at = -1, asked = 0, marked = -Infinity
 
 async function find(css) {
   const mine = ++asked
@@ -607,23 +633,19 @@ async function find(css) {
   if (mine !== asked) return
   hits = (got.places ?? []).map(k => tags[k])
   at = -1
-  // What stays a match keeps its mark. The new ones on screen are marked one after another.
-  const still = new Set(hits)
+  // What stays a match keeps its mark. New marks are drawn, but not for someone going through selectors fast.
+  const still = new Set(hits), calm = performance.now() - marked > 700
+  marked = performance.now()
   for (const tag of tags) {
     tag.classList.remove('at')
-    if (!still.has(tag)) tag.classList.remove('hit')
+    if (!still.has(tag)) tag.classList.remove('hit', 'fresh')
   }
-  let n = 0
   for (const tag of hits) {
-    if (tag.classList.contains('hit')) continue
-    const { top, bottom } = tag.getBoundingClientRect()
-    tag.style.setProperty('--n', bottom > 0 && top < innerHeight ? Math.min(n++, 15) : 0)
-    tag.classList.add('hit')
+    if (!tag.classList.contains('hit')) tag.classList.add('hit', ...(calm ? ['fresh'] : []))
   }
-  const line = document.createElement('span'), big = document.createElement('b')
-  big.textContent = got.problem ? 'Not a selector yet' : `${number(got.count)} ${got.count === 1 ? 'match' : 'matches'}`
-  line.append(big, got.problem ?? `bsoup searched the page you are reading in ${ms(took(got.searched))}, inside your browser. Try another selector and see what lights up.`)
-  $('tally').replaceChildren(line)
+  const [big, line] = $('tally').children
+  big.textContent = got.problem ? 'Not a selector yet' : count(got.count)
+  line.textContent = got.problem ?? `on this page, in ${ms(took(got.searched))}`
   $('found').replaceChildren(...lines((got.rows ?? []).slice(0, 4)))
   $('next').disabled = !hits.length
   travel()
@@ -728,7 +750,7 @@ async function scrape(get, last = 'Download it') {
   const pressed = now()
   const steps = []
   const step = name => steps.push({ name, to: now() })
-  $('report').hidden = true
+  $('report').classList.add('old')
   say('Downloading the page')
   try {
     const html = await get(step)
@@ -740,22 +762,47 @@ async function scrape(get, last = 'Download it') {
     page = got.parsed ? got : undefined
     report(got, pressed, steps)
   } catch (error) {
-    if (mine === turn) say(error.message)
+    if (mine !== turn) return
+    page = undefined
+    $('report').hidden = true
+    say(error.message)
   }
 }
 const size = bytes => bytes < 1e5 ? `${number(bytes)} bytes` : `${(bytes / 1e6).toFixed(1)} MB`
 
-/** Shows what came back, and where the time since `pressed` went. */
+// How many results to show before someone asks for more.
+const FEW = 6
+function list(got) {
+  const rows = lines(got.rows), more = $('more')
+  const show = shown => {
+    $('results').replaceChildren(...rows.slice(0, shown))
+    more.hidden = shown >= rows.length
+    $('rest').textContent = got.count > FEW ? `${number(Math.min(shown, rows.length))} of ${number(got.count)}` : ''
+  }
+  more.textContent = `Show ${number(rows.length - FEW)} more`
+  more.onclick = () => {
+    show(rows.length)
+    $('results').tabIndex = -1
+    $('results').focus({ preventScroll: true })
+  }
+  show(FEW)
+  const big = document.createElement('b')
+  big.textContent = count(got.count)
+  $('got').replaceChildren(big, ` for ${$('css').value.trim()}, in ${ms(took(got.searched))}`)
+}
+
+/** Shows what came back, and after a scrape, where the time since `pressed` went. */
 function report(got, pressed, steps) {
-  $('report').hidden = !page || Boolean(got.problem)
+  $('report').classList.remove('old')
+  $('report').hidden = !page
   if (got.problem) return say(page ? `That selector doesn’t work: ${got.problem}` : got.problem)
   say('')
-  $('results').replaceChildren(...lines(got.rows))
-  if (got.count > got.rows.length) $('results').append(Object.assign(document.createElement('li'), { textContent: `and ${number(got.count - got.rows.length)} more`, style: 'display:block' }))
-  $('results').scrollTop = 0
+  list(got)
+  // Another search of the same page leaves the times of the scrape as they are.
+  if (!steps) return
   const fetched = steps.length
-  if (got.parsed) steps.push({ name: 'Hand it to bsoup', to: got.parsed[0] }, { name: `Read ${size(got.bytes)}`, to: got.parsed[1], ours: true })
-  steps.push({ name: got.parsed ? 'Get ready to search' : 'Ask bsoup', to: got.searched[0] }, { name: `Find ${number(got.count)}`, to: got.searched[1], ours: true }, { name: 'List the results', to: now() })
+  steps.push({ name: 'Hand it to bsoup', to: got.parsed[0] }, { name: `Read ${size(got.bytes)}`, to: got.parsed[1], ours: true })
+  steps.push({ name: 'Get ready to search', to: got.searched[0] }, { name: `Find ${number(got.count)}`, to: got.searched[1], ours: true }, { name: 'List the results', to: now() })
   // Each step starts where the last one ended.
   let from = pressed
   for (const s of steps) {
@@ -767,16 +814,14 @@ function report(got, pressed, steps) {
   const big = document.createElement('b')
   big.textContent = ms(ours)
   $('sum').replaceChildren('bsoup took ', big, ` of ${ms(whole)}`)
-  // Too short to say anything about.
-  $('flow').classList.toggle('play', fetched > 0)
-  const shown = steps.filter(s => s.ours || s.to - s.from >= 0.05)
+  $('flow').classList.add('play')
   const after = steps[fetched].from, rest = end - after
-  if (!fetched || rest > whole / 4) return $('flow').replaceChildren(...shown.map(s => bar(s, pressed, whole)))
+  if (rest > whole / 4) return $('flow').replaceChildren(...steps.map(s => bar(s, pressed, whole)))
   $('flow').replaceChildren(
-    ...shown.filter(s => s.to <= after).map(s => bar(s, pressed, whole)),
+    ...steps.slice(0, fetched).map(s => bar(s, pressed, whole)),
     bar({ name: 'Everything else', from: after, to: end, kind: 'all' }, pressed, whole),
     bar({ name: `Enlarged ${number(Math.round(whole / rest))} times`, from: after, to: end, kind: 'zoom' }, pressed, whole),
-    ...shown.filter(s => s.to > after || s.ours).map(s => bar(s, after, rest, true)))
+    ...steps.slice(fetched).map(s => bar(s, after, rest, true)))
 }
 function bar({ name, from, to, ours, kind }, start, whole, later = false) {
   const zoom = kind === 'zoom'
@@ -803,12 +848,11 @@ async function again() {
   press()
   if (!page) return
   const mine = ++turn
-  const pressed = now()
   const got = await ask({ css: $('css').value })
   if (mine !== turn) return
   // The worker that held the page has gone.
   if (got.lost) page = undefined
-  report(got, pressed, [])
+  report(got)
 }
 
 async function download(where, step) {

@@ -96,8 +96,8 @@ priv struct Cell {
     next: u32 = NIL
     first: u32 = NIL
     last: u32 = NIL
-    line: u32 = 0
-    column: u32 = 0
+    // For a tag the parser made, one more than where it starts in the markup. Otherwise 0.
+    from: u32 = 0
 }
 
 /// One attribute of a tag.
@@ -107,6 +107,9 @@ priv struct AttrCell {
     name: u32
     // One of the four below, or `ODD_LIST` and up for a place in `Soup.odd_lists`.
     form: u32
+    // If the markup around the value is ` name="value"`, the way it would print: how much of that
+    // comes before the value. Otherwise 0.
+    written: u8 = 0
     // The value. A list has one space between its items.
     text: Span
 }
@@ -125,6 +128,8 @@ pub struct Soup {
     // The markup, and after it any text that isn't in the markup as it reads. It only grows.
     priv pool: str
     priv odd_lists: Vec<Vec<str>>
+    // The position of the first byte of each `BLOCK` of the markup.
+    priv blocks: Vec<(u32, u32)>
     priv tag_names: NameTable
     priv tags: Vec<TagInfo>
     priv attr_names: NameTable
@@ -146,6 +151,7 @@ pub fn Soup.new() -> Soup {
         attrs: [],
         pool: "",
         odd_lists: [],
+        blocks: [],
         tag_names: new_names(),
         tags: [],
         attr_names: new_names(),
@@ -234,8 +240,45 @@ pub fn Soup.data(s: Soup, n: Node) -> view str { data_at(s, n.at) }
 
 /// Where `n` started in the markup, when `n` is a tag the parser made.
 pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
-    let line = s.cells[n.at].line
-    if line == 0 { .None } else { .Some(Position { line: line.to_u64(), column: s.cells[n.at].column.to_u64() }) }
+    if s.cells[n.at].from == 0 { return .None }
+    let at = s.cells[n.at].from.to_u64() - 1
+    let (line, column) = s.blocks[at / BLOCK]
+    let place = Position { line: line.to_u64(), column: column.to_u64() }
+    .Some(step_over(place, s.pool, at - at % BLOCK, at))
+}
+
+/// How many bytes of markup share an entry in `Soup.blocks`.
+priv const BLOCK: u64 = 4096
+
+/// The position of every block of `markup`, so that finding one tag's doesn't mean reading the page.
+priv fn block_positions(markup: str) -> Vec<(u32, u32)> {
+    let out: Vec<(u32, u32)> = []
+    out.reserve(markup.len() / BLOCK + 1)
+    let place = Position { line: 1, column: 0 }
+    let from: u64 = 0
+    loop {
+        out.push((place.line.to_u32(), place.column.to_u32()))
+        if from + BLOCK > markup.len() { break }
+        place = step_over(place, markup, from, from + BLOCK)
+        from += BLOCK
+        continue
+    }
+    out
+}
+
+/// The position of byte `to`, given that of byte `from`. In the middle of a character, both mean its
+/// start.
+priv fn step_over(p: Position, text: str, from: u64, to: u64) -> Position {
+    let start = std.text.floor_char_boundary(text, from)
+    let passed = text[start..std.text.floor_char_boundary(text, to)]
+    let bytes: [u8] = passed
+    match std.bytes.rfind_byte(bytes, '\n') {
+        .None => Position { line: p.line, column: p.column + std.text.char_count(passed) }
+        .Some(newline) => Position {
+            line: p.line + std.bytes.count_byte(bytes, '\n')
+            column: std.text.char_count(passed[(newline + 1)..passed.len()])
+        }
+    }
 }
 
 /// Whether `decompose` destroyed `n`.
@@ -402,10 +445,9 @@ priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
     let b: [u8] = text_at(s, a.text)
     let want: [u8] = item
     let i: u64 = 0
-    while i < b.len() {
-        let to = i
-        while to < b.len() && b[to] != ' ' { to += 1 }
-        if to - i == want.len() && b[i..to] == want { return true }
+    while i + want.len() <= b.len() {
+        let to = std.bytes.find_byte(b, i, b.len(), ' ')
+        if to - i == want.len() && b[i..to] == want { return b.len() > 0 }
         i = to + 1
     }
     false
@@ -480,8 +522,7 @@ pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
 priv fn put_attr(mut s: Soup, at: u32, name: str, form: u32, text: Span) {
     let i = find_attr(s, at, name)
     if i != NOWHERE {
-        s.attrs[i].form = form
-        s.attrs[i].text = text
+        s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
         return
     }
     let id = attr_name_id(mut s, name)
@@ -511,42 +552,37 @@ priv fn collects(texts: Kind, k: Kind) -> bool { k == texts || (texts is .Text &
 /// `<script>`. Comments never count.
 pub fn Soup.strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { t => out.push(t.to_owned()) }
+    each_string(s, n) { held => out.push(text_at(s, held).to_owned()) }
     out
 }
 
 /// `strings` with surrounding whitespace removed, leaving out the blank ones.
 pub fn Soup.stripped_strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { t =>
+    each_string(s, n) { held =>
+        let t = text_at(s, held)
         let kept = strip(t)
         if !kept.is_empty() { out.push(kept.to_owned()) }
     }
     out
 }
 
-priv fn each_string(s: Soup, n: Node, f: view str -> ()) {
+priv fn each_string(s: Soup, n: Node, f: Span -> ()) {
     if !s.is_tag(n) {
-        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(s.data(n)) }
+        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(s.cells[n.at].held) }
         return
     }
     let texts = s.cells[n.at].texts
     if inside(s, n.at) is .Some(range) {
         // Every node in the range is in the tree, one after another.
         for i in range.0..range.1 {
-            if collects(texts, s.cells[i].kind) {
-                let (from, to) = bounds(s.cells[i].held)
-                f(s.pool[from..to])
-            }
+            if collects(texts, s.cells[i].kind) { f(s.cells[i].held) }
         }
         return
     }
     let i = next_in(s, n.at, n.at)
     while i != NIL {
-        if collects(texts, s.cells[i].kind) {
-                let (from, to) = bounds(s.cells[i].held)
-                f(s.pool[from..to])
-            }
+        if collects(texts, s.cells[i].kind) { f(s.cells[i].held) }
         i = next_in(s, i, n.at)
     }
 }
@@ -561,9 +597,17 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
 
 /// All the text inside `n`, run together.
 pub fn Soup.text(s: Soup, n: Node) -> str {
-    let out = ""
-    each_string(s, n) { t => out.push(t) }
-    out
+    // Most tags hold one string.
+    let only = s.cells[n.at].first
+    if only != NIL && s.cells[only].next == NIL && s.cells[only].first == NIL {
+        return if collects(s.cells[n.at].texts, s.cells[only].kind) { data_at(s, only).to_owned() } else { "" }
+    }
+    let out = new_sink(if n.at == 0 { s.pool.len() / 8 } else { 32 })
+    each_string(s, n) { held =>
+        let (from, to) = bounds(held)
+        put(mut out, s.pool, from, to)
+    }
+    finish(move out)
 }
 
 /// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
@@ -578,7 +622,8 @@ pub struct TextOptions {
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
     let out = ""
     let first = true
-    each_string(s, n) { t =>
+    each_string(s, n) { held =>
+        let t = text_at(s, held)
         if !options.strip || skip_space(t, 0) < t.len() {
             if !first { out.push(options.separator) }
             first = false
@@ -682,6 +727,7 @@ priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
         if !is_tidy(text_at(s, a.text)) {
             let tidy = std.text.join(words(text_at(s, a.text)), " ")
             s.attrs[i].text = keep(mut s, tidy)
+            s.attrs[i].written = 0
         }
     }
     if !is_meta { return }

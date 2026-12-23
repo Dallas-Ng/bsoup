@@ -25,6 +25,8 @@ priv struct Matcher {
     // The tag being searched. A page's nodes are numbered in order, so what is inside it nearly
     // always has higher numbers, close together.
     start: u32
+    // The number of the name `class`, or `NIL`.
+    class: u32
     // By the id of a part of the selector, the number of the name it tests, once that has been looked
     // up, plus one. `ABSENT` if the page never uses it.
     names: Vec<u32> = []
@@ -148,7 +150,7 @@ priv fn matcher(sel: Selector, s: Soup, n: Node) -> Matcher {
     }
     let at_document = s.cells[n.at].kind is .Document
     if at_document { highest = tag_from(s, s.cells[n.at].first) }
-    Matcher { top, root: highest, scope: if at_document { highest } else { n.at }, start: n.at }
+    Matcher { top, root: highest, scope: if at_document { highest } else { n.at }, start: n.at, class: known_name(s.attr_names, "class") }
 }
 
 /// What the notes with this id say about the node at `at`, or 0.
@@ -158,6 +160,9 @@ priv fn recall(m: Matcher, id: u64, at: u32) -> u32 {
     let k = (at - m.start).to_u64()
     if id < m.notes.len() && k < m.notes[id].len() { m.notes[id][k] } else { 0 }
 }
+
+/// How long a part's notes are at first.
+priv const FIRST_NOTES: u64 = 64
 
 priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
     if at < m.start {
@@ -171,7 +176,7 @@ priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
     }
     let len = m.notes[id].len()
     // Doubling keeps the growing cheap.
-    if k >= len { m.notes[id].append_move(Vec.filled(std.num.max(k + 1 - len, len), 0u32)) }
+    if k >= len { m.notes[id].append_move(Vec.filled(std.num.max(std.num.max(k + 1 - len, len), FIRST_NOTES), 0u32)) }
     m.notes[id][k] = what
 }
 
@@ -302,22 +307,23 @@ priv fn list_holds(mut m: Matcher, s: Soup, at: u32, list: SelectorList) -> bool
 
 /// Whether the tag at `at` passes every test of `c`, cheapest first.
 priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    if c.never { return false }
-    if !c.tag.is_empty() {
-        if s.tag_names.mixed_case {
-            if !named(s, at, c.tag) { return false }
-        } else if m.number_of(s.tag_names, c.id, c.tag) != s.cells[at].name + 1 {
-            return false
+    if c.never || !has_name(mut m, s, at, c) { return false }
+    // Whether the tag around this one has the right name is cheap to ask, and often settles it.
+    for r in c.related {
+        if r.relation is .Parent {
+            let up = parent_tag(s, at)
+            if up == NIL || !has_name(mut m, s, up, r) { return false }
         }
     }
     for id in c.ids {
         let i = css_attr(s, at, "id")
         if i == NOWHERE || is_list(s.attrs[i]) || text_at(s, s.attrs[i].text) != id { return false }
     }
-    if !c.classes.is_empty() && !has_classes(s, at, c.classes) { return false }
+    if !c.classes.is_empty() && !has_classes(m, s, at, c.classes) { return false }
     for t in c.attrs {
         if !attr_holds(mut m, s, at, t) { return false }
     }
+    if c.plain { return true }
     let k = c.checks
     if k & IS_SCOPE != 0 && at != m.scope { return false }
     if k & IS_ROOT != 0 && !is_root(m, s, at) { return false }
@@ -351,8 +357,16 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     true
 }
 
-priv fn has_classes(s: Soup, at: u32, classes: Vec<str>) -> bool {
-    let i = css_attr(s, at, "class")
+/// Whether the tag at `at` has the name that `c` asks for, if it asks for one.
+@inline
+priv fn has_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
+    if c.tag.is_empty() { return true }
+    if s.tag_names.mixed_case { return named(s, at, c.tag) }
+    m.number_of(s.tag_names, c.id, c.tag) == s.cells[at].name + 1
+}
+
+priv fn has_classes(m: Matcher, s: Soup, at: u32, classes: Vec<str>) -> bool {
+    let i = if s.attr_names.mixed_case { css_attr(s, at, "class") } else { attr_numbered(s, at, m.class) }
     if i == NOWHERE { return false }
     let a = s.attrs[i]
     for class in classes {

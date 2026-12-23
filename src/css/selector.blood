@@ -67,6 +67,8 @@ priv struct Compound {
     texts: Vec<TextTest> = []
     langs: Vec<Vec<str>> = []
     checks: u32 = 0
+    // Whether only the tag, the ids, the classes and the attributes have to be right.
+    plain: bool = false
     // The compound before this one, if any, and how it is reached.
     related: Vec<Compound> = []
     relation: Relation = .Itself

@@ -21,6 +21,8 @@ priv struct TagInfo {
     keeps_space: bool
     // Whether it is `template` in any case, whose contents CSS leaves out.
     is_template: bool
+    // Where `<name></name>` is in `Soup.pool`.
+    mark: u32
     // The tags the parser gave this name, in document order. Good while `Soup.sorted` is.
     tags: Vec<u32> = []
 }
@@ -33,6 +35,10 @@ priv enum ListTags { None, Some, All }
 @derive(Copy)
 priv struct AttrInfo {
     lists: ListTags
+    // Where ` name="` is in `Soup.pool`.
+    mark: u32
+    // The first eight letters as a number, to sort by.
+    key: u64
     // The last start tag that had it, counting from 1, and where in `Soup.attrs`.
     tag: u64 = 0
     at: u64 = 0
@@ -80,7 +86,9 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
 priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.tag_names, name)
     if id != NIL { return id }
+    let mark = keep(mut s, "<$name></$name>").at
     s.tags.push(TagInfo {
+        mark
         texts: container_kind(name),
         is_void: is_void(name),
         keeps_space: name == "pre" || name == "textarea",
@@ -93,8 +101,16 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
 priv fn attr_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.attr_names, name)
     if id != NIL { return id }
-    s.attr_info.push(AttrInfo { lists: list_tags(name) })
+    let mark = keep(mut s, " $name=\"").at
+    s.attr_info.push(AttrInfo { lists: list_tags(name), mark, key: sort_key(name) })
     add_name(mut s.attr_names, name)
+}
+
+/// The first eight bytes of `name` as a number that sorts the way they do.
+priv fn sort_key(name: str) -> u64 {
+    let key: u64 = 0
+    for i in 0..8u64 { key = (key << 8) | peek(name, i).to_u64() }
+    key
 }
 
 /// Tells the common names apart, which is all it has to do.

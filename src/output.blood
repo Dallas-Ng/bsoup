@@ -59,7 +59,7 @@ pub fn Soup.inner_html(s: Soup, n: Node) -> str { s.decode_contents(n, DecodeOpt
 pub fn Soup.decode_contents(s: Soup, n: Node, options: DecodeOptions) -> str { write_tree(s, n.at, options, false) }
 
 priv struct Writer {
-    out: std.bytes.Bytes
+    out: Sink
     level: u64 = 0
     // The indentation of the deepest level so far.
     margin: str = ""
@@ -74,10 +74,10 @@ priv enum Part { Open, Close, Void, Str }
 
 priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
     let raw = [known_name(s.tag_names, name) for name in o.formatter.raw_text_tags]
-    let w = Writer { out: std.bytes.Bytes.with_capacity(if top == 0 { s.pool.len() } else { 0 }), level: o.indent_level ?? 0, raw: move raw }
+    let w = Writer { out: new_sink(if top == 0 { s.pool.len() } else { 256 }), level: o.indent_level ?? 0, raw: move raw }
     if o.indent_level is .None {
         write_plain(mut w, s, top, o, whole)
-        return into_text(move w.out)
+        return finish(move w.out)
     }
     let i = if whole { top } else { s.cells[top].first }
     while i != NIL {
@@ -101,7 +101,7 @@ priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> str {
         if i == top { break }
         i = s.cells[i].next
     }
-    into_text(move w.out)
+    finish(move w.out)
 }
 
 /// `write_tree` without the indentation.
@@ -151,14 +151,14 @@ priv fn write_part(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, part: Part
     if part is .Str {
         if pretty && (before || after) {
             // Escaping can hide a space, such as the one that prints as `&nbsp;`, so it goes first.
-            let text = std.bytes.Bytes.new()
+            let text = new_sink(s.cells[at].held.len.to_u64() + 16)
             write_string(mut text, s, at, o.formatter, w.raw)
-            let whole = into_text(move text)
+            let whole = finish(move text)
             let kept = strip(whole)
             if !kept.is_empty() {
                 write_indent(mut w, o.formatter)
-                w.out.push_str(kept)
-                w.out.push_byte('\n')
+                put_str(mut w.out, kept)
+                put_byte(mut w.out, '\n')
             }
         } else {
             write_string(mut w.out, s, at, o.formatter, w.raw)
@@ -167,20 +167,21 @@ priv fn write_part(mut w: Writer, s: Soup, at: u32, o: DecodeOptions, part: Part
     }
     if pretty && before { write_indent(mut w, o.formatter) }
     write_tag(mut w.out, s, at, o, part)
-    if pretty && after { w.out.push_byte('\n') }
+    if pretty && after { put_byte(mut w.out, '\n') }
     if part is .Open && pretty { w.level += 1 }
 }
 
 priv fn write_indent(mut w: Writer, f: Formatter) {
     let width = w.level * f.indent.len()
     while w.margin.len() < width { w.margin.push(f.indent) }
-    w.out.push_str(w.margin[0..width])
+    put_str(mut w.out, w.margin[0..width])
 }
 
 /// Writes a string node, with the marks around a comment or a CDATA section. `raw` has the names of
 /// the tags whose text is not escaped.
-priv fn write_string(mut out: std.bytes.Bytes, s: Soup, at: u32, f: Formatter, raw: Vec<u32>) {
-    let text = data_at(s, at)
+@inline
+priv fn write_string(mut out: Sink, s: Soup, at: u32, f: Formatter, raw: Vec<u32>) {
+    let (from, to) = bounds(s.cells[at].held)
     let (opening, closing) = match s.cells[at].kind {
         .CData => ("<![CDATA[", "]]>")
         .Comment => ("<!--", "-->")
@@ -190,58 +191,107 @@ priv fn write_string(mut out: std.bytes.Bytes, s: Soup, at: u32, f: Formatter, r
         _ => {
             let up = s.cells[at].parent
             if up != NIL && raw.contains(s.cells[up].name) {
-                out.push_str(text)
+                put(mut out, s.pool, from, to)
+            } else if f.entities is .Minimal {
+                put_escaped(mut out, s.pool, from, to)
             } else {
-                escape_into(mut out, text, f.entities)
+                escape_into(mut out, data_at(s, at), f.entities)
             }
             return
         }
     }
-    out.push_str(opening)
-    out.push_str(text)
-    out.push_str(closing)
+    put_str(mut out, opening)
+    put(mut out, s.pool, from, to)
+    put_str(mut out, closing)
 }
 
 /// Whether a tag's attributes are already in name order, as one or none always is.
+@inline
 priv fn in_name_order(s: Soup, attrs: [AttrCell]) -> bool {
     for i in 1..attrs.len() {
-        if name_order(s, attrs[i - 1], attrs[i]) is .Greater { return false }
+        if comes_after(s, attrs[i - 1], attrs[i]) { return false }
     }
     true
 }
 
-priv fn name_order(s: Soup, a: AttrCell, b: AttrCell) -> std.Ordering {
-    std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()])
+/// Whether the name of `a` sorts after that of `b`.
+@inline
+priv fn comes_after(s: Soup, a: AttrCell, b: AttrCell) -> bool {
+    let x = s.attr_info[a.name.to_u64()].key
+    let y = s.attr_info[b.name.to_u64()].key
+    x > y || (x == y && std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()]) is .Greater)
 }
 
-priv fn write_tag(mut out: std.bytes.Bytes, s: Soup, at: u32, o: DecodeOptions, part: Part) {
-    out.push_byte('<')
-    if part is .Close { out.push_byte('/') }
-    if s.cells[at].prefix != NO_NAME {
-        out.push_str(s.prefix(Node { at }))
-        out.push_byte(':')
+/// Tags with more attributes than this are sorted in a `Vec`.
+priv const FEW_ATTRS: u64 = 8
+
+priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part) {
+    let c = s.cells[at]
+    if c.prefix != NO_NAME {
+        put_str(mut out, if part is .Close { "</" } else { "<" })
+        put_str(mut out, s.prefix(Node { at }).to_owned())
+        put_byte(mut out, ':')
+        put_str(mut out, name_at(s, at).to_owned())
+        if !(part is .Close) { write_attrs(mut out, s, attrs_at(s, at), o) }
+        if part is .Void && o.formatter.close_void { put_byte(mut out, '/') }
+        put_byte(mut out, '>')
+        return
     }
-    out.push_str(name_at(s, at))
-    if !(part is .Close) {
-        // Beautiful Soup writes attributes in name order.
-        let attrs = attrs_at(s, at)
-        if in_name_order(s, attrs) {
-            for a in attrs { write_attr(mut out, s, a, o) }
-        } else {
-            let order: Vec<AttrCell> = attrs.to_vec()
-            order.sort_by { a, b => name_order(s, a, b) }
-            for a in order { write_attr(mut out, s, a, o) }
+    // `<name></name>`
+    let mark = s.tags[c.name.to_u64()].mark.to_u64()
+    let half = s.tag_names.texts[c.name.to_u64()].len() + 2
+    if part is .Close {
+        put(mut out, s.pool, mark + half, mark + half * 2 + 1)
+        return
+    }
+    if c.held.len == 0 && part is .Open {
+        put(mut out, s.pool, mark, mark + half)
+        return
+    }
+    put(mut out, s.pool, mark, mark + half - 1)
+    write_attrs(mut out, s, attrs_at(s, at), o)
+    if part is .Void && o.formatter.close_void { put_byte(mut out, '/') }
+    put_byte(mut out, '>')
+}
+
+/// Writes the attributes in name order, as Beautiful Soup does.
+priv fn write_attrs(mut out: Sink, s: Soup, attrs: [AttrCell], o: DecodeOptions) {
+    if in_name_order(s, attrs) {
+        for a in attrs { write_attr(mut out, s, a, o) }
+    } else if attrs.len() <= FEW_ATTRS {
+        let order: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+        for i in 1..attrs.len() {
+            let k = i
+            while k > 0 && comes_after(s, attrs[order[k - 1]], attrs[i]) {
+                order[k] = order[k - 1]
+                k -= 1
+            }
+            order[k] = i
         }
+        for i in 0..attrs.len() { write_attr(mut out, s, attrs[order[i]], o) }
+    } else {
+        let order: Vec<AttrCell> = attrs.to_vec()
+        order.sort_by { a, b => std.text.cmp(s.attr_names.texts[a.name.to_u64()], s.attr_names.texts[b.name.to_u64()]) }
+        for a in order { write_attr(mut out, s, a, o) }
     }
-    if part is .Void && o.formatter.close_void { out.push_byte('/') }
-    out.push_byte('>')
 }
 
-priv fn write_attr(mut out: std.bytes.Bytes, s: Soup, a: AttrCell, o: DecodeOptions) {
-    out.push_byte(' ')
-    out.push_str(s.attr_names.texts[a.name.to_u64()])
+@inline
+priv fn write_attr(mut out: Sink, s: Soup, a: AttrCell, o: DecodeOptions) {
+    if a.written > 0 && o.formatter.entities is .Minimal && !o.formatter.empty_attrs_as_names && a.form <= LIST {
+        // The name has nothing to escape.
+        let (from, to) = bounds(a.text)
+        put_escaped(mut out, s.pool, from - a.written.to_u64(), to + 1)
+        return
+    }
+    write_attr_anew(mut out, s, a, o)
+}
+
+priv fn write_attr_anew(mut out: Sink, s: Soup, a: AttrCell, o: DecodeOptions) {
+    put_byte(mut out, ' ')
+    put_str(mut out, s.attr_names.texts[a.name.to_u64()])
     if o.formatter.empty_attrs_as_names && a.text.len == 0 && !is_list(a) { return }
-    out.push_byte('=')
+    put_byte(mut out, '=')
     let text = text_at(s, a.text)
     let e = o.formatter.entities
     if a.form == CHARSET {

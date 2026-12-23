@@ -211,3 +211,63 @@ test "what a tag is disabled by is worked out once" {
         """)?
     assert [(forms.attr(n, "id") ?? "").to_owned() for n in forms.query("option:disabled")?] == ["b", "c", "d", "e"]
 }
+
+/// What `put_escaped` does, a character at a time.
+priv fn plain_escape(text: str) -> str { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+
+test "writing and escaping short and long text" {
+    let page = "${std.text.repeat("ab<c>\"&", 20)}${std.text.repeat("plain text without any of them, ", 4)}é>"
+    let d: [u8] = page
+    for from in 0..d.len() {
+        for to in from..d.len() + 1 {
+            if !page.is_char_boundary(from) || !page.is_char_boundary(to) { continue }
+            let copied = new_sink(0)
+            put(mut copied, d, from, to)
+            put(mut copied, d, from, to)
+            assert finish(move copied) == "${page[from..to]}${page[from..to]}"
+            let escaped = new_sink(0)
+            put_escaped(mut escaped, d, from, to)
+            assert finish(move escaped) == plain_escape("${page[from..to]}")
+            let quoted = new_sink(0)
+            put_escaped_rest(mut quoted, d, from, to, true)
+            assert finish(move quoted) == plain_escape("${page[from..to]}").replace("\"", "&quot;")
+        }
+    }
+}
+
+test "printing attributes that are and aren't written the way they print" {
+    let html = "<a c=\"1\" b='2' a=3 D=\"4\"  e = \"5\" f=\"<&amp;>\" g class=\"x  y\">k</a><br id=\"i\"><a h=\"x>y\" b=\"'\" z='\"'>"
+    let s = Soup.parse(html)?
+    let want = "<a a=\"3\" b=\"2\" c=\"1\" class=\"x y\" d=\"4\" e=\"5\" f=\"&lt;&amp;&gt;\" g=\"\">k</a><br id=\"i\"/><a b=\"'\" h=\"x&gt;y\" z='\"'></a>"
+    assert s.to_html(s.root()) == want
+    let a = got(s.query_one("a")?)?
+    s.set_attr(a, "c", "new")
+    s.set_name(a, "b")
+    assert s.remove_attr(a, "b") && !s.remove_attr(a, "b")
+    assert s.to_html(a).starts_with("<b a=\"3\" c=\"new\" class=")
+}
+
+test "names that look like entities, and a page that ends inside a tag" {
+    let named = "<a &amp;=\"1\" b&lt=\"2\" c<d=\"3\">${std.text.repeat("long enough to read in steps ", 4)}</a>"
+    let s = Soup.parse(named)?
+    assert s.to_html(s.root()) == named
+    let cut = Soup.parse("<b><ul title=\"> <pre x='>y</pre><i a=\"'")?
+    assert cut.to_html(cut.root()) == "<b>&lt;ul title=\"&gt; &lt;pre x='&gt;y&lt;i a=\"'</b>"
+}
+
+test "searches still find what is left after tags are taken out" {
+    let s = Soup.parse("<i id=1></i><div id=o><i id=2></i><p id=p><i id=3></i></p><i id=4></i></div><i id=5></i>")?
+    let root = s.root()
+    let all = s.query("i")?
+    s.extract(all[1])
+    assert ids(s, s.query("i")?) == "1 3 4 5" && ids(s, s.find_all_tags(root, "i")) == "1 3 4 5"
+    let p = got(s.query_one("p")?)?
+    s.extract(p)
+    assert ids(s, s.query("i")?) == "1 4 5" && ids(s, s.select(p, "i")?) == "3"
+    // Out of order, and inside something already out.
+    s.extract(all[2])
+    s.extract(all[0])
+    assert ids(s, s.query("i")?) == "4 5" && s.select(p, "i")?.is_empty()
+    s.append(got(s.query_one("div")?)?, all[0])?
+    assert ids(s, s.query("i")?) == "4 1 5" && s.text(root) == ""
+}

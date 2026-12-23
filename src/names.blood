@@ -113,6 +113,21 @@ priv fn sort_key(name: str) -> u64 {
     key
 }
 
+/// Up to the first eight bytes of `name` as a number, the first one lowest and zeros after the last.
+priv fn first_bytes(name: str) -> u64 {
+    let word: u64 = 0
+    for i in 0..8u64 { word = word | (peek(name, i).to_u64() << (i * 8)) }
+    word
+}
+
+/// The part of `word`, eight bytes of the page, before the first of the bytes that `ends` marks (see
+/// `same_bytes`). The rest is 0xff, which no text has, so names of different lengths never look alike.
+@inline
+priv fn name_word(word: u64, ends: u64) -> u64 {
+    let first = ends & 0u64.wrapping_sub(ends)
+    word | 0u64.wrapping_sub(first >> 7)
+}
+
 /// Tells the common names apart, which is all it has to do.
 @inline
 priv fn quick_hash(name: str) -> u64 {

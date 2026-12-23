@@ -83,6 +83,14 @@ priv fn find_byte(s: str, from: u64, c: u8) -> Option<u64> {
     if at < s.len() { .Some(at) } else { .None }
 }
 
+/// Marks which of the eight bytes of `word` are `c`, by the top bit of each. Only the first mark is sure
+/// to be right.
+@inline
+priv fn same_bytes(word: u64, c: u8) -> u64 {
+    let x = word ^ c.to_u64() * 0x0101010101010101
+    x.wrapping_sub(0x0101010101010101) & (x ^ 0xffffffffffffffff) & 0x8080808080808080
+}
+
 /// The byte at `i`, or 0 past the end. HTML text may hold a NUL too, so test the length where
 /// that matters.
 @inline

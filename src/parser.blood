@@ -15,7 +15,12 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 /// `parse`, with options.
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
-    let p = Parser { build: Builder.new(move options), last_gt: std.bytes.rfind_byte(markup, '>') ?? 0 }
+    let p = Parser {
+        build: Builder.new(move options)
+        last_gt: std.bytes.rfind_byte(markup, '>') ?? 0
+        tag_words: Vec.filled(256, Word {})
+        attr_words: Vec.filled(256, Word {})
+    }
     // Most text is used as it stands in the markup. The rest goes after it.
     p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8)
     p.build.soup.pool.push(markup)
@@ -49,6 +54,9 @@ pub struct ParseOptions {
     pub duplicate_attr: DuplicateAttr = .Replace
 }
 
+/// `>` as a number.
+priv const GREATER: u64 = 0x3e
+
 /// What the builder counts for one tag name.
 @derive(Copy)
 priv struct Tally {
@@ -56,6 +64,12 @@ priv struct Tally {
     open: u64 = 0
     // Void tags closed at once, each of which excuses one later end tag.
     closed_void: u64 = 0
+    // What follows `</` in its end tag, as a number, and which bits of that count: none when the name
+    // is too long.
+    end: u64 = 0
+    end_bits: u64 = 0
+    // How long the whole end tag is.
+    end_len: u64
 }
 
 /// Turns parser events into a tree, closing tags the way Beautiful Soup does.
@@ -99,7 +113,15 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
 @inline
 priv fn Builder.tallied(mut b: Builder, name: view str) -> u32 {
     let id = tag_name_id(mut b.soup, name)
-    while b.tallies.len() <= id.to_u64() { b.tallies.push(Tally {}) }
+    while b.tallies.len() <= id.to_u64() {
+        let text: view str = b.soup.tag_names.texts[b.tallies.len()]
+        let tally = Tally { end_len: text.len() + 3 }
+        if text.len() < 8 {
+            tally.end = first_bytes(text) | (GREATER << (text.len() * 8))
+            tally.end_bits = 0xffffffffffffffff >> (56 - text.len() * 8)
+        }
+        b.tallies.push(tally)
+    }
     id
 }
 
@@ -227,14 +249,22 @@ priv fn Builder.end_tag(mut b: Builder, name: view str) {
 }
 
 /// If `</name>` for the innermost open tag is at `i`, closes that and returns the offset after it.
-priv fn Builder.closes_last(mut b: Builder, src: [u8], i: u64) -> Option<u64> {
+@inline
+priv fn Builder.closes_last(mut b: Builder, d: [u8], i: u64) -> Option<u64> {
+    if b.stack.len() == 1 { return .None }
     let name = b.soup.cells[b.stack[b.stack.len() - 1]].name
-    let want: [u8] = b.soup.tag_names.texts[name.to_u64()]
-    let end = i + want.len() + 2
-    if want.is_empty() || end >= src.len() || src[end] != '>' || src[i + 2] != want[0] || src[(i + 2)..end] != want { return .None }
-    if b.tallies[name.to_u64()].closed_void > 0 { return .None }
+    let tally = b.tallies[name.to_u64()]
+    let end = i + tally.end_len
+    if tally.end_bits != 0 && i + 10 <= d.len() {
+        if std.bytes.load_u64_le(d, i + 2) & tally.end_bits != tally.end { return .None }
+    } else {
+        if end > d.len() || d[end - 1] != '>' { return .None }
+        let want: [u8] = b.soup.tag_names.texts[name.to_u64()]
+        if d[(i + 2)..(end - 1)] != want { return .None }
+    }
+    if tally.closed_void > 0 { return .None }
     b.close_tag(name)
-    .Some(end + 1)
+    .Some(end)
 }
 
 /// Closes the innermost open `name` and every tag opened since. An end tag with nothing to close
@@ -284,7 +314,34 @@ priv struct Parser {
     // ends where that one does.
     name_from: u64 = 1
     name_to: u64 = 0
+    // The names of tags, and those of attributes that `usual_attr` reads, by their bytes.
+    tag_words: Vec<Word>
+    attr_words: Vec<Word>
 }
+
+/// A short name as `name_word` gives it, and its number.
+@derive(Copy)
+priv struct Word {
+    word: u64 = 0
+    id: u32 = 0
+}
+
+/// Remembers a name that has just been looked up, if it is short.
+priv fn learn(mut words: Vec<Word>, name: view str, id: u32) {
+    if name.len() >= 8 { return }
+    let word = first_bytes(name) | (0xffffffffffffffff << (name.len() * 8))
+    words[word_place(word)] = Word { word, id }
+}
+
+/// The number for the name whose `name_word` is `word`, or `NIL` if it has to be looked up.
+@inline
+priv fn learnt(words: Vec<Word>, word: u64) -> u32 {
+    let w = words[word_place(word)]
+    if w.word == word { w.id } else { NIL }
+}
+
+@inline
+priv fn word_place(word: u64) -> u64 { word.wrapping_mul(0x9e3779b97f4a7c15) >> 56 }
 
 /// The first `>` at or after `from`.
 priv fn Parser.find_gt(p: Parser, src: str, from: u64) -> Option<u64> {
@@ -553,6 +610,8 @@ priv struct AttrSpan {
     has_reference: bool
     // Whether it reads ` name="value"`, with nothing in the name that printing would escape.
     usual: bool = false
+    // The number for its name, if that is known already.
+    name: u32 = NIL
     end: u64
 }
 
@@ -597,40 +656,51 @@ priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
 /// Reads ` name="value"`, which is what most attributes look like. For anything else, or near the end
 /// of the page, `end` is 0 and it's up to `attr_at`.
 @inline
-priv fn usual_attr(src: str, i: u64) -> AttrSpan {
+priv fn Parser.usual_attr(p: Parser, src: str, i: u64) -> AttrSpan {
     let d: [u8] = src
     let other = AttrSpan { name_to: 0, value_from: 0, value_to: 0, has_reference: false, end: 0 }
-    if d[i - 1] != ' ' || d[i] <= '>' { return other }
+    if i + 8 > d.len() || d[i - 1] != ' ' { return other }
     let to = i
-    while to < d.len() && ((d[to] > '>' && d[to] < 128) || d[to] == '-') { to += 1 }
+    let word = std.bytes.load_u64_le(d, i)
+    let equals = same_bytes(word, '=')
+    let name = if equals == 0 { NIL } else { learnt(p.attr_words, name_word(word, equals)) }
+    if name != NIL {
+        to += equals.trailing_zeros() / 8
+    } else {
+        if d[i] <= '>' { return other }
+        while to < d.len() && is_plain_in_name(d[to]) { to += 1 }
+    }
     let from = to + 2
     if from + SPAN + 2 > d.len() || d[to] != '=' || d[to + 1] != '"' { return other }
     let close = from
     let has_reference = false
     loop {
         let v = std.simd.u8x32.load(d, close)
-        let quotes = std.simd.boolx32.bitmask(v == std.simd.u8x32.splat('"'))
-        let marks = std.simd.boolx32.bitmask(v == std.simd.u8x32.splat('&'))
-        if quotes != 0 {
-            let n = quotes.trailing_zeros()
-            if marks != 0 && marks.trailing_zeros() < n { has_reference = true }
-            close += n.to_u64()
+        let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('"')) | (v == std.simd.u8x32.splat('&')))
+        close += if marks != 0 { marks.trailing_zeros().to_u64() } else { SPAN }
+        if marks != 0 {
+            if d[close] == '"' { break }
+            has_reference = true
+            close = std.bytes.find_byte(d, close, d.len(), '"')
+            if close + 2 > d.len() { return other }
             break
         }
-        if marks != 0 { has_reference = true }
-        close += SPAN
         if close + SPAN + 2 > d.len() { return other }
         continue
     }
     // What usually follows is the end of the tag, or one space and the next name.
     let end = close + 1
-    if d[end] == ' ' && d[end + 1] > '>' && d[end + 1] < 128 {
+    if d[end] == ' ' && end + 1 < d.len() && d[end + 1] > '>' && d[end + 1] < 128 {
         end += 1
     } else if d[end] != '>' {
         end = skip_filler(src, end)
     }
-    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual: true, end }
+    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual: true, name, end }
 }
+
+/// Whether printing leaves `b` as it is in an attribute's name, and it doesn't end one.
+@inline
+priv fn is_plain_in_name(b: u8) -> bool { (b > '>' && b < 128) || (b >= '0' && b <= ':') || b == '-' || b == '.' }
 
 /// How much `usual_attr` looks at in one go.
 priv const SPAN: u64 = 32
@@ -648,19 +718,35 @@ priv fn bare_value(src: str, name_to: u64, from: u64) -> AttrSpan {
 
 /// Reads the start tag at `i` and returns the offset after it, or `None` when it has no end.
 priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
-    if i < p.name_from || i >= p.name_to {
-        p.name_from = i
-        p.name_to = tag_name_end(src, i + 1)
+    let d: [u8] = src
+    let id = NIL
+    let name_to = i + 1
+    if i + 9 <= d.len() {
+        let word = std.bytes.load_u64_le(d, i + 1)
+        let ends = same_bytes(word, ' ') | same_bytes(word, '>')
+        if ends != 0 { id = learnt(p.tag_words, name_word(word, ends)) }
+        if id != NIL { name_to += ends.trailing_zeros() / 8 }
     }
-    let name_to = p.name_to
+    if id == NIL {
+        if i < p.name_from || i >= p.name_to {
+            p.name_from = i
+            p.name_to = tag_name_end(src, i + 1)
+        }
+        name_to = p.name_to
+    }
     // Without a `>` there is no tag, whatever is in it. Only a NUL after the name ends it early.
-    if i >= p.last_gt && (name_to == src.len() || src.byte(name_to) != 0) { return .None }
-    let k = skip_filler(src, name_to)
+    if i >= p.last_gt && (name_to == d.len() || d[name_to] != 0) { return .None }
+    let k = name_to
+    if k + 1 < d.len() && d[k] == ' ' && d[k + 1] > '>' && d[k + 1] < 128 {
+        k += 1
+    } else if k == d.len() || d[k] != '>' {
+        k = skip_filler(src, k)
+    }
     let from = p.build.soup.attrs.len()
     p.tag += 1
     loop {
-        if k >= src.len() { break }
-        let a = usual_attr(src, k)
+        if k >= d.len() || d[k] == '>' { break }
+        let a = p.usual_attr(src, k)
         if a.end == 0 {
             let .Some(found) = attr_at(src, k) else { break }
             a = found
@@ -671,10 +757,14 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
         continue
     }
     // What stopped the attributes decides how the tag ends.
-    if k >= src.len() { return p.unfinished(src, name_to, from) }
-    let b = src.byte(k)
+    if k >= d.len() { return p.unfinished(src, name_to, from) }
+    let b = d[k]
     if b == '>' || b == '/' {
-        let id = p.build.named(src[(i + 1)..name_to])
+        if id == NIL {
+            let written: view str = src[(i + 1)..name_to]
+            id = p.build.named(written)
+            if is_ascii_lower(written) { learn(mut p.tag_words, written, id) }
+        }
         if b == '/' {
             let _ = p.build.open_tag(id, from, i)
             p.build.close_tag(id)
@@ -722,9 +812,14 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
             text = keep(mut p.build.soup, value)
         }
     }
-    let written: view str = src[k..a.name_to]
-    let plain = is_ascii_lower(written)
-    let name = if plain { attr_name_id(mut p.build.soup, written) } else { attr_name_id(mut p.build.soup, lower(written)) }
+    let name = a.name
+    let plain = true
+    if name == NIL {
+        let written: view str = src[k..a.name_to]
+        plain = is_ascii_lower(written)
+        name = if plain { attr_name_id(mut p.build.soup, written) } else { attr_name_id(mut p.build.soup, lower(written)) }
+        if plain && a.usual { learn(mut p.attr_words, written, name) }
+    }
     let info = p.build.soup.attr_info[name.to_u64()]
     if info.tag == p.tag {
         if p.build.options.duplicate_attr is .Replace { p.build.soup.attrs[info.at] = AttrCell { name, form: ONE, text } }
@@ -738,8 +833,9 @@ priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
 
 /// Reads the end tag at `i` and returns the offset after it, or `None` when it has no `>`.
 priv fn Parser.end_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
+    let d: [u8] = src
     // Most end tags close the last one that opened.
-    if p.raw_tag.is_empty() && p.build.closes_last(src, i) is .Some(end) { return .Some(end) }
+    if p.raw_tag.is_empty() && p.build.closes_last(d, i) is .Some(end) { return .Some(end) }
     let .Some(gt) = p.find_gt(src, i + 1) else { return .None }
     // Inside a script the scan only stops at the matching end tag, so this one closes it.
     if !p.raw_tag.is_empty() {

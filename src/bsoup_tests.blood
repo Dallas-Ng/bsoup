@@ -418,3 +418,18 @@ test "edits deep down stay fast" {
     let top = got(deep.first_child(deep.root()))?
     assert (try { deep.append(at, top)?; false } catch { e => e == EditError.Cycle })
 }
+
+test "text after tags are taken out" {
+    let html = "a<p>b<i>c</i><script>no</script>d</p><!--e--><ul><li>f<b>g</b><li>h</ul><i>i</i>j<b></b>"
+    let orders: [[u64; 8]; 4] = [[0, 1, 2, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 0, 7, 1, 3, 6, 4], [4, 0, 6, 1, 7, 3, 5, 2]]
+    for order in orders {
+        let s = Soup.parse(html)?
+        let all = s.query("*")?
+        assert s.text(s.root()) == "abcdfghij"
+        for k in order {
+            s.extract(all[k])
+            for n in all { assert s.text(n) == s.text_of(n, if s.name(n) == "script" { [.Script] } else { [.Text] }) }
+            assert s.text(s.root()) == s.text_of(s.root(), [.Text])
+        }
+    }
+}

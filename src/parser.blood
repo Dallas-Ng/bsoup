@@ -402,7 +402,7 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
             if close == NOWHERE { break }
             if i < close { p.build.push_markup(i, close) }
             i = close
-        } else if d[i] != '<' {
+        } else if d[i] != '<' && d[i] != '&' {
             let end = text_end(d, i)
             if i < end { p.build.push_markup(i, end) }
             i = end

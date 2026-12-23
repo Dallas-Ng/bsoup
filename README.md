@@ -85,3 +85,8 @@ blood build --release conformance.main -o conformance-bin
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - A selector may go 500 combinators and pseudo-classes deep, and custom selectors are left out.
 - `UnicodeDammit`'s `smart_quotes_to` is left out.
+
+## Licence
+
+[MIT](LICENSE). The projects this is ported from keep their own notices, in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

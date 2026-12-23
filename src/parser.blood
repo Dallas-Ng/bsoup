@@ -116,8 +116,9 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
 priv fn Builder.tallied(mut b: Builder, name: view str) -> u32 {
     let id = tag_name_id(mut b.soup, name)
     while b.tallies.len() <= id.to_u64() {
-        let text: view str = b.soup.tag_names.texts[b.tallies.len()]
-        let tally = Tally { end_len: text.len() + 3, is_plain: container_kind(text) is .Text && text != "pre" && text != "textarea" }
+        let k = b.tallies.len()
+        let text: view str = b.soup.tag_names.texts[k]
+        let tally = Tally { end_len: text.len() + 3, is_plain: b.soup.tags[k].texts is .Text && !b.soup.tags[k].keeps_space }
         if text.len() < 8 {
             tally.end = first_bytes(text) | (GREATER << (text.len() * 8))
             tally.end_bits = 0xffffffffffffffff >> (56 - text.len() * 8)
@@ -336,7 +337,8 @@ priv struct Parser {
     // ends where that one does.
     name_from: u64 = 1
     name_to: u64 = 0
-    // The names of tags, and those of attributes that `usual_attr` reads, by their bytes.
+    // The names of tags, and those of attributes that `usual_attr` reads, by their bytes: the last one
+    // for each `word_place`.
     tag_words: Vec<Word>
     attr_words: Vec<Word>
 }
@@ -375,6 +377,7 @@ priv fn long_word(d: [u8], from: u64, to: u64) -> u64 {
 priv fn Parser.long_name(p: Parser, d: [u8], k: u64) -> u32 {
     let to = k + 8
     while to < d.len() && to < k + SPAN && d[to] != '=' { to += 1 }
+    if to == d.len() || d[to] != '=' { return NIL }
     let id = learnt(p.attr_words, long_word(d, k, to))
     if id == NIL { return NIL }
     let want: [u8] = p.build.soup.attr_names.texts[id.to_u64()]
@@ -772,8 +775,7 @@ priv fn Parser.usual_attrs(mut p: Parser, d: [u8], i: u64) -> u64 {
 priv fn usual_attr(src: str, i: u64) -> AttrSpan {
     let d: [u8] = src
     let other = AttrSpan { name_to: 0, value_from: 0, value_to: 0, has_reference: false, end: 0 }
-    if d[i - 1] != ' ' { return other }
-    if d[i] <= '>' { return other }
+    if d[i - 1] != ' ' || d[i] <= '>' { return other }
     let to = i
     while to < d.len() && is_plain_in_name(d[to]) { to += 1 }
     let from = to + 2

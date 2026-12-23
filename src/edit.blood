@@ -96,6 +96,22 @@ priv fn mark_gone(mut s: Soup, at: u32) {
     s.gone.push((at, end))
 }
 
+/// Links a detached node as the last child of `parent`.
+@inline
+priv fn link_last(mut s: Soup, parent: u32, at: u32) {
+    let first = s.cells[parent].first
+    s.cells[at].parent = parent
+    if first == NIL {
+        s.cells[parent].first = at
+        s.cells[at].prev = at
+        return
+    }
+    let last = s.cells[first].prev
+    s.cells[at].prev = last
+    s.cells[last].next = at
+    s.cells[first].prev = at
+}
+
 /// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
 priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
     s.sorted = 0

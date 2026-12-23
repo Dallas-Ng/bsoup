@@ -465,7 +465,10 @@ priv fn Matcher.number_of(mut m: Matcher, t: NameTable, id: u64, name: str) -> u
     let number = if known == NIL { ABSENT } else { known + 1 }
     // A part without an id of its own can't be remembered.
     if id == 0 { return number }
-    while m.names.len() <= id { m.names.push(0) }
+    if m.names.len() <= id {
+        m.names.reserve(id + 1 - m.names.len())
+        while m.names.len() <= id { m.names.push(0) }
+    }
     m.names[id] = number
     number
 }

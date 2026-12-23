@@ -842,7 +842,18 @@ priv fn is_tidy(text: str) -> bool {
     let b: [u8] = text
     // Whether a space here would be one too many.
     let edge = true
-    for i in 0..b.len() {
+    let done: u64 = 0
+    // Eight bytes at a time, as long as they are all from space to DEL. Adding to those can't carry into
+    // the next one.
+    while done + 8 <= b.len() {
+        let word = std.bytes.load_u64_le(b, done)
+        if word & 0x8080808080808080 != 0 || (word + 0x6060606060606060) & 0x8080808080808080 != 0x8080808080808080 { break }
+        let spaces = (((word ^ 0x2020202020202020) + 0x7f7f7f7f7f7f7f7f) & 0x8080808080808080) ^ 0x8080808080808080
+        if spaces & (spaces << 8 | (if edge { 0x80 } else { 0 })) != 0 { return false }
+        edge = spaces >> 63 == 1
+        done += 8
+    }
+    for i in done..b.len() {
         let c = b[i]
         if c > ' ' && c < 128 {
             edge = false

@@ -15,6 +15,29 @@ priv fn entity_index(name: str) -> Option<u64> {
     .None
 }
 
+/// The text of the entities that most references name, which saves searching for them. Empty for any
+/// other.
+@inline
+priv fn common_entity(name: str) -> str {
+    match name {
+        "amp" => "&"
+        "lt" => "<"
+        "gt" => ">"
+        "quot" => "\""
+        "nbsp" => "\u{a0}"
+        "apos" => "'"
+        "copy" => "©"
+        "ndash" => "–"
+        "mdash" => "—"
+        "lsquo" => "‘"
+        "rsquo" => "’"
+        "ldquo" => "“"
+        "rdquo" => "”"
+        "hellip" => "…"
+        _ => ""
+    }
+}
+
 /// Adds the text that entity `k` stands for.
 priv fn push_entity(mut out: str, k: u64) {
     out.push(ENTITY_VALUES[ENTITY_VALUES_AT[k].to_u64()..ENTITY_VALUES_AT[k + 1].to_u64()])
@@ -25,13 +48,18 @@ priv fn push_entity(mut out: str, k: u64) {
 /// doesn't know stays as written.
 pub fn unescape(s: str) -> str {
     let out = ""
+    unescape_into(mut out, s)
+    out
+}
+
+/// `unescape`, added to the end of `out`.
+priv fn unescape_into(mut out: str, s: str) {
     let from: u64 = 0
     while find_byte(s, from, '&') is .Some(amp) {
         out.push(s[from..amp])
         from = unescape_one(s, amp, mut out)
     }
     out.push(s[from..s.len()])
-    out
 }
 
 /// Writes the reference at `amp` to `out` and returns the offset after it.
@@ -62,6 +90,11 @@ priv fn unescape_one(s: str, amp: u64, mut out: str) -> u64 {
         return i
     }
     if peek(s, to) == ';' {
+        let known = common_entity(s[i..to])
+        if known != "" {
+            out.push(known)
+            return to + 1
+        }
         if entity_index(s[i..to]) is .Some(k) {
             push_entity(mut out, k)
             return to + 1

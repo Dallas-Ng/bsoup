@@ -88,7 +88,7 @@ pub fn look(html: str, selector: str) -> Look {
             out.hits.push(Hit {
                 name: label_of(s, n)
                 text: short(s.clean_text(n), 80)
-                link: s.attr(n, "href") ?? s.attr(n, "src") ?? ""
+                link: (s.attr(n, "href") ?? s.attr(n, "src") ?? "").to_owned()
             })
             if s.position(n) is .Some(p) {
                 let from = starts[p.line - 1] + p.column

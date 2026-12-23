@@ -146,9 +146,9 @@ pub fn Entities.escape(e: Entities, s: str) -> str {
     match e {
         .Raw => s.clone()
         .Minimal => {
-            let out = ""
+            let out = std.bytes.Bytes.with_capacity(s.len() + 16)
             push_minimal(mut out, s)
-            out
+            into_text(move out)
         }
         .Html => escape_named(s, true)
         .Html5 => escape_named(escape_references(s), false)
@@ -156,22 +156,22 @@ pub fn Entities.escape(e: Entities, s: str) -> str {
 }
 
 /// `escape`, added to the end of `out`.
-priv fn escape_into(mut out: str, s: str, e: Entities) {
+priv fn escape_into(mut out: std.bytes.Bytes, s: str, e: Entities) {
     match e {
-        .Raw => out.push(s)
+        .Raw => out.push_str(s)
         .Minimal => push_minimal(mut out, s)
-        .Html | .Html5 => out.push(e.escape(s))
+        .Html | .Html5 => out.push_str(e.escape(s))
     }
 }
 
-priv fn push_minimal(mut out: str, s: str) {
+priv fn push_minimal(mut out: std.bytes.Bytes, s: str) {
     let d: [u8] = s
     let from: u64 = 0
     loop {
         let i = std.bytes.find_byte3(d, from, d.len(), '&', '<', '>')
-        out.push(s[from..i])
+        out.push_bytes(d[from..i])
         if i == d.len() { break }
-        out.push(if d[i] == '&' { "&amp;" } else if d[i] == '<' { "&lt;" } else { "&gt;" })
+        out.push_str(if d[i] == '&' { "&amp;" } else if d[i] == '<' { "&lt;" } else { "&gt;" })
         from = i + 1
         continue
     }
@@ -256,18 +256,21 @@ priv fn is_word(c: u32) -> bool { c == '_' || std.text.is_alphanumeric(std.text.
 
 /// Writes `value` escaped and in quotes: double quotes, or single ones when it holds a double quote.
 /// A value with both writes its double quotes as `&quot;`. Escaping neither adds nor removes any.
-priv fn push_attr_value(mut out: str, value: str, e: Entities) {
+priv fn push_attr_value(mut out: std.bytes.Bytes, value: str, e: Entities) {
     if find_byte(value, 0, '"') is .None {
-        out.push("\"")
+        out.push_byte('"')
         escape_into(mut out, value, e)
-        out.push("\"")
+        out.push_byte('"')
     } else if find_byte(value, 0, '\'') is .None {
-        out.push("'")
+        out.push_byte('\'')
         escape_into(mut out, value, e)
-        out.push("'")
+        out.push_byte('\'')
     } else {
-        out.push("\"")
-        out.push(e.escape(value).replace("\"", "&quot;"))
-        out.push("\"")
+        out.push_byte('"')
+        out.push_str(e.escape(value).replace("\"", "&quot;"))
+        out.push_byte('"')
     }
 }
+
+/// `out` as text. Only whole pieces of text go into it, so it is always valid.
+priv fn into_text(move out: std.bytes.Bytes) -> str { (move out).into_str() ?? "" }

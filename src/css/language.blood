@@ -63,8 +63,8 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
             break
         }
         let found: Option<str> = .None
-        for a in s.cells[i].attrs {
-            if std.text.eq_ignore_ascii_case(a.name, "lang") { found = .Some(a.value.to_text()) }
+        for a in attrs_at(s, i) {
+            if std.text.eq_ignore_ascii_case(s.attr_names.texts[a.name.to_u64()], "lang") { found = .Some(text_at(s, a.text).to_owned()) }
         }
         let up = parent_tag(s, i)
         if found is .None && up == NIL { found = .Some(meta_lang(s, i)) }
@@ -176,7 +176,7 @@ priv fn own_direction(s: Soup, at: u32) -> u32 {
             skip = is_template(s, i) || named_one_of(s, i, ["bdi", "script", "style", "textarea"])
                 || one_of(keyword(s, i, "dir"), ["ltr", "rtl", "auto"])
         } else if is_content(s.cells[i].kind) {
-            if text_direction(s.cells[i].text) is .Some(d) { return d }
+            if text_direction(data_at(s, i)) is .Some(d) { return d }
         }
         i = if skip { next_after(s, i, at) } else { next_in(s, i, at) }
     }

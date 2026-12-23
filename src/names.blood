@@ -1,20 +1,10 @@
 namespace bsoup
 
-/// A tag name, and what it says about the tags that have it.
-priv struct Name {
-    text: str
-    // The kind of text such a tag holds.
-    texts: Kind
-    is_void: bool
-    keeps_space: bool
-    // Whether it is `template` in any case, whose contents CSS leaves out.
-    is_template: bool
-}
-
-/// The tag names of a document, each kept once, so that a node holds a number for its name.
-priv struct Names {
-    list: Vec<Name>
-    // Where each name is in `list`. The page picks the names, and could pick ones that collide in a
+/// Every tag name or attribute name of a document, each kept once, so that a node holds a number
+/// for its name.
+priv struct NameTable {
+    texts: Vec<str>
+    // Where each name is in `texts`. The page picks the names, and could pick ones that collide in a
     // `Map`, whose hash has no secret. A tree has no such worst case.
     places: std.BTreeMap<str, u32>
     // The last name used with each `quick_hash`, to answer most lookups without the tree.
@@ -23,55 +13,96 @@ priv struct Names {
     mixed_case: bool = false
 }
 
+/// What a tag name says about the tags that have it.
+priv struct TagInfo {
+    // The kind of text such a tag holds.
+    texts: Kind
+    is_void: bool
+    keeps_space: bool
+    // Whether it is `template` in any case, whose contents CSS leaves out.
+    is_template: bool
+    // The tags the parser gave this name, in document order. Good while `Soup.sorted` is.
+    tags: Vec<u32> = []
+}
+
+/// Which tags hold a space-separated list in an attribute.
+@derive(Copy, Eq)
+priv enum ListTags { None, Some, All }
+
+/// What the parser knows about an attribute name.
+@derive(Copy)
+priv struct AttrInfo {
+    lists: ListTags
+    // The last start tag that had it, counting from 1, and where in `Soup.attrs`.
+    tag: u64 = 0
+    at: u64 = 0
+}
+
 /// The name of a string node.
 priv const NO_NAME: u32 = 0
 
 /// The name of the document, which is what `name(root())` reports, as in Beautiful Soup.
 priv const DOCUMENT_NAME: u32 = 1
 
-priv fn new_names() -> Names {
-    let n = Names { list: [], places: std.BTreeMap.new(), recent: Vec.filled(128, NO_NAME) }
-    let _ = add_name(mut n, "")
-    let _ = add_name(mut n, "[document]")
-    n
+priv fn new_names() -> NameTable {
+    NameTable { texts: [], places: std.BTreeMap.new(), recent: Vec.filled(256, 0u32) }
 }
 
-priv fn add_name(mut n: Names, name: str) -> u32 {
-    let id = n.list.len().to_u32()
-    if !is_ascii_lower(name) { n.mixed_case = true }
-    n.list.push(Name {
-        text: name.clone(),
+/// The number for `name`, or `NIL` if the document has never used it.
+@inline
+priv fn known_name(t: NameTable, name: str) -> u32 {
+    let guess = t.recent[quick_hash(name)].to_u64()
+    if guess < t.texts.len() && t.texts[guess] == name { guess.to_u32() } else { t.places.get_cloned(name) ?? NIL }
+}
+
+/// `known_name`, for a name that is about to be used again.
+@inline
+priv fn recall_name(mut t: NameTable, name: str) -> u32 {
+    let slot = quick_hash(name)
+    let guess = t.recent[slot].to_u64()
+    if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
+    let id = t.places.get_cloned(name) ?? NIL
+    if id != NIL { t.recent[slot] = id }
+    id
+}
+
+/// Adds a name that is not in `t` yet.
+priv fn add_name(mut t: NameTable, name: view str) -> u32 {
+    let id = t.texts.len().to_u32()
+    if !is_ascii_lower(name) { t.mixed_case = true }
+    t.texts.push(name.to_owned())
+    t.places.insert(name.to_owned(), id)
+    t.recent[quick_hash(name)] = id
+    id
+}
+
+/// The number for the tag name `name`, which is new if the document has not used it before.
+priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
+    let id = recall_name(mut s.tag_names, name)
+    if id != NIL { return id }
+    s.tags.push(TagInfo {
         texts: container_kind(name),
         is_void: is_void(name),
         keeps_space: name == "pre" || name == "textarea",
         is_template: std.text.eq_ignore_ascii_case(name, "template"),
     })
-    n.places.insert(name.clone(), id)
-    id
+    add_name(mut s.tag_names, name)
 }
 
-/// The number for `name`, which is new if the document has not used it before.
-priv fn name_id(mut n: Names, name: str) -> u32 {
-    let slot = quick_hash(name)
-    let guess = n.recent[slot]
-    if n.list[guess.to_u64()].text == name { return guess }
-    let id = n.places.get_cloned(name) ?? add_name(mut n, name)
-    n.recent[slot] = id
-    id
+/// The same for an attribute name.
+priv fn attr_name_id(mut s: Soup, name: view str) -> u32 {
+    let id = recall_name(mut s.attr_names, name)
+    if id != NIL { return id }
+    s.attr_info.push(AttrInfo { lists: list_tags(name) })
+    add_name(mut s.attr_names, name)
 }
 
-/// The number for `name`, if the document has ever used it.
-priv fn known_name(n: Names, name: str) -> Option<u32> {
-    let guess = n.recent[quick_hash(name)]
-    if n.list[guess.to_u64()].text == name { .Some(guess) } else { n.places.get_cloned(name) }
-}
-
-/// Tells the common tag names apart, which is all it has to do.
+/// Tells the common names apart, which is all it has to do.
 @inline
 priv fn quick_hash(name: str) -> u64 {
     let b: [u8] = name
     if b.len() == 0 { return 0 }
-    (b[0].to_u64() * 5 + b[b.len() - 1].to_u64() * 3 + b.len()) & 127
+    (b[0].to_u64() * 5 + b[b.len() - 1].to_u64() * 3 + b[b.len() / 2].to_u64() * 7 + b.len()) & 255
 }
 
 /// Whether tags of this name are void elements, which print as `<br/>` when they are empty.
@@ -93,5 +124,29 @@ priv fn container_kind(name: str) -> Kind {
         "rt" => .RubyText
         "rp" => .RubyParenthesis
         _ => .Text
+    }
+}
+
+/// Which tags hold a space-separated list in attribute `attr`.
+priv fn list_tags(attr: str) -> ListTags {
+    match attr {
+        "class" | "accesskey" | "dropzone" => .All
+        "rel" | "rev" | "headers" | "accept-charset" | "archive" | "sizes" | "sandbox" | "for" => .Some
+        _ => .None
+    }
+}
+
+/// Whether attribute `attr`, whose `list_tags` is `Some`, is a list in tag `tag`.
+priv fn is_list_attr(tag: str, attr: str) -> bool {
+    match attr {
+        "rel" => one_of(tag, ["a", "link", "area"])
+        "rev" => one_of(tag, ["a", "link"])
+        "headers" => one_of(tag, ["td", "th"])
+        "accept-charset" => tag == "form"
+        "archive" => tag == "object"
+        "sizes" => tag == "icon"
+        "sandbox" => tag == "iframe"
+        "for" => tag == "output"
+        _ => false
     }
 }

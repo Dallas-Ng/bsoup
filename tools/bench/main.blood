@@ -104,7 +104,7 @@ priv fn run(s: bsoup.Soup, step: str) -> Answer fails { bsoup.SelectorError, reg
 priv fn links(s: bsoup.Soup) -> Answer fails { bsoup.SelectorError } {
     let texts: Vec<str> = []
     for a in s.query("a[href]")? {
-        texts.push((s.attr(a, "href") ?? "").clone())
+        texts.push((s.attr(a, "href") ?? "").to_owned())
         texts.push(s.text(a))
     }
     Answer { texts: move texts }
@@ -117,7 +117,7 @@ priv fn cards(s: bsoup.Soup) -> Answer fails { bsoup.SelectorError } {
     let tag = bsoup.Selector.compile(".tags li")?
     let texts: Vec<str> = []
     for card in s.query("article.product:not(.sold-out)")? {
-        texts.push((s.attr(card, "data-sku") ?? "").clone())
+        texts.push((s.attr(card, "data-sku") ?? "").to_owned())
         if name.select_one(s, card) is .Some(n) { texts.push(s.text(n)) }
         if price.select_one(s, card) is .Some(n) { texts.push(s.text(n)) }
         for n in tag.select(s, card) { texts.push(s.text(n)) }

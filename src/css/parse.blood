@@ -162,11 +162,15 @@ priv fn finish_list(mut c: ListContext, at: u64, mut ids: u64) -> Vec<Compound> 
     std.mem.take(mut c.items)
 }
 
-/// Takes the compound being read, numbered, and starts a new one.
+/// Takes the compound being read, numbered along with its attribute tests, and starts a new one.
 priv fn take_compound(mut c: ListContext, mut ids: u64) -> Compound {
     ids += 1
     let sel = std.mem.replace(mut c.sel, Compound {})
     sel.id = ids
+    for a in mut sel.attrs {
+        ids += 1
+        a.id = ids
+    }
     sel
 }
 

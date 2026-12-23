@@ -7,7 +7,27 @@ pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> V
     let name = NO_NAME
     if f.names.len() == 1 {
         if f.names[0] is .Exactly(want) {
-            if find_byte(want, 0, ':') is .None { name = known_name(s.names, want) ?? return out }
+            if find_byte(want, 0, ':') is .None {
+                name = known_name(s.tag_names, want)
+                if name == NIL { return out }
+            }
+        }
+    }
+    if name != NO_NAME && axis is .Descendants {
+        if tags_inside(s, n.at, name) is .Some(found) {
+            // The name is all there is to test.
+            let sure = f.attrs.is_empty() && f.strings.is_empty()
+            if sure && limit == 0 { out.reserve(found.to - found.at) }
+            let c = found
+            loop {
+                let i = next_named(mut c, s)
+                if i == NIL { break }
+                if !sure && !f.matches(s, Node { at: i }) { continue }
+                out.push(Node { at: i })
+                if out.len() == limit { break }
+                continue
+            }
+            return out
         }
     }
     let i = step(s, n.at, n.at, axis)
@@ -19,6 +39,54 @@ pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> V
         i = step(s, i, n.at, axis)
     }
     out
+}
+
+/// A walk over the tags inside one node that have one name, by their numbers.
+@derive(Copy)
+priv struct TagWalk {
+    name: u64
+    // From where to where in `TagInfo.tags`.
+    at: u64
+    to: u64
+    // The next of `Soup.gone` to skip.
+    gone: u64
+}
+
+/// The tags called `name` inside `top`. `None` when the tree has changed too much to go by number.
+priv fn tags_inside(s: Soup, top: u32, name: u32) -> Option<TagWalk> {
+    if top >= s.sorted { return .None }
+    let gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
+    if gone < s.gone.len() && s.gone[gone].0 <= top { return .None }
+    let end = next_after(s, top, NIL)
+    let k = name.to_u64()
+    let count = s.tags[k].tags.len()
+    let at = if top == 0 { 0 } else { first_from(count, top + 1) { i => s.tags[k].tags[i] } }
+    let to = if end == NIL { count } else { first_from(count, end) { i => s.tags[k].tags[i] } }
+    .Some(TagWalk { name: k, at, to, gone })
+}
+
+/// The first of `len` rising numbers that is at least `least`, or `len`.
+@inline
+priv fn first_from(len: u64, least: u32, number: u64 -> u32) -> u64 {
+    let lo: u64 = 0
+    let hi = len
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if number(mid) < least { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+/// The next tag, or `NIL`.
+@inline
+priv fn next_named(mut w: TagWalk, s: Soup) -> u32 {
+    while w.at < w.to {
+        let i = s.tags[w.name].tags[w.at]
+        w.at += 1
+        while w.gone < s.gone.len() && s.gone[w.gone].1 <= i { w.gone += 1 }
+        if w.gone == s.gone.len() || i < s.gone[w.gone].0 { return i }
+    }
+    NIL
 }
 
 /// The first match along `axis` from `n`.

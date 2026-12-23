@@ -5,19 +5,30 @@ namespace bsoup
 @derive(Copy, Eq, Show)
 pub struct ParseError { pub at: u64 }
 
-/// Parses `markup` into a tree the way `BeautifulSoup(markup, "html.parser")` does.
+/// The longest page that can be read, so that a place in its text always fits in a `u32`.
+priv const MAX_MARKUP: u64 = 1073741824
+
+/// Parses `markup` into a tree the way `BeautifulSoup(markup, "html.parser")` does. Fails on more than
+/// 1 GB.
 pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(markup, ParseOptions {})? }
 
 /// `parse`, with options.
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
-    let p = Parser { build: Builder.new(move options) }
+    if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
+    let p = Parser { build: Builder.new(move options), last_gt: std.bytes.rfind_byte(markup, '>') ?? 0 }
+    // Most text is used as it stands in the markup. The rest goes after it.
+    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8)
+    p.build.soup.pool.push(markup)
     // A tag or its end usually brings one node, so this is about how many there will be.
-    p.build.soup.cells.reserve(std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8))
+    let nodes = std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8)
+    p.build.soup.cells.reserve(nodes)
+    p.build.soup.attrs.reserve(nodes)
     // `html.parser` scans once as if more input could follow, then again from where that stopped.
     let at = p.scan(markup, 0, false)?
     let _ = p.scan(markup, at, true)?
     p.build.flush(.Text)
     let Builder { soup, .. } = move p.build
+    soup.sorted = soup.cells.len().to_u32()
     soup
 }
 
@@ -52,9 +63,13 @@ priv struct Builder {
     options: ParseOptions
     // The open tags, outermost first. The document is always at the bottom.
     stack: Vec<u32>
-    // For each of `soup.names`, how many of its tags are open.
+    // For each of `soup.tag_names`, how many of its tags are open.
     tallies: Vec<Tally>
-    // Text since the last tag. `pending` tells an empty piece of text from none.
+    // Text since the last tag: a stretch of the markup, until something that isn't written there comes
+    // in between. `pending` tells an empty piece of text from none.
+    from: u64
+    to: u64
+    mixed: bool
     text: str
     pending: bool
     // How many `<pre>` and `<textarea>` are open.
@@ -69,6 +84,9 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         options: move options,
         stack: [0],
         tallies: [],
+        from: 0,
+        to: 0,
+        mixed: false,
         text: "",
         pending: false,
         preserving: 0,
@@ -77,15 +95,39 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
 }
 
 /// The number for a tag name, with a tally ready for it.
-priv fn Builder.tallied(mut b: Builder, name: str) -> u32 {
-    let id = name_id(mut b.soup.names, name)
+@inline
+priv fn Builder.tallied(mut b: Builder, name: view str) -> u32 {
+    let id = tag_name_id(mut b.soup, name)
     while b.tallies.len() <= id.to_u64() { b.tallies.push(Tally {}) }
     id
 }
 
+/// Adds the markup from `from` to `to` as text.
+@inline
+priv fn Builder.push_markup(mut b: Builder, from: u64, to: u64) {
+    if !b.pending {
+        b.pending = true
+        b.from = from
+        b.to = to
+    } else if !b.mixed && b.to == from {
+        b.to = to
+    } else {
+        b.mix()
+        b.text.push(b.soup.pool[from..to])
+    }
+}
+
+/// Adds text that isn't in the markup as it reads.
 priv fn Builder.push_text(mut b: Builder, text: str) {
+    b.mix()
     b.text.push(text)
+}
+
+/// Gets `text` ready to be added to.
+priv fn Builder.mix(mut b: Builder) {
+    if b.pending && !b.mixed { b.text.push(b.soup.pool[b.from..b.to]) }
     b.pending = true
+    b.mixed = true
 }
 
 /// Adds the pending text as a node of kind `kind`. Blank text shrinks to one newline or space
@@ -93,65 +135,90 @@ priv fn Builder.push_text(mut b: Builder, text: str) {
 priv fn Builder.flush(mut b: Builder, kind: Kind) {
     if !b.pending { return }
     b.pending = false
-    let text = std.mem.take(mut b.text)
-    if b.preserving == 0 && is_blank(text) { text = if text.contains("\n") { "\n" } else { " " } }
+    let held = Span { at: b.from.to_u32(), len: (b.to - b.from).to_u32() }
+    if b.mixed {
+        b.mixed = false
+        held = keep(mut b.soup, b.text)
+        b.text.clear()
+    }
+    if b.preserving == 0 { held = shrink_blank(mut b.soup, held) }
     if b.stack.len() == 1 {
         if b.options.only is .Some(f) {
-            if !admits_string(f, text) { return }
+            if !admits_string(f, text_at(b.soup, held)) { return }
         }
     }
     let real = kind
     if kind is .Text && !b.containers.is_empty() { real = b.containers[b.containers.len() - 1] }
-    let at = add_string(mut b.soup, real, move text)
+    let at = add_string(mut b.soup, real, held)
     link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
 }
 
-priv fn is_blank(s: str) -> bool {
-    for i in 0..s.len() {
-        let c = s.byte(i)
-        if c != ' ' && c != '\n' && c != '\t' && c != 12 && c != '\r' { return false }
+/// `held`, or one newline or space when that is all there is in it.
+priv fn shrink_blank(mut s: Soup, held: Span) -> Span {
+    let newline = NOWHERE
+    let space = NOWHERE
+    let b: [u8] = s.pool
+    for i in held.at.to_u64()..(held.at.to_u64() + held.len.to_u64()) {
+        let c = b[i]
+        if c == '\n' {
+            newline = i
+        } else if c == ' ' {
+            space = i
+        } else if c != '\t' && c != 12 && c != '\r' {
+            return held
+        }
     }
-    true
+    if newline != NOWHERE { return Span { at: newline.to_u32(), len: 1 } }
+    if space != NOWHERE { Span { at: space.to_u32(), len: 1 } } else { keep(mut s, " ") }
 }
 
 /// Adds a comment, declaration or other string that stands alone.
-priv fn Builder.special(mut b: Builder, kind: Kind, text: str) {
+priv fn Builder.special(mut b: Builder, kind: Kind, from: u64, to: u64) {
     b.flush(.Text)
-    b.push_text(text)
+    b.push_markup(from, to)
     b.flush(kind)
 }
 
-/// Opens a tag and returns whether it was kept.
-priv fn Builder.open_tag(mut b: Builder, name: u32, move attrs: Vec<Attr>, line: u64, column: u64) -> bool {
+/// Opens a tag, with the attributes that `soup.attrs` has from `from` on, and returns whether it was
+/// kept.
+priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, line: u64, column: u64) -> bool {
     b.flush(.Text)
     let k = name.to_u64()
     if b.stack.len() == 1 {
         if b.options.only is .Some(f) {
-            if !admits_tag(f, b.soup.names.list[k].text, attrs) { return false }
+            let attrs = [Attr {
+                name: b.soup.attr_names.texts[b.soup.attrs[i].name.to_u64()].clone()
+                value: .One(text_at(b.soup, b.soup.attrs[i].text).to_owned())
+            } for i in from..b.soup.attrs.len()]
+            if !admits_tag(f, b.soup.tag_names.texts[k], attrs) {
+                b.soup.attrs.truncate(from)
+                return false
+            }
         }
     }
-    let at = add_tag(mut b.soup, name, move attrs)
+    let at = add_tag(mut b.soup, name, from)
     b.soup.cells[at].line = line.to_u32()
     b.soup.cells[at].column = column.to_u32()
+    b.soup.tags[k].tags.push(at)
     link_last(mut b.soup, b.stack[b.stack.len() - 1], at)
     b.stack.push(at)
     b.tallies[k].open += 1
-    if b.soup.names.list[k].keeps_space { b.preserving += 1 }
-    let kind = b.soup.names.list[k].texts
+    if b.soup.tags[k].keeps_space { b.preserving += 1 }
+    let kind = b.soup.tags[k].texts
     if !(kind is .Text) { b.containers.push(kind) }
     true
 }
 
-priv fn Builder.start_tag(mut b: Builder, name: u32, move attrs: Vec<Attr>, line: u64, column: u64) {
-    let kept = b.open_tag(name, move attrs, line, column)
-    if kept && b.soup.names.list[name.to_u64()].is_void {
+priv fn Builder.start_tag(mut b: Builder, name: u32, from: u64, line: u64, column: u64) {
+    let kept = b.open_tag(name, from, line, column)
+    if kept && b.soup.tags[name.to_u64()].is_void {
         b.close_tag(name)
         b.tallies[name.to_u64()].closed_void += 1
     }
 }
 
-priv fn Builder.end_tag(mut b: Builder, name: str) {
-    let id = b.tallied(name)
+priv fn Builder.end_tag(mut b: Builder, name: view str) {
+    let id = b.named(name)
     if b.tallies[id.to_u64()].closed_void > 0 {
         b.tallies[id.to_u64()].closed_void -= 1
     } else {
@@ -169,24 +236,21 @@ priv fn Builder.close_tag(mut b: Builder, name: u32) {
         let closed = b.soup.cells[at].name
         let k = closed.to_u64()
         b.tallies[k].open -= 1
-        if b.soup.names.list[k].keeps_space { b.preserving -= 1 }
-        if !(b.soup.names.list[k].texts is .Text) { let _ = b.containers.pop() ?? .Text }
+        if b.soup.tags[k].keeps_space { b.preserving -= 1 }
+        if !(b.soup.tags[k].texts is .Text) { let _ = b.containers.pop() ?? .Text }
         if closed == name { break }
         continue
     }
 }
 
 /// Links a detached node as the last child of `parent`.
-priv fn link_last(mut s: Soup, parent: u32, at: u32) { link_before(mut s, parent, NIL, at) }
-
-/// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
-priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
-    let prev = if before == NIL { s.cells[parent].last } else { s.cells[before].prev }
+@inline
+priv fn link_last(mut s: Soup, parent: u32, at: u32) {
+    let prev = s.cells[parent].last
     s.cells[at].parent = parent
     s.cells[at].prev = prev
-    s.cells[at].next = before
     if prev == NIL { s.cells[parent].first = at } else { s.cells[prev].next = at }
-    if before == NIL { s.cells[parent].last = at } else { s.cells[before].prev = at }
+    s.cells[parent].last = at
 }
 
 priv struct Parser {
@@ -197,15 +261,18 @@ priv struct Parser {
     line: u64 = 1
     column: u64 = 0
     seen: u64 = 0
+    // Where the last `>` is.
+    last_gt: u64
     // What a search has already failed to find in the rest of the input. The scan only moves
     // forward, so looking again would fail again, and could take time quadratic in the input.
-    no_gt: bool = false
     no_comment_end: bool = false
     no_section_end: bool = false
     no_condition_end: bool = false
     // Where attributes were read in tags that turned out unfinished. Any tag whose attributes
     // reach one of these is unfinished too. Empty until there is such a tag.
     dead: Vec<u8> = []
+    // How many start tags there have been.
+    tag: u64 = 0
     // The last start tag's name: from where, and where it ended. A name that begins inside another
     // ends where that one does.
     name_from: u64 = 1
@@ -213,11 +280,8 @@ priv struct Parser {
 }
 
 /// The first `>` at or after `from`.
-priv fn Parser.find_gt(mut p: Parser, src: str, from: u64) -> Option<u64> {
-    if p.no_gt { return .None }
-    let found = find_byte(src, from, '>')
-    if found is .None { p.no_gt = true }
-    found
+priv fn Parser.find_gt(p: Parser, src: str, from: u64) -> Option<u64> {
+    if from > p.last_gt { .None } else { find_byte(src, from, '>') }
 }
 
 /// Moves the line and column up to byte `to`.
@@ -248,7 +312,7 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
             if close == NOWHERE { break }
             j = close
         }
-        if i < j { p.build.push_text(src[i..j]) }
+        if i < j { p.build.push_markup(i, j) }
         i = j
         if i == n { break }
         if src.byte(i) == '<' {
@@ -262,11 +326,11 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
                 k = p.declaration(src, i)?
             } else if next == '?' {
                 if p.find_gt(src, i + 2) is .Some(end) {
-                    p.build.special(.ProcessingInstruction, src[(i + 2)..end])
+                    p.build.special(.ProcessingInstruction, i + 2, end)
                     k = .Some(end + 1)
                 }
             } else if i + 1 < n {
-                p.build.push_text("<")
+                p.build.push_markup(i, i + 1)
                 k = .Some(i + 1)
             } else {
                 break
@@ -283,13 +347,13 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
             } else if find_byte(src, i + 1, '<') is .Some(lt) {
                 to = lt
             }
-            p.build.push_text(src[i..to])
+            p.build.push_markup(i, to)
             i = to
         } else if peek(src, i + 1) == '#' {
             let end = charref_end(src, i)
             if end == NOWHERE {
                 if find_byte(src, i, ';') is .Some(_) {
-                    p.build.push_text("&#")
+                    p.build.push_markup(i, i + 2)
                     i += 2
                 }
                 break
@@ -304,21 +368,21 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
                 break
             }
             if entity_index(src[(i + 1)..end]) is .Some(e) {
+                p.build.mix()
                 push_entity(mut p.build.text, e)
-                p.build.pending = true
             } else {
-                p.build.push_text(src[i..end])
+                p.build.push_markup(i, end)
             }
             i = if src.byte(end) == ';' { end + 1 } else { end }
         } else if i + 1 < n {
-            p.build.push_text("&")
+            p.build.push_markup(i, i + 1)
             i += 1
         } else {
             break
         }
     }
     if last && i < n && p.raw_tag.is_empty() {
-        p.build.push_text(src[i..n])
+        p.build.push_markup(i, n)
         i = n
     }
     i
@@ -396,7 +460,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
         while std.text.find_sub_in(src, from, src.len(), "--") is .Some(dash) {
             let gt = skip_space(src, dash + 2)
             if peek(src, gt) == '>' {
-                p.build.special(.Comment, src[(i + 4)..dash])
+                p.build.special(.Comment, i + 4, dash)
                 return .Some(gt + 1)
             }
             from = dash + 1
@@ -410,7 +474,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
         // Python drops one character after the keyword, whatever it is.
         let from = i + 9
         if from < gt { from += scalar_len(src.byte(from)) }
-        p.build.special(.Doctype, src[from..gt])
+        p.build.special(.Doctype, from, gt)
         return .Some(gt + 1)
     }
     p.bogus_comment(src, i)
@@ -419,7 +483,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
 /// `<!x>` and `</?>` are comments that lost their dashes.
 priv fn Parser.bogus_comment(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let .Some(gt) = p.find_gt(src, i + 2) else { return .None }
-    p.build.special(.Comment, src[(i + 2)..gt])
+    p.build.special(.Comment, i + 2, gt)
     .Some(gt + 1)
 }
 
@@ -442,9 +506,9 @@ priv fn Parser.marked_section(mut p: Parser, src: str, i: u64) -> Option<u64> fa
         if double { gt = if peek(src, gt) == ']' { skip_space(src, gt + 1) } else { NOWHERE } }
         if gt != NOWHERE && peek(src, gt) == '>' {
             if fold_at(src, from, "cdata[") {
-                p.build.special(.CData, src[(from + 6)..first])
+                p.build.special(.CData, from + 6, first)
             } else {
-                p.build.special(.Declaration, src[from..first])
+                p.build.special(.Declaration, from, first)
             }
             return .Some(gt + 1)
         }
@@ -490,6 +554,8 @@ priv struct AttrSpan {
     name_to: u64
     value_from: u64
     value_to: u64
+    // Whether the value has an `&`.
+    has_reference: bool
     end: u64
 }
 
@@ -512,27 +578,34 @@ priv fn attr_at(src: str, i: u64) -> Option<AttrSpan> {
         let from = skip_space(src, after)
         let quote = peek(src, from)
         if quote == '"' || quote == '\'' {
-            if find_byte(src, from + 1, quote) is .Some(close) {
-                return .Some(AttrSpan { name_to, value_from: from + 1, value_to: close, end: skip_filler(src, close + 1) })
+            let close = std.bytes.find_byte2(src, from + 1, src.len(), quote, '&')
+            let has_reference = peek(src, close) == '&'
+            if has_reference { close = std.bytes.find_byte(src, close, src.len(), quote) }
+            if close < src.len() {
+                return .Some(AttrSpan { name_to, value_from: from + 1, value_to: close, has_reference, end: skip_filler(src, close + 1) })
             }
             // The quote never closes. After a space the value is empty and the quote starts the
             // next attribute; after a second `=` the value starts at that `=`.
             if from > after {
-                return .Some(AttrSpan { name_to, value_from: from, value_to: from, end: from })
+                return .Some(AttrSpan { name_to, value_from: from, value_to: from, has_reference: false, end: from })
             }
             if after - equals > 1 { return .Some(bare_value(src, name_to, after - 1)) }
         } else {
             return .Some(bare_value(src, name_to, from))
         }
     }
-    .Some(AttrSpan { name_to, value_from: NOWHERE, value_to: NOWHERE, end: skip_filler(src, name_to) })
+    .Some(AttrSpan { name_to, value_from: NOWHERE, value_to: NOWHERE, has_reference: false, end: skip_filler(src, name_to) })
 }
 
 /// An unquoted value runs to the next space or `>`.
 priv fn bare_value(src: str, name_to: u64, from: u64) -> AttrSpan {
     let to = from
-    while to < src.len() && src.byte(to) != '>' && space_at(src, to) == 0 { to += scalar_len(src.byte(to)) }
-    AttrSpan { name_to, value_from: from, value_to: to, end: skip_filler(src, to) }
+    let has_reference = false
+    while to < src.len() && src.byte(to) != '>' && space_at(src, to) == 0 {
+        if src.byte(to) == '&' { has_reference = true }
+        to += scalar_len(src.byte(to))
+    }
+    AttrSpan { name_to, value_from: from, value_to: to, has_reference, end: skip_filler(src, to) }
 }
 
 /// Reads the start tag at `i` and returns the offset after it, or `None` when it has no end.
@@ -543,40 +616,48 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     }
     let name_to = p.name_to
     // Without a `>` there is no tag, whatever is in it. Only a NUL after the name ends it early.
-    if p.find_gt(src, i + 1) is .None && (name_to == src.len() || src.byte(name_to) != 0) { return .None }
-    let name = lower(src[(i + 1)..name_to])
-    let attrs: Vec<Attr> = []
-    let places: std.BTreeMap<str, u64> = std.BTreeMap.new()
+    if i >= p.last_gt && (name_to == src.len() || src.byte(name_to) != 0) { return .None }
     let k = skip_filler(src, name_to)
+    let from = p.build.soup.attrs.len()
+    p.tag += 1
     while attr_at(src, k) is .Some(a) {
-        if k < p.dead.len() && p.dead[k] == 1 { return p.unfinished(src, name_to) }
-        let value = if a.value_from == NOWHERE { "" } else { unescape(src[a.value_from..a.value_to]) }
-        add_attr(mut attrs, mut places, lower(src[k..a.name_to]), move value, p.build.options.duplicate_attr)
+        if k < p.dead.len() && p.dead[k] == 1 { return p.unfinished(src, name_to, from) }
+        p.add_attr(src, k, a)
         k = a.end
     }
     // What stopped the attributes decides how the tag ends.
-    if k >= src.len() { return p.unfinished(src, name_to) }
+    if k >= src.len() { return p.unfinished(src, name_to, from) }
     let b = src.byte(k)
     if b == '>' || b == '/' {
         p.advance(src, i)
-        let id = p.build.tallied(name)
+        let id = p.build.named(src[(i + 1)..name_to])
         if b == '/' {
-            let _ = p.build.open_tag(id, move attrs, p.line, p.column)
+            let _ = p.build.open_tag(id, from, p.line, p.column)
             p.build.close_tag(id)
             return .Some(k + 2)
         }
-        p.build.start_tag(id, move attrs, p.line, p.column)
-        if name == "script" || name == "style" { p.raw_tag = name.clone() }
+        p.build.start_tag(id, from, p.line, p.column)
+        // Unlike a `<template>`, these hold no tags.
+        if p.build.soup.tags[id.to_u64()].texts is .Script | .Stylesheet { p.raw_tag = p.build.soup.tag_names.texts[id.to_u64()].clone() }
         return .Some(k + 1)
     }
-    if b == '=' || std.text.is_ascii_alpha(b) { return p.unfinished(src, name_to) }
+    if b == '=' || std.text.is_ascii_alpha(b) { return p.unfinished(src, name_to, from) }
     // Junk such as a NUL: the tag up to here is text.
-    p.build.push_text(src[i..k])
+    p.build.soup.attrs.truncate(from)
+    p.build.push_markup(i, k)
     .Some(k)
 }
 
-/// Marks where the attributes of an unfinished tag are, up to those already marked.
-priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64) -> Option<u64> {
+/// The number for a tag name as it is written.
+@inline
+priv fn Builder.named(mut b: Builder, written: view str) -> u32 {
+    if is_ascii_lower(written) { b.tallied(written) } else { b.tallied(lower(written)) }
+}
+
+/// Drops the attributes of an unfinished tag, which are from `from` on, and marks where they are, up to
+/// those already marked.
+priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64, from: u64) -> Option<u64> {
+    p.build.soup.attrs.truncate(from)
     if p.dead.is_empty() { p.dead = Vec.zeroed_u8(src.len()) }
     let k = skip_filler(src, name_to)
     while attr_at(src, k) is .Some(a) {
@@ -587,27 +668,26 @@ priv fn Parser.unfinished(mut p: Parser, src: str, name_to: u64) -> Option<u64> 
     .None
 }
 
-/// How many attributes a tag has before it is worth an index of their names.
-priv const MANY_ATTRS: u64 = 16
-
-/// Adds an attribute, or settles a repeated one. `places` is where each name is, once there are
-/// `MANY_ATTRS` of them: a tree, as for `Names.places`.
-priv fn add_attr(mut attrs: Vec<Attr>, mut places: std.BTreeMap<str, u64>, move name: str, move value: str, on_duplicate: DuplicateAttr) {
-    let at = NOWHERE
-    if attrs.len() < MANY_ATTRS {
-        at = attrs.find_index({ a => a.name == name }) ?? NOWHERE
-    } else {
-        if places.is_empty() {
-            for i in 0..attrs.len() { places.insert(attrs[i].name.clone(), i) }
+/// Adds the attribute that starts at `k` to those of the tag being read, or settles a repeated one.
+priv fn Parser.add_attr(mut p: Parser, src: str, k: u64, a: AttrSpan) {
+    let text = Span {}
+    if a.value_from != NOWHERE {
+        text = Span { at: a.value_from.to_u32(), len: (a.value_to - a.value_from).to_u32() }
+        if a.has_reference {
+            let value = unescape(src[a.value_from..a.value_to])
+            text = keep(mut p.build.soup, value)
         }
-        at = places.get_cloned(name) ?? NOWHERE
     }
-    if at != NOWHERE {
-        if on_duplicate is .Replace { attrs[at].value = .One(move value) }
+    let written: view str = src[k..a.name_to]
+    let name = if is_ascii_lower(written) { attr_name_id(mut p.build.soup, written) } else { attr_name_id(mut p.build.soup, lower(written)) }
+    let info = p.build.soup.attr_info[name.to_u64()]
+    if info.tag == p.tag {
+        if p.build.options.duplicate_attr is .Replace { p.build.soup.attrs[info.at].text = text }
         return
     }
-    if !places.is_empty() { places.insert(name.clone(), attrs.len()) }
-    attrs.push(Attr { name: move name, value: .One(move value) })
+    p.build.soup.attr_info[name.to_u64()].tag = p.tag
+    p.build.soup.attr_info[name.to_u64()].at = p.build.soup.attrs.len()
+    p.build.soup.attrs.push(AttrCell { name, form: ONE, text })
 }
 
 /// Reads the end tag at `i` and returns the offset after it, or `None` when it has no `>`.
@@ -623,7 +703,7 @@ priv fn Parser.end_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let to = from
     while to < src.len() && (is_declaration_name(src.byte(to)) || src.byte(to) == ':') { to += 1 }
     if to > from && std.text.is_ascii_alpha(src.byte(from)) && skip_space(src, to) == gt {
-        p.build.end_tag(lower(src[from..to]))
+        p.build.end_tag(src[from..to])
         return .Some(gt + 1)
     }
     if !std.text.is_ascii_alpha(peek(src, i + 2)) {
@@ -631,6 +711,6 @@ priv fn Parser.end_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
         return p.bogus_comment(src, i)
     }
     // Something follows the name, such as attributes. Only the name counts.
-    p.build.end_tag(lower(src[(i + 2)..tag_name_end(src, i + 2)]))
+    p.build.end_tag(src[(i + 2)..tag_name_end(src, i + 2)])
     .Some(gt + 1)
 }

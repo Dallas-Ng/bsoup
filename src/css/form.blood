@@ -8,7 +8,7 @@ priv struct Forms {
     owners: Map<u32, u32> = Map.new()
     // Form to its default button.
     defaults: Map<u32, u32> = Map.new()
-    // Form and radio name to the button that is checked. A tree, as for `Names.places`.
+    // Form and radio name to the button that is checked. A tree, as for `NameTable.places`.
     checked: std.BTreeMap<(u32, str), u32> = std.BTreeMap.new()
 }
 
@@ -91,7 +91,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
             stack.push((NIL, form))
         } else {
             let id = css_attr_text(s, at, "id")
-            if !id.is_empty() && !ids.contains(id) { ids.insert(id, at) }
+            if !id.is_empty() && !ids.contains(id) { ids.insert(id.to_owned(), at) }
             if is_form {
                 form = at
             } else if named_one_of(s, at, ["input", "button"]) {
@@ -112,7 +112,7 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
             if !forms.defaults.contains(form) { forms.defaults.insert(form, at) }
         } else if named(s, at, "input") && has_css_attr(s, at, "checked") && keyword(s, at, "type") == "radio" {
             let name = css_attr_text(s, at, "name")
-            if !name.is_empty() { forms.checked.insert((form, name), at) }
+            if !name.is_empty() { forms.checked.insert((form, name.to_owned()), at) }
         }
     }
     m.forms.push(move forms)
@@ -148,7 +148,7 @@ priv fn is_default(mut m: Matcher, s: Soup, at: u32) -> bool {
 priv fn radio_checked(mut m: Matcher, s: Soup, at: u32) -> u32 {
     let k = forms_in(mut m, s, form_tree(mut m, s, at))
     let form = m.forms[k].owners.get_cloned(at) ?? NIL
-    m.forms[k].checked.get_cloned((form, css_attr_text(s, at, "name"))) ?? NIL
+    m.forms[k].checked.get_cloned((form, css_attr_text(s, at, "name").to_owned())) ?? NIL
 }
 
 /// For an option, or a radio button or checkbox that has `checked`: whether it ends up checked.

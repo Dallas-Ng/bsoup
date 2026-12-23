@@ -125,7 +125,7 @@ pub fn Filter.matches(f: Filter, s: Soup, n: Node) -> bool {
     if !s.is_tag(n) || !names_pass(f, s.prefix(n), s.name(n)) { return false }
     for want in f.attrs {
         let i = find_attr(s, n.at, want.name)
-        let ok = if i == NOWHERE { any_passes(want.rules, false, "") } else { value_passes(want.rules, s.cells[n.at].attrs[i].value) }
+        let ok = if i == NOWHERE { any_passes(want.rules, false, "") } else { value_passes(want.rules, s, s.attrs[i]) }
         if !ok { return false }
     }
     if f.strings.is_empty() { return true }
@@ -142,16 +142,18 @@ priv fn names_pass(f: Filter, prefix: str, name: str) -> bool {
 }
 
 /// A list passes when one of its items does, or when it does as a whole.
-priv fn value_passes(rules: Vec<Rule>, v: AttrValue) -> bool {
-    match v {
-        .One(text) | .Charset(text) | .ContentType(text) => any_passes(rules, true, text)
-        .Many(items) => {
-            for item in items {
-                if any_passes(rules, true, item) { return true }
-            }
-            items.len() != 1 && any_passes(rules, true, std.text.join(items, " "))
+priv fn value_passes(rules: Vec<Rule>, s: Soup, a: AttrCell) -> bool {
+    if !is_list(a) { return any_passes(rules, true, text_at(s, a.text)) }
+    for r in rules {
+        // The common case, without taking the list apart.
+        if r is .Exactly(want) {
+            if has_item(s, a, want) { return true }
+        } else if items_of(s, a).any({ item => r.passes(true, item) }) {
+            return true
         }
     }
+    // One item is the whole value.
+    any_passes(rules, true, text_at(s, a.text))
 }
 
 /// Whether a parse limited to `f` keeps a top-level tag. The parser asks before it splits lists,
@@ -160,7 +162,7 @@ priv fn admits_tag(f: Filter, name: str, attrs: Vec<Attr>) -> bool {
     if !f.strings.is_empty() || !names_pass(f, "", name) { return false }
     for want in f.attrs {
         let ok = match attrs.find_index({ a => a.name == want.name }) {
-            .Some(i) => value_passes(want.rules, attrs[i].value)
+            .Some(i) => any_passes(want.rules, true, attrs[i].value.to_text())
             .None => any_passes(want.rules, false, "")
         }
         if !ok { return false }

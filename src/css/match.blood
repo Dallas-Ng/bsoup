@@ -11,6 +11,9 @@ priv const NOTES_DISABLED: u64 = 3
 priv const NO: u32 = 1
 priv const YES: u32 = 2
 
+/// See `Matcher.names`.
+priv const ABSENT: u32 = 0xffffffff
+
 /// Matches one selector against one tree, remembering what it works out along the way.
 priv struct Matcher {
     // The top of the tree being searched: the document, or a tag that is not in it.
@@ -22,6 +25,9 @@ priv struct Matcher {
     // The tag being searched. A page's nodes are numbered in order, so what is inside it nearly
     // always has higher numbers, close together.
     start: u32
+    // By the id of a part of the selector, the number of the name it tests, once that has been looked
+    // up, plus one. `ABSENT` if the page never uses it.
+    names: Vec<u32> = []
     // By the id of a part of the selector, what it has worked out about each node from `start` on.
     // For a compound that is `YES` or `NO`, and for an nth test one more than the node's place.
     notes: Vec<Vec<u32>> = []
@@ -96,12 +102,27 @@ pub fn Soup.select_one(s: Soup, n: Node, css: str) -> Option<Node> fails { Selec
 priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
     if !s.is_tag(n) { return out }
+    let m = matcher(sel, s, n)
     // A tag to look for says which name nearly every other node can be skipped by.
     let name = NO_NAME
-    if sel.list.items.len() == 1 && !sel.list.negate && !sel.list.items[0].tag.is_empty() && !s.names.mixed_case {
-        name = known_name(s.names, sel.list.items[0].tag) ?? return out
+    if sel.list.items.len() == 1 && !sel.list.negate && !sel.list.items[0].tag.is_empty() && !s.tag_names.mixed_case {
+        name = known_name(s.tag_names, sel.list.items[0].tag)
+        if name == NIL { return out }
+        if !s.has_template() {
+            if tags_inside(s, n.at, name) is .Some(found) {
+                let w = found
+                loop {
+                    let i = next_named(mut w, s)
+                    if i == NIL { break }
+                    if !list_holds(mut m, s, i, sel.list) { continue }
+                    out.push(Node { at: i })
+                    if out.len() == limit { break }
+                    continue
+                }
+                return out
+            }
+        }
     }
-    let m = matcher(sel, s, n)
     let i = next_in(s, n.at, n.at)
     while i != NIL {
         let is_tag = s.cells[i].kind is .Tag
@@ -113,6 +134,9 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     }
     out
 }
+
+/// Whether the page has ever had a `<template>`.
+priv fn Soup.has_template(s: Soup) -> bool { known_name(s.tag_names, "template") != NIL }
 
 priv fn matcher(sel: Selector, s: Soup, n: Node) -> Matcher {
     let top = n.at
@@ -153,7 +177,8 @@ priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
 
 // Moving between tags
 
-priv fn is_template(s: Soup, at: u32) -> bool { s.names.list[s.cells[at].name.to_u64()].is_template }
+@inline
+priv fn is_template(s: Soup, at: u32) -> bool { s.tags[s.cells[at].name.to_u64()].is_template }
 
 /// The parent tag, or `NIL` below the document or a `<template>`, whose contents stand alone.
 @inline
@@ -196,24 +221,54 @@ priv fn named_one_of(s: Soup, at: u32, names: [str]) -> bool {
 /// Whether a string of this kind is text to CSS. Scripts and styles are; comments are not.
 priv fn is_content(k: Kind) -> bool { !k.is_tag() && !is_preformatted(k) }
 
-/// The position of attribute `name` in any case, or `NOWHERE`.
+/// The place in `Soup.attrs` of attribute `name` in any case, or `NOWHERE`. `name` is in lower case.
 priv fn css_attr(s: Soup, at: u32, name: str) -> u64 {
-    for i in 0..s.cells[at].attrs.len() {
-        if std.text.eq_ignore_ascii_case(s.cells[at].attrs[i].name, name) { return i }
+    if !s.attr_names.mixed_case { return find_attr(s, at, name) }
+    if !(s.cells[at].kind is .Tag) { return NOWHERE }
+    let i = s.cells[at].held.at.to_u64()
+    let to = i + s.cells[at].held.len.to_u64()
+    while i < to {
+        if std.text.eq_ignore_ascii_case(s.attr_names.texts[s.attrs[i].name.to_u64()], name) { return i }
+        i += 1
     }
     NOWHERE
+}
+
+/// `css_attr`, for the part of the selector with this id, which always asks for the same name.
+@inline
+priv fn css_attr_of(mut m: Matcher, s: Soup, at: u32, id: u64, name: str) -> u64 {
+    if s.attr_names.mixed_case { return css_attr(s, at, name) }
+    let known = m.number_of(s.attr_names, id, name)
+    if known == ABSENT { NOWHERE } else { attr_numbered(s, at, known - 1) }
+}
+
+/// One more than the number of `name`, which the part of the selector with this id asks for, or
+/// `ABSENT`.
+@inline
+priv fn Matcher.number_of(mut m: Matcher, t: NameTable, id: u64, name: str) -> u32 {
+    if id < m.names.len() && m.names[id] != 0 { return m.names[id] }
+    let known = known_name(t, name)
+    let number = if known == NIL { ABSENT } else { known + 1 }
+    // A part without an id of its own can't be remembered.
+    if id == 0 { return number }
+    while m.names.len() <= id { m.names.push(0) }
+    m.names[id] = number
+    number
 }
 
 priv fn has_css_attr(s: Soup, at: u32, name: str) -> bool { css_attr(s, at, name) != NOWHERE }
 
 /// Attribute `name`, or empty when it is missing.
-priv fn css_attr_text(s: Soup, at: u32, name: str) -> str {
+priv fn css_attr_text(s: Soup, at: u32, name: str) -> view str {
     let i = css_attr(s, at, name)
-    if i == NOWHERE { "" } else { s.cells[at].attrs[i].value.to_text() }
+    if i == NOWHERE { "" } else { text_at(s, s.attrs[i].text) }
 }
 
 /// Attribute `name` in lower case, for comparing with keywords.
-priv fn keyword(s: Soup, at: u32, name: str) -> str { std.text.ascii_lower_str(css_attr_text(s, at, name)) }
+priv fn keyword(s: Soup, at: u32, name: str) -> str {
+    let text = css_attr_text(s, at, name).to_owned()
+    std.text.ascii_lower_str(text)
+}
 
 priv fn is_css_space(b: u8) -> bool { b == ' ' || b == '\t' || b == '\n' || b == 12 || b == '\r' }
 
@@ -247,14 +302,21 @@ priv fn list_holds(mut m: Matcher, s: Soup, at: u32, list: SelectorList) -> bool
 
 /// Whether the tag at `at` passes every test of `c`, cheapest first.
 priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    if c.never || (!c.tag.is_empty() && !named(s, at, c.tag)) { return false }
+    if c.never { return false }
+    if !c.tag.is_empty() {
+        if s.tag_names.mixed_case {
+            if !named(s, at, c.tag) { return false }
+        } else if m.number_of(s.tag_names, c.id, c.tag) != s.cells[at].name + 1 {
+            return false
+        }
+    }
     for id in c.ids {
         let i = css_attr(s, at, "id")
-        if i == NOWHERE || s.cells[at].attrs[i].value is .Many(_) || s.cells[at].attrs[i].value.to_text() != id { return false }
+        if i == NOWHERE || is_list(s.attrs[i]) || text_at(s, s.attrs[i].text) != id { return false }
     }
     if !c.classes.is_empty() && !has_classes(s, at, c.classes) { return false }
     for t in c.attrs {
-        if !attr_holds(s, at, t) { return false }
+        if !attr_holds(mut m, s, at, t) { return false }
     }
     let k = c.checks
     if k & IS_SCOPE != 0 && at != m.scope { return false }
@@ -292,24 +354,17 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 priv fn has_classes(s: Soup, at: u32, classes: Vec<str>) -> bool {
     let i = css_attr(s, at, "class")
     if i == NOWHERE { return false }
+    let a = s.attrs[i]
     for class in classes {
-        let has = match s.cells[at].attrs[i].value {
-            .Many(items) => items.contains(class)
-            .One(text) | .Charset(text) | .ContentType(text) => has_word(text, class)
-        }
-        if !has { return false }
+        if !(if is_list(a) { has_item(s, a, class) } else { has_word(text_at(s, a.text), class) }) { return false }
     }
     true
 }
 
-priv fn attr_holds(s: Soup, at: u32, t: AttrTest) -> bool {
-    let i = css_attr(s, at, t.name)
+priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
+    let i = css_attr_of(mut m, s, at, t.id, t.name)
     if i == NOWHERE { return t.op is .NotEquals }
-    if t.op is .Exists { return true }
-    match s.cells[at].attrs[i].value {
-        .Many(items) => value_holds(std.text.join(items, " "), t)
-        .One(text) | .Charset(text) | .ContentType(text) => value_holds(text, t)
-    }
+    t.op is .Exists || value_holds(text_at(s, s.attrs[i].text), t)
 }
 
 priv fn value_holds(value: str, t: AttrTest) -> bool {
@@ -458,13 +513,13 @@ priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
     if up == NIL { return if n.of.is_empty() || list_holds(mut m, s, at, n.of[0]) { 1 } else { 0 } }
     if recall(m, n.id, at) == 0 {
         let count: u32 = 0
-        // By name in lower case. A tree, as for `Names.places`.
+        // By name in lower case. A tree, as for `NameTable.places`.
         let by_name: std.BTreeMap<str, u32> = std.BTreeMap.new()
         let i = if n.from_end { s.cells[up].last } else { s.cells[up].first }
         while i != NIL {
             if s.cells[i].kind.is_tag() {
                 if n.of_type {
-                    let name = std.text.ascii_lower_str(s.names.list[s.cells[i].name.to_u64()].text)
+                    let name = std.text.ascii_lower_str(s.tag_names.texts[s.cells[i].name.to_u64()])
                     count = (by_name.get_cloned(name) ?? 0) + 1
                     by_name.insert(move name, count)
                     remember(mut m, n.id, i, count + 1)
@@ -489,7 +544,7 @@ priv fn is_root(m: Matcher, s: Soup, at: u32) -> bool {
     let i = s.cells[up].first
     while i != NIL {
         let k = s.cells[i].kind
-        if i != at && (k.is_tag() || k is .CData || (is_content(k) && !is_css_blank(s.cells[i].text))) { return false }
+        if i != at && (k.is_tag() || k is .CData || (is_content(k) && !is_css_blank(data_at(s, i)))) { return false }
         i = s.cells[i].next
     }
     true
@@ -499,7 +554,7 @@ priv fn is_empty_tag(s: Soup, at: u32) -> bool {
     let i = first_inside(s, at)
     while i != NIL {
         let k = s.cells[i].kind
-        if k.is_tag() || (is_content(k) && !is_css_blank(s.cells[i].text)) { return false }
+        if k.is_tag() || (is_content(k) && !is_css_blank(data_at(s, i))) { return false }
         i = s.cells[i].next
     }
     true
@@ -513,7 +568,7 @@ priv const RESERVED_NAMES: [str; 8] = [
 
 priv fn is_defined(s: Soup, at: u32) -> bool {
     if has_css_attr(s, at, "is") { return false }
-    let name = std.text.ascii_lower_str(s.names.list[s.cells[at].name.to_u64()].text)
+    let name = std.text.ascii_lower_str(s.tag_names.texts[s.cells[at].name.to_u64()])
     !(name.contains("-") && std.text.is_ascii_alpha(peek(name, 0)) && !one_of(name, RESERVED_NAMES))
 }
 
@@ -553,7 +608,7 @@ priv fn index_text(mut m: Matcher, s: Soup, top: u32) -> TextIndex {
                 i = s.cells[i].first
                 continue
             }
-            if is_content(s.cells[i].kind) { out.flat.push(s.cells[i].text) }
+            if is_content(s.cells[i].kind) { out.flat.push(data_at(s, i)) }
             out.spans[open.pop() ?? 0].1 = out.flat.len()
             while i != start && s.cells[i].next == NIL {
                 i = s.cells[i].parent
@@ -629,7 +684,7 @@ priv fn own_text(s: Soup, at: u32) -> Vec<str> {
             if any { out.push(std.mem.take(mut run)) }
             any = false
         } else if is_content(s.cells[i].kind) {
-            run.push(s.cells[i].text)
+            run.push(data_at(s, i))
             any = true
         }
         i = s.cells[i].next

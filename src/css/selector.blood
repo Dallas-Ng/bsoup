@@ -26,6 +26,7 @@ priv enum Relation {
 priv enum AttrOp { Exists, Equals, NotEquals, Prefix, Suffix, Contains, Word, Dash }
 
 priv struct AttrTest {
+    id: u64 = 0
     name: str
     op: AttrOp
     value: str

@@ -19,7 +19,7 @@ priv fn got(n: Option<Node>) -> Node fails { NotFound } {
 }
 
 priv fn ids(s: Soup, found: Vec<Node>) -> str {
-    std.text.join([s.attr(n, "id") ?? "-" for n in found], " ")
+    std.text.join([(s.attr(n, "id") ?? "-").to_owned() for n in found], " ")
 }
 
 test "quick start" {
@@ -209,5 +209,5 @@ test "what a tag is disabled by is worked out once" {
         <legend><select><option id=c></select></legend></fieldset>
         <select disabled><optgroup><option id=d></select><select><optgroup disabled><option id=e></select>
         """)?
-    assert [forms.attr(n, "id") ?? "" for n in forms.query("option:disabled")?] == ["b", "c", "d", "e"]
+    assert [(forms.attr(n, "id") ?? "").to_owned() for n in forms.query("option:disabled")?] == ["b", "c", "d", "e"]
 }

@@ -16,7 +16,7 @@ pub fn Soup.query_text(s: Soup, css: str) -> Vec<str> fails { SelectorError } { 
 pub fn Soup.query_attr(s: Soup, css: str, name: str) -> Vec<str> fails { SelectorError } {
     let out: Vec<str> = []
     for n in s.query(css)? {
-        if s.attr(n, name) is .Some(value) { out.push(value) }
+        if s.attr(n, name) is .Some(value) { out.push(value.to_owned()) }
     }
     out
 }

@@ -11,7 +11,7 @@ pub fn external_links(html: str) -> Vec<Link> fails { bsoup.ParseError, bsoup.Se
     let s = bsoup.Soup.parse(html)?
     let out: Vec<Link> = []
     for a in s.query("a[href^='http']:not([rel~=nofollow])")? {
-        out.push(Link { text: s.clean_text(a), url: s.attr(a, "href") ?? "" })
+        out.push(Link { text: s.clean_text(a), url: (s.attr(a, "href") ?? "").to_owned() })
     }
     out
 }

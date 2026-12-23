@@ -523,11 +523,14 @@ priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
     if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.contains(item) }
     let b: [u8] = text_at(s, a.text)
     let want: [u8] = item
+    if want.len() == 0 || want.len() > b.len() { return false }
     let i: u64 = 0
+    // Most items are short, so this is quicker than a search for each space.
     while i + want.len() <= b.len() {
-        let to = std.bytes.find_byte(b, i, b.len(), ' ')
-        if to - i == want.len() && b[i..to] == want { return b.len() > 0 }
-        i = to + 1
+        let to = i + want.len()
+        if b[i] == want[0] && (to == b.len() || b[to] == ' ') && b[i..to] == want { return std.bytes.find_byte(want, 0, want.len(), ' ') == want.len() }
+        while i < b.len() && b[i] != ' ' { i += 1 }
+        i += 1
     }
     false
 }

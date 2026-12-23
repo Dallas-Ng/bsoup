@@ -3,36 +3,43 @@ namespace bsoup
 /// Every match along `axis` from `n`, nearest first, stopping after `limit` unless it is 0.
 pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
-    // One plain name to look for is a number to compare. A colon could be a prefix's.
-    let name = NO_NAME
-    if f.names.len() == 1 {
-        if f.names[0] is .Exactly(want) {
-            if find_byte(want, 0, ':') is .None {
-                name = known_name(s.tag_names, want)
-                if name == NIL { return out }
+    let known = look_up(s, f)
+    if known.plain_names && known.count == 0 { return out }
+    if axis is .Descendants && !is_for_strings(f) {
+        // Whether the walk is over tags with the right name, and whether a name is all there is to test.
+        let named = known.plain_names && known.count == 1
+        let only_name = f.attrs.is_empty() && f.strings.is_empty()
+        if tags_inside(s, n.at, if named { known.names[0] } else { NO_NAME }) is .Some(found) {
+            let w = found
+            if limit != 0 || is_short(w) {
+                loop {
+                    let i = next_named(mut w, s)
+                    if i == NIL { break }
+                    if !named && !name_matches(f, s, i, known) || !only_name && !rest_matches(f, s, i, known) { continue }
+                    out.push(Node { at: i })
+                    if out.len() == limit { break }
+                    continue
+                }
+                return out
             }
-        }
-    }
-    if name != NO_NAME && axis is .Descendants {
-        if tags_inside(s, n.at, name) is .Some(found) {
-            // The name is all there is to test.
-            let sure = f.attrs.is_empty() && f.strings.is_empty()
-            if sure && limit == 0 { out.reserve(found.to - found.at) }
-            let c = found
-            loop {
-                let i = next_named(mut c, s)
-                if i == NIL { break }
-                if !sure && !f.matches(s, Node { at: i }) { continue }
-                out.push(Node { at: i })
-                if out.len() == limit { break }
-                continue
+            if named && only_name { out.reserve(w.to - w.at) }
+            let block: Vec<u32> = []
+            let spots: Vec<u64> = []
+            while next_block(mut w, s, mut block) {
+                if !named { keep_where(mut block) { _, i => name_matches(f, s, i, known) } }
+                for k in 0..std.num.min(f.attrs.len(), 4) {
+                    find_attrs(s, block, known.attrs[k], mut spots)
+                    keep_where(mut block) { b, _ => attr_matches(f.attrs[k].rules, s, spots[b]) }
+                }
+                if f.attrs.len() > 4 || !f.strings.is_empty() { keep_where(mut block) { _, i => rest_matches(f, s, i, known) } }
+                for i in block { out.push(Node { at: i }) }
             }
             return out
         }
     }
     let i = step(s, n.at, n.at, axis)
     while i != NIL {
-        if (name == NO_NAME || name == s.cells[i].name) && f.matches(s, Node { at: i }) {
+        if known_matches(f, s, i, known) {
             out.push(Node { at: i })
             if out.len() == limit { break }
         }
@@ -41,28 +48,104 @@ pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> V
     out
 }
 
-/// A walk over the tags inside one node that have one name, by their numbers.
+/// The numbers that one document has for the names in a `Filter`.
+@derive(Copy)
+priv struct Known {
+    // Whether `names` is all there is to know about which names pass.
+    plain_names: bool = false
+    // How many of the names the document uses, and their numbers.
+    count: u64 = 0
+    names: [u32; 4] = [0; 4]
+    // The numbers of the first attributes, or `NIL` for one that no tag has.
+    attrs: [u32; 4] = [0; 4]
+}
+
+priv fn look_up(s: Soup, f: Filter) -> Known {
+    let k = look_up_attrs(s, f)
+    if f.names.is_empty() || f.names.len() > 4 { return k }
+    for rule in f.names {
+        let .Exactly(want) = rule else { return k }
+        // A colon could be a prefix's, and strings have an empty name.
+        if want.is_empty() || find_byte(want, 0, ':') is .Some { return k }
+        let id = known_name(s.tag_names, want)
+        if id != NIL {
+            k.names[k.count] = id
+            k.count += 1
+        }
+    }
+    k.plain_names = true
+    k
+}
+
+/// Only the attributes' part of `look_up`.
+priv fn look_up_attrs(s: Soup, f: Filter) -> Known {
+    let k = Known {}
+    for i in 0..std.num.min(f.attrs.len(), 4) { k.attrs[i] = known_name(s.attr_names, f.attrs[i].name) }
+    k
+}
+
+/// `Filter.matches`, with what `look_up` found for `f`.
+@inline
+priv fn known_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
+    if is_for_strings(f) { return f.matches(s, Node { at }) }
+    name_matches(f, s, at, known) && rest_matches(f, s, at, known)
+}
+
+/// Whether the node at `at` is a tag with a name that `f` allows.
+@inline
+priv fn name_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
+    if !known.plain_names { return s.cells[at].kind.is_tag() && names_pass(f, s.prefix(Node { at }), name_at(s, at)) }
+    let name = s.cells[at].name
+    for i in 0..known.count {
+        if known.names[i] == name { return true }
+    }
+    false
+}
+
+/// A walk over the tags inside one node by their numbers: those with one name, or all of them if that
+/// is `NO_NAME`.
 @derive(Copy)
 priv struct TagWalk {
-    name: u64
-    // From where to where in `TagInfo.tags`.
+    name: u32
+    // From where to where in `TagInfo.tags`, or if `by_node`, from which node to which.
     at: u64
     to: u64
+    by_node: bool
     // The next of `Soup.gone` to skip.
     gone: u64
 }
 
+/// Up to how many nodes are quicker to look at than to find the place of in a long list.
+priv const FEW_NODES: u32 = 32
+
+/// Whether a walk is too short to be worth taking in blocks.
+@inline
+priv fn is_short(w: TagWalk) -> bool { w.to - w.at <= FEW_NODES.to_u64() }
+
 /// The tags called `name` inside `top`. `None` when the tree has changed too much to go by number.
 priv fn tags_inside(s: Soup, top: u32, name: u32) -> Option<TagWalk> {
     if top >= s.sorted { return .None }
-    let gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
-    if gone < s.gone.len() && s.gone[gone].0 <= top { return .None }
+    let gone: u64 = 0
+    if !s.gone.is_empty() {
+        gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
+        if gone < s.gone.len() && s.gone[gone].0 <= top { return .None }
+    }
     let end = next_after(s, top, NIL)
+    if end == NIL { end = s.sorted }
+    if name == NO_NAME || end - top <= FEW_NODES {
+        return .Some(TagWalk { name, at: top.to_u64() + 1, to: end.to_u64(), by_node: true, gone })
+    }
     let k = name.to_u64()
     let count = s.tags[k].tags.len()
     let at = if top == 0 { 0 } else { first_from(count, top + 1) { i => s.tags[k].tags[i] } }
-    let to = if end == NIL { count } else { first_from(count, end) { i => s.tags[k].tags[i] } }
-    .Some(TagWalk { name: k, at, to, gone })
+    let to = count
+    if end != s.sorted {
+        // The end is usually near.
+        let far: u64 = 1
+        while at + far < count && s.tags[k].tags[at + far] < end { far *= 2 }
+        to = at + first_from(std.num.min(far, count - at), end) { i => s.tags[k].tags[at + i] }
+    }
+    .Some(TagWalk { name, at, to, by_node: false, gone })
 }
 
 /// The first of `len` rising numbers that is at least `least`, or `len`.
@@ -81,12 +164,71 @@ priv fn first_from(len: u64, least: u32, number: u64 -> u32) -> u64 {
 @inline
 priv fn next_named(mut w: TagWalk, s: Soup) -> u32 {
     while w.at < w.to {
-        let i = s.tags[w.name].tags[w.at]
+        let i = if w.by_node { w.at.to_u32() } else { s.tags[w.name.to_u64()].tags[w.at] }
         w.at += 1
         while w.gone < s.gone.len() && s.gone[w.gone].1 <= i { w.gone += 1 }
-        if w.gone == s.gone.len() || i < s.gone[w.gone].0 { return i }
+        if w.gone < s.gone.len() && i >= s.gone[w.gone].0 {
+            // Nothing up to the end of the hole will do either.
+            if w.by_node { w.at = s.gone[w.gone].1.to_u64() }
+            continue
+        }
+        if !w.by_node || (if w.name == NO_NAME { s.cells[i].kind is .Tag } else { s.cells[i].name == w.name }) { return i }
     }
     NIL
+}
+
+/// How many tags are tested together. On a big page most are not in the cache, and the processor
+/// fetches many at once when one small test is run on all of them, but only a few when every test is
+/// run on one tag before the next.
+priv const BLOCK_OF_TAGS: u64 = 256
+
+/// Puts the next tags of a walk in `block`, and returns whether there were any.
+priv fn next_block(mut w: TagWalk, s: Soup, mut block: Vec<u32>) -> bool {
+    block.reserve(BLOCK_OF_TAGS - block.len())
+    while block.len() < BLOCK_OF_TAGS { block.push(0) }
+    let n: u64 = 0
+    if w.gone < s.gone.len() {
+        while n < BLOCK_OF_TAGS {
+            let i = next_named(mut w, s)
+            if i == NIL { break }
+            block[n] = i
+            n += 1
+        }
+    } else if w.by_node {
+        // Without a branch on each node, which nothing could predict.
+        while n < BLOCK_OF_TAGS && w.at < w.to {
+            let i = w.at.to_u32()
+            block[n] = i
+            n += if s.cells[i].kind is .Tag && (w.name == NO_NAME || s.cells[i].name == w.name) { 1 } else { 0 }
+            w.at += 1
+        }
+    } else {
+        let tags = s.tags[w.name.to_u64()].tags.view_of()
+        n = std.num.min(BLOCK_OF_TAGS, w.to - w.at)
+        for k in 0..n { block[k] = tags[w.at + k] }
+        w.at += n
+    }
+    block.truncate(n)
+    n > 0
+}
+
+/// Where in `Soup.attrs` each tag in `block` has the attribute whose name has the number `id`, or
+/// `NOWHERE`.
+priv fn find_attrs(s: Soup, block: Vec<u32>, id: u32, mut spots: Vec<u64>) {
+    spots.truncate(0)
+    for i in block { spots.push(attr_numbered(s, i, id)) }
+}
+
+/// Leaves only the tags that `keep` accepts, given the place of each in `block` and its number.
+@inline
+priv fn keep_where(mut block: Vec<u32>, keep: (u64, u32) -> bool) {
+    let kept: u64 = 0
+    for k in 0..block.len() {
+        let i = block[k]
+        block[kept] = i
+        if keep(k, i) { kept += 1 }
+    }
+    block.truncate(kept)
 }
 
 /// The first match along `axis` from `n`.

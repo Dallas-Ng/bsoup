@@ -3,11 +3,10 @@ namespace bsoup
 // The notes that belong to no part of the selector. The ids of its parts come after these.
 priv const NOTES_EDITABLE: u64 = 0
 priv const NOTES_DIRECTION: u64 = 1
-priv const NOTES_TEXT: u64 = 2
 // Three, one for each state of `in_disabled`.
-priv const NOTES_DISABLED: u64 = 3
+priv const NOTES_DISABLED: u64 = 2
 
-// What the notes of a compound say about a node. 0 is not known yet.
+// What the notes of a part say about a node. 0 is not known yet, and 3 is the most there is room for.
 priv const NO: u32 = 1
 priv const YES: u32 = 2
 
@@ -16,26 +15,30 @@ priv const ABSENT: u32 = 0xffffffff
 
 /// Matches one selector against one tree, remembering what it works out along the way.
 priv struct Matcher {
-    // The top of the tree being searched: the document, or a tag that is not in it.
-    top: u32
-    // The element `:root` means, or `NIL`.
-    root: u32
+    // The element `:root` means, or `NIL`. Only right once `knows_root`.
+    root: u32 = NIL
+    knows_root: bool = false
     // The element `:scope` means, or `NIL`.
     scope: u32
     // The tag being searched. A page's nodes are numbered in order, so what is inside it nearly
     // always has higher numbers, close together.
     start: u32
-    // The number of the name `class`, or `NIL`.
-    class: u32
+    // The number of the name `class` plus one, once it has been looked up, or `ABSENT`.
+    class: u32 = 0
     // By the id of a part of the selector, the number of the name it tests, once that has been looked
     // up, plus one. `ABSENT` if the page never uses it.
     names: Vec<u32> = []
-    // By the id of a part of the selector, what it has worked out about each node from `start` on.
-    // For a compound that is `YES` or `NO`, and for an nth test one more than the node's place.
-    notes: Vec<Vec<u32>> = []
+    // By the id of a part of the selector, what it has worked out about each node from `start` on, 32
+    // nodes to a number. On a big page, more than two bits for each would fall out of the cache.
+    notes: Vec<Vec<u64>> = []
     // The same for the nodes before `start`, by id and node. A search of a small tag would
     // otherwise need tables as long as the document.
     far: Map<(u64, u32), u32> = Map.new()
+    covers: Vec<Cover> = []
+    // The last answer of `holds_once`.
+    last: Answer = Answer {}
+    // For `narrow`, to use again.
+    spots: Vec<u64> = []
     texts: Vec<TextIndex> = []
     langs: Vec<str> = []
     lang_of: Map<u32, u64> = Map.new()
@@ -46,6 +49,27 @@ priv struct Matcher {
     select_of: Map<u32, u32> = Map.new()
     options: Vec<Map<u32, bool>> = []
     options_of: Map<u32, u64> = Map.new()
+}
+
+/// What the notes would say about the node at `at`.
+@derive(Copy)
+priv struct Answer {
+    id: u64 = 0
+    at: u32 = NIL
+    answer: u32 = 0
+}
+
+/// How far a walk over the tags that match one part of the selector has got, for finding which tags
+/// are inside one of those.
+@derive(Copy)
+priv struct Cover {
+    // The part's id.
+    id: u64
+    // The next of `TagInfo.tags` to look at.
+    next: u64 = 0
+    // The last match that isn't inside another, and the first node after everything in it.
+    start: u32 = 0
+    end: u32 = 0
 }
 
 /// The descendants of `n` that match, in document order. The contents of a `<template>` are not
@@ -61,14 +85,14 @@ pub fn Selector.select_one(sel: Selector, s: Soup, n: Node) -> Option<Node> {
 /// Whether `n` itself matches. `:scope` means `n`.
 pub fn Selector.matches(sel: Selector, s: Soup, n: Node) -> bool {
     if !(s.kind(n) is .Tag) { return false }
-    let m = matcher(sel, s, n)
+    let m = matcher(s, n)
     list_holds(mut m, s, n.at, sel.list)
 }
 
 /// `n` or its nearest ancestor that matches.
 pub fn Selector.closest(sel: Selector, s: Soup, n: Node) -> Option<Node> {
     if !(s.kind(n) is .Tag) { return .None }
-    let m = matcher(sel, s, n)
+    let m = matcher(s, n)
     let i = n.at
     while i != NIL {
         if list_holds(mut m, s, i, sel.list) { return .Some(Node { at: i }) }
@@ -81,7 +105,7 @@ pub fn Selector.closest(sel: Selector, s: Soup, n: Node) -> Option<Node> {
 pub fn Selector.filter(sel: Selector, s: Soup, n: Node) -> Vec<Node> {
     let out: Vec<Node> = []
     if !s.is_tag(n) { return out }
-    let m = matcher(sel, s, n)
+    let m = matcher(s, n)
     let i = s.cells[n.at].first
     while i != NIL {
         if s.cells[i].kind is .Tag && list_holds(mut m, s, i, sel.list) { out.push(Node { at: i }) }
@@ -104,53 +128,226 @@ pub fn Soup.select_one(s: Soup, n: Node, css: str) -> Option<Node> fails { Selec
 priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
     if !s.is_tag(n) { return out }
-    let m = matcher(sel, s, n)
-    // A tag to look for says which name nearly every other node can be skipped by.
+    let m = matcher(s, n)
+    // One selector says which name nearly every other tag can be skipped by, and which of its tests
+    // are quick.
+    let single = sel.list.items.len() == 1 && !sel.list.negate
     let name = NO_NAME
-    if sel.list.items.len() == 1 && !sel.list.negate && !sel.list.items[0].tag.is_empty() && !s.tag_names.mixed_case {
-        name = known_name(s.tag_names, sel.list.items[0].tag)
-        if name == NIL { return out }
-        if !s.has_template() {
-            if tags_inside(s, n.at, name) is .Some(found) {
-                let w = found
+    let deepest = NOWHERE
+    if single {
+        let only = sel.list.items[0]
+        if !only.tag.is_empty() && !s.tag_names.mixed_case {
+            name = known_name(s.tag_names, only.tag)
+            if name == NIL { return out }
+        }
+        if m.scope == n.at { deepest = steps_from_scope(only) }
+    }
+    if !s.has_template() && (deepest == NOWHERE || name != NO_NAME) {
+        if tags_inside(s, n.at, name) is .Some(found) {
+            let w = found
+            if limit != 0 || is_short(w) {
                 loop {
                     let i = next_named(mut w, s)
                     if i == NIL { break }
-                    if !list_holds(mut m, s, i, sel.list) { continue }
+                    if !(if name != NO_NAME { named_holds(mut m, s, i, sel.list.items[0]) } else { list_holds(mut m, s, i, sel.list) }) { continue }
                     out.push(Node { at: i })
                     if out.len() == limit { break }
                     continue
                 }
                 return out
             }
+            let many = w.to - w.at
+            let block: Vec<u32> = []
+            while next_block(mut w, s, mut block) {
+                if name != NO_NAME || single && sel.list.items[0].tag.is_empty() {
+                    narrow(mut m, s, sel.list.items[0], many, mut block)
+                } else {
+                    keep_where(mut block) { _, i => list_holds(mut m, s, i, sel.list) }
+                }
+                for i in block { out.push(Node { at: i }) }
+            }
+            return out
         }
     }
-    let i = next_in(s, n.at, n.at)
+    let i = s.cells[n.at].first
+    let depth: u64 = 1
     while i != NIL {
         let is_tag = s.cells[i].kind is .Tag
-        if is_tag && (name == NO_NAME || name == s.cells[i].name) && list_holds(mut m, s, i, sel.list) {
+        if is_tag && (deepest == NOWHERE || depth == deepest) && (name == NO_NAME || name == s.cells[i].name) && list_holds(mut m, s, i, sel.list) {
             out.push(Node { at: i })
             if out.len() == limit { break }
         }
-        i = if is_tag && is_template(s, i) { next_after(s, i, n.at) } else { next_in(s, i, n.at) }
+        if depth < deepest && s.cells[i].first != NIL && !(is_tag && is_template(s, i)) {
+            i = s.cells[i].first
+            depth += 1
+            continue
+        }
+        while i != n.at && s.cells[i].next == NIL {
+            i = s.cells[i].parent
+            depth -= 1
+        }
+        i = if i == n.at { NIL } else { s.cells[i].next }
     }
     out
 }
 
-/// Whether the page has ever had a `<template>`.
-priv fn Soup.has_template(s: Soup) -> bool { known_name(s.tag_names, "template") != NIL }
-
-priv fn matcher(sel: Selector, s: Soup, n: Node) -> Matcher {
-    let top = n.at
-    // The highest tag above `n`, which is `:root` even when it has siblings.
-    let highest = n.at
-    while s.cells[top].parent != NIL {
-        top = s.cells[top].parent
-        if s.cells[top].kind is .Tag { highest = top }
+/// Leaves only the tags in `block` that pass every test of `c` besides its name, which they are known
+/// to have. `named_holds` does the same for one tag. `many` is about how many tags the whole search
+/// looks at.
+priv fn narrow(mut m: Matcher, s: Soup, c: Compound, many: u64, mut block: Vec<u32>) {
+    if s.tag_names.mixed_case || s.attr_names.mixed_case || !c.ids.is_empty() || !c.langs.is_empty() || !c.texts.is_empty() || c.checks != 0 {
+        keep_where(mut block) { _, i => named_holds(mut m, s, i, c) }
+        return
     }
-    let at_document = s.cells[n.at].kind is .Document
-    if at_document { highest = tag_from(s, s.cells[n.at].first) }
-    Matcher { top, root: highest, scope: if at_document { highest } else { n.at }, start: n.at, class: known_name(s.attr_names, "class") }
+    if c.never { block.truncate(0) }
+    let left = !narrow_related(mut m, s, c, 0, many, mut block)
+    let spots = std.mem.take(mut m.spots)
+    for t in c.attrs {
+        find_attrs(s, block, number_or_nil(m.number_of(s.attr_names, t.id, t.name)), mut spots)
+        keep_where(mut block) { k, _ => attr_passes(s, spots[k], t) }
+    }
+    if !c.classes.is_empty() {
+        find_attrs(s, block, number_or_nil(m.class_number(s)), mut spots)
+        keep_where(mut block) { k, _ => spots[k] != NOWHERE && has_classes(s, spots[k], c.classes) }
+    }
+    for l in c.lists {
+        if !l.negate {
+            keep_where(mut block) { _, i => list_holds(mut m, s, i, l) }
+            continue
+        }
+        for x in l.items {
+            if x.never { continue }
+            if x.plain && x.tag.is_empty() && x.ids.is_empty() && x.attrs.is_empty() && !x.classes.is_empty() {
+                find_attrs(s, block, number_or_nil(m.class_number(s)), mut spots)
+                keep_where(mut block) { k, _ => spots[k] == NOWHERE || !has_classes(s, spots[k], x.classes) }
+            } else {
+                keep_where(mut block) { _, i => !holds(mut m, s, i, x) }
+            }
+        }
+    }
+    m.spots = move spots
+    for n in c.nth {
+        keep_where(mut block) { _, i => nth_holds(mut m, s, i, n, !c.tag.is_empty()) }
+    }
+    if left {
+        for r in c.related { keep_where(mut block) { _, i => relation_holds(mut m, s, i, r) } }
+    }
+}
+
+/// Does the part of `narrow` that is about the tags around each. `c` is for the tag `steps` above each
+/// in `block`. Returns whether there is nothing more to test about what `c` relates to.
+priv fn narrow_related(mut m: Matcher, s: Soup, c: Compound, steps: u64, many: u64, mut block: Vec<u32>) -> bool {
+    // There is at most one.
+    for r in c.related {
+        if r.tag.is_empty() || !(r.relation is .Parent | .Ancestor) { return false }
+        let number = m.number_of(s.tag_names, r.id, r.tag)
+        if number == ABSENT {
+            block.truncate(0)
+            return true
+        }
+        // The document has a name too, but it is not a tag.
+        if number - 1 == DOCUMENT_NAME { return false }
+        if r.relation is .Parent {
+            keep_where(mut block) { _, i =>
+                let up = above(s, i, steps + 1)
+                up != NIL && s.cells[up].name == number - 1
+            }
+            return r.bare && narrow_related(mut m, s, r, steps + 1, many, mut block)
+        }
+        // Looking at every tag of that name has to be worth it.
+        if !s.gone.is_empty() || s.tags[(number - 1).to_u64()].tags.len() / 4 > many { return false }
+        // From a tag that is above what is searched, it would not be enough to know the nearest match.
+        if steps > 0 && m.start != 0 { return false }
+        keep_inside(mut m, s, r, number - 1, steps, mut block)
+    }
+    true
+}
+
+/// The tag `steps` above `at`, or `NIL`.
+@inline
+priv fn above(s: Soup, at: u32, steps: u64) -> u32 {
+    let i = at
+    for _ in 0..steps {
+        if i != NIL { i = s.cells[i].parent }
+    }
+    i
+}
+
+/// Leaves only the tags for which the tag `steps` above is inside a tag that matches `c`, whose name
+/// has the number `name`. Blocks have to come in document order.
+priv fn keep_inside(mut m: Matcher, s: Soup, c: Compound, name: u32, steps: u64, mut block: Vec<u32>) {
+    let all = s.tags[name.to_u64()].tags.view_of()
+    let k = m.covers.find_index({ x => x.id == c.id }) ?? NOWHERE
+    if k == NOWHERE {
+        let first = Cover { id: c.id }
+        if m.start != 0 {
+            // What is before the tag being searched only matters if it is around it.
+            first.next = first_from(all.len(), m.start + 1) { x => all[x] }
+            let up = m.start
+            while up != NIL && !holds(mut m, s, up, c) { up = parent_tag(s, up) }
+            if up != NIL {
+                first.start = up
+                first.end = next_after(s, up, NIL)
+            }
+        }
+        k = m.covers.len()
+        m.covers.push(first)
+    }
+    let cover = m.covers[k]
+    let kept: u64 = 0
+    for b in 0..block.len() {
+        let i = block[b]
+        while cover.next < all.len() && all[cover.next] < i {
+            let around = all[cover.next]
+            cover.next += 1
+            // One inside another ends no later than it. So no tag is climbed past twice here.
+            if around >= cover.end && named_holds(mut m, s, around, c) {
+                cover.start = around
+                cover.end = next_after(s, around, NIL)
+            }
+        }
+        block[kept] = i
+        // The outermost match around a tag is around all those between them too.
+        if i < cover.end && (steps == 0 || cover.start < above(s, i, steps)) { kept += 1 }
+    }
+    block.truncate(kept)
+    m.covers[k] = cover
+}
+
+/// How far below `:scope` all that `c` can match is, as 2 for `:scope > ul > li`. `NOWHERE` when `c`
+/// doesn't say.
+priv fn steps_from_scope(c: Compound) -> u64 {
+    if c.related.len() != 1 || !(c.related[0].relation is .Parent) { return NOWHERE }
+    if c.related[0].checks & IS_SCOPE != 0 { return 1 }
+    let up = steps_from_scope(c.related[0])
+    if up == NOWHERE { NOWHERE } else { up + 1 }
+}
+
+/// Whether the page has ever had a `<template>`.
+priv fn Soup.has_template(s: Soup) -> bool { s.tag_names.has_template }
+
+priv fn matcher(s: Soup, n: Node) -> Matcher {
+    let scope = if s.cells[n.at].kind is .Document { tag_from(s, s.cells[n.at].first) } else { n.at }
+    Matcher { scope, start: n.at }
+}
+
+/// The top of the tree that `at` is in: the document, or a tag that is not in it.
+priv fn top_of(s: Soup, at: u32) -> u32 {
+    let top = at
+    while s.cells[top].parent != NIL { top = s.cells[top].parent }
+    top
+}
+
+/// The element `:root` means, or `NIL`: the highest tag around what is searched, even when it has
+/// siblings.
+priv fn root_of(mut m: Matcher, s: Soup) -> u32 {
+    if m.knows_root { return m.root }
+    m.root = m.scope
+    while m.root != NIL && s.cells[m.root].parent != NIL && s.cells[s.cells[m.root].parent].kind is .Tag {
+        m.root = s.cells[m.root].parent
+    }
+    m.knows_root = true
+    m.root
 }
 
 /// What the notes with this id say about the node at `at`, or 0.
@@ -158,26 +355,39 @@ priv fn matcher(sel: Selector, s: Soup, n: Node) -> Matcher {
 priv fn recall(m: Matcher, id: u64, at: u32) -> u32 {
     if at < m.start { return m.far.get_cloned((id, at)) ?? 0 }
     let k = (at - m.start).to_u64()
-    if id < m.notes.len() && k < m.notes[id].len() { m.notes[id][k] } else { 0 }
+    if id < m.notes.len() && k / 32 < m.notes[id].len() { ((m.notes[id][k / 32] >> (k % 32 * 2)) & 3).to_u32() } else { 0 }
+}
+
+/// Notes `what` about a node that has no note yet, or the same one.
+@inline
+priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
+    let k = (at - std.num.min(m.start, at)).to_u64()
+    if at < m.start || id >= m.notes.len() || k / 32 >= m.notes[id].len() {
+        if !grow_notes(mut m, id, at, what) { return }
+    }
+    m.notes[id][k / 32] |= what.to_u64() << (k % 32 * 2)
 }
 
 /// How long a part's notes are at first.
-priv const FIRST_NOTES: u64 = 64
+priv const FIRST_NOTES: u64 = 4
 
-priv fn remember(mut m: Matcher, id: u64, at: u32, what: u32) {
+/// Makes the notes long enough for the node at `at`. If they are not for such a node, puts `what` with
+/// the others of its kind and returns false.
+@cold
+priv fn grow_notes(mut m: Matcher, id: u64, at: u32, what: u32) -> bool {
     if at < m.start {
         m.far.insert((id, at), what)
-        return
+        return false
     }
-    let k = (at - m.start).to_u64()
     if id >= m.notes.len() {
         m.notes.reserve(id + 1 - m.notes.len())
         while m.notes.len() <= id { m.notes.push([]) }
     }
+    let k = (at - m.start).to_u64() / 32
     let len = m.notes[id].len()
     // Doubling keeps the growing cheap.
-    if k >= len { m.notes[id].append_move(Vec.filled(std.num.max(std.num.max(k + 1 - len, len), FIRST_NOTES), 0u32)) }
-    m.notes[id][k] = what
+    if k >= len { m.notes[id].append_move(Vec.filled(std.num.max(std.num.max(k + 1 - len, len), FIRST_NOTES), 0u64)) }
+    true
 }
 
 // Moving between tags
@@ -306,7 +516,12 @@ priv fn list_holds(mut m: Matcher, s: Soup, at: u32, list: SelectorList) -> bool
 
 /// Whether the tag at `at` passes every test of `c`, cheapest first.
 priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    if c.never || !has_name(mut m, s, at, c) { return false }
+    has_name(mut m, s, at, c) && named_holds(mut m, s, at, c)
+}
+
+/// `holds`, for a tag that is known to have the right name.
+priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
+    if c.never { return false }
     // Whether the tag around this one has the right name is cheap to ask, and often settles it.
     for r in c.related {
         if r.relation is .Parent {
@@ -318,21 +533,24 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
         let i = css_attr(s, at, "id")
         if i == NOWHERE || is_list(s.attrs[i]) || text_at(s, s.attrs[i].text) != id { return false }
     }
-    if !c.classes.is_empty() && !has_classes(m, s, at, c.classes) { return false }
+    if !c.classes.is_empty() {
+        let i = classes_of(mut m, s, at)
+        if i == NOWHERE || !has_classes(s, i, c.classes) { return false }
+    }
     for t in c.attrs {
         if !attr_holds(mut m, s, at, t) { return false }
     }
     if c.plain { return true }
     let k = c.checks
     if k & IS_SCOPE != 0 && at != m.scope { return false }
-    if k & IS_ROOT != 0 && !is_root(m, s, at) { return false }
+    if k & IS_ROOT != 0 && !is_root(mut m, s, at) { return false }
     if k & IS_EMPTY != 0 && !is_empty_tag(s, at) { return false }
     if k & IS_DEFINED != 0 && !is_defined(s, at) { return false }
     if k & IS_PLACEHOLDER_SHOWN != 0 && !shows_placeholder(s, at) { return false }
     if k & IS_IN_RANGE != 0 && in_range(s, at) != .Some(true) { return false }
     if k & IS_OUT_OF_RANGE != 0 && in_range(s, at) != .Some(false) { return false }
     for n in c.nth {
-        if !nth_holds(mut m, s, at, n) { return false }
+        if !nth_holds(mut m, s, at, n, !c.tag.is_empty()) { return false }
     }
     for l in c.lists {
         if !list_holds(mut m, s, at, l) { return false }
@@ -364,9 +582,28 @@ priv fn has_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     m.number_of(s.tag_names, c.id, c.tag) == s.cells[at].name + 1
 }
 
-priv fn has_classes(m: Matcher, s: Soup, at: u32, classes: Vec<str>) -> bool {
-    let i = if s.attr_names.mixed_case { css_attr(s, at, "class") } else { attr_numbered(s, at, m.class) }
-    if i == NOWHERE { return false }
+/// The number that `number_of` gave, or `NIL` for `ABSENT`.
+@inline
+priv fn number_or_nil(number: u32) -> u32 { if number == ABSENT { NIL } else { number - 1 } }
+
+/// The number of the name `class` plus one, or `ABSENT`.
+priv fn Matcher.class_number(mut m: Matcher, s: Soup) -> u32 {
+    if m.class == 0 {
+        let known = known_name(s.attr_names, "class")
+        m.class = if known == NIL { ABSENT } else { known + 1 }
+    }
+    m.class
+}
+
+/// Where in `Soup.attrs` the classes of the tag at `at` are, or `NOWHERE`.
+priv fn classes_of(mut m: Matcher, s: Soup, at: u32) -> u64 {
+    if s.attr_names.mixed_case { return css_attr(s, at, "class") }
+    let number = m.class_number(s)
+    if number == ABSENT { NOWHERE } else { attr_numbered(s, at, number - 1) }
+}
+
+/// Whether the attribute at `i` in `Soup.attrs` has all of `classes`.
+priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
     let a = s.attrs[i]
     for class in classes {
         if !(if is_list(a) { has_item(s, a, class) } else { has_word(text_at(s, a.text), class) }) { return false }
@@ -375,7 +612,12 @@ priv fn has_classes(m: Matcher, s: Soup, at: u32, classes: Vec<str>) -> bool {
 }
 
 priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
-    let i = css_attr_of(mut m, s, at, t.id, t.name)
+    attr_passes(s, css_attr_of(mut m, s, at, t.id, t.name), t)
+}
+
+/// Whether the attribute at `i` in `Soup.attrs`, or `NOWHERE`, passes `t`.
+@inline
+priv fn attr_passes(s: Soup, i: u64, t: AttrTest) -> bool {
     if i == NOWHERE { return t.op is .NotEquals }
     t.op is .Exists || value_holds(text_at(s, s.attrs[i].text), t)
 }
@@ -431,11 +673,15 @@ priv fn relation_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 
 /// `holds`, remembered, for a parent that each of its children asks about.
 priv fn holds_once(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    let known = recall(m, c.id, at)
-    if known != 0 { return known == YES }
-    let yes = holds(mut m, s, at, c)
-    remember(mut m, c.id, at, if yes { YES } else { NO })
-    yes
+    if m.last.at == at && m.last.id == c.id { return m.last.answer == YES }
+    let answer = recall(m, c.id, at)
+    if answer == 0 { answer = if holds(mut m, s, at, c) { YES } else { NO } }
+    // The next to ask is nearly always another child, so the notes can wait for one that isn't. A
+    // search of a small tag often never needs them.
+    let last = m.last
+    if last.at != NIL { remember(mut m, last.id, last.at, last.answer) }
+    m.last = Answer { id: c.id, at, answer }
+    answer == YES
 }
 
 priv fn along(s: Soup, at: u32, r: Relation) -> u32 {
@@ -510,48 +756,61 @@ priv fn any_inside(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     false
 }
 
-priv fn nth_holds(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> bool {
+/// Whether the place of `at` among its siblings is one that `n` asks for. `one_name` is whether every
+/// tag that is asked about has the same name.
+priv fn nth_holds(mut m: Matcher, s: Soup, at: u32, n: NthTest, one_name: bool) -> bool {
     if n.a == 0 && n.b == 1 && !n.of_type && n.of.is_empty() {
         return (if n.from_end { next_tag(s, at) } else { previous_tag(s, at) }) == NIL
     }
-    let place = place_of(mut m, s, at, n)
-    if place == 0 { return false }
+    let up = s.cells[at].parent
+    if up == NIL { return (n.of.is_empty() || list_holds(mut m, s, at, n.of[0])) && has_place(n, 1) }
+    let known = recall(m, n.id, at)
+    if known != 0 { return known == YES }
+    // Settle it for all the siblings at once.
+    let i = if n.from_end { last_of(s, up) } else { s.cells[up].first }
+    let count: i64 = 0
+    if n.of_type && one_name && !s.tag_names.mixed_case {
+        let name = s.cells[at].name
+        while i != NIL {
+            if s.cells[i].name == name {
+                count += 1
+                remember(mut m, n.id, i, if has_place(n, count) { YES } else { NO })
+            }
+            i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
+        }
+        return recall(m, n.id, at) == YES
+    }
+    // By name in lower case. A tree, as for `NameTable.places`.
+    let by_name: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    while i != NIL {
+        if s.cells[i].kind.is_tag() {
+            let counted = true
+            if n.of_type {
+                let name = std.text.ascii_lower_str(s.tag_names.texts[s.cells[i].name.to_u64()])
+                count = (by_name.get_cloned(name) ?? 0) + 1
+                by_name.insert(move name, count)
+            } else if n.of.is_empty() || list_holds(mut m, s, i, n.of[0]) {
+                count += 1
+            } else {
+                counted = false
+            }
+            remember(mut m, n.id, i, if counted && has_place(n, count) { YES } else { NO })
+        }
+        i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
+    }
+    recall(m, n.id, at) == YES
+}
+
+/// Whether `place`, counting from 1, is one that `n` asks for.
+@inline
+priv fn has_place(n: NthTest, place: i64) -> bool {
     let past = place - n.b
     if n.a == 0 { past == 0 } else { past % n.a == 0 && past / n.a >= 0 }
 }
 
-/// The place of `at` among the siblings that `n` counts, from 1, or 0 when it isn't counted.
-priv fn place_of(mut m: Matcher, s: Soup, at: u32, n: NthTest) -> i64 {
-    let up = s.cells[at].parent
-    if up == NIL { return if n.of.is_empty() || list_holds(mut m, s, at, n.of[0]) { 1 } else { 0 } }
-    if recall(m, n.id, at) == 0 {
-        let count: u32 = 0
-        // By name in lower case. A tree, as for `NameTable.places`.
-        let by_name: std.BTreeMap<str, u32> = std.BTreeMap.new()
-        let i = if n.from_end { last_of(s, up) } else { s.cells[up].first }
-        while i != NIL {
-            if s.cells[i].kind.is_tag() {
-                if n.of_type {
-                    let name = std.text.ascii_lower_str(s.tag_names.texts[s.cells[i].name.to_u64()])
-                    count = (by_name.get_cloned(name) ?? 0) + 1
-                    by_name.insert(move name, count)
-                    remember(mut m, n.id, i, count + 1)
-                } else if n.of.is_empty() || list_holds(mut m, s, i, n.of[0]) {
-                    count += 1
-                    remember(mut m, n.id, i, count + 1)
-                } else {
-                    remember(mut m, n.id, i, 1)
-                }
-            }
-            i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
-        }
-    }
-    recall(m, n.id, at).to_i64() - 1
-}
-
 /// Whether `at` is the top tag and has no text or tags beside it.
-priv fn is_root(m: Matcher, s: Soup, at: u32) -> bool {
-    if at != m.root { return false }
+priv fn is_root(mut m: Matcher, s: Soup, at: u32) -> bool {
+    if at != root_of(mut m, s) { return false }
     let up = s.cells[at].parent
     if up == NIL { return true }
     let i = s.cells[up].first
@@ -591,14 +850,25 @@ priv fn is_defined(s: Soup, at: u32) -> bool {
 /// none; what is inside it comes later in the string, on its own.
 priv struct TextIndex {
     flat: str = ""
-    // From where to where. `NOTES_TEXT` has one more than the place of each node's span.
+    // From where to where.
     spans: Vec<(u64, u64)> = []
+    // One more than the place of each node's span, for the nodes from `top` on and for those before.
+    top: u32
+    near: Vec<u32> = []
+    far: Map<u32, u32> = Map.new()
     // Where each text that was looked for starts.
     hits: Map<str, Vec<u64>> = Map.new()
 }
 
-priv fn index_text(mut m: Matcher, s: Soup, top: u32) -> TextIndex {
-    let out = TextIndex {}
+/// One more than the place of the span of the node at `at`, or 0.
+priv fn TextIndex.span_of(t: TextIndex, at: u32) -> u32 {
+    if at < t.top { return t.far.get_cloned(at) ?? 0 }
+    let k = (at - t.top).to_u64()
+    if k < t.near.len() { t.near[k] } else { 0 }
+}
+
+priv fn index_text(s: Soup, top: u32) -> TextIndex {
+    let out = TextIndex { top }
     let trees: Vec<u32> = [top]
     let t: u64 = 0
     // The spans of the tags the walk is inside.
@@ -610,7 +880,16 @@ priv fn index_text(mut m: Matcher, s: Soup, top: u32) -> TextIndex {
         loop {
             open.push(out.spans.len())
             out.spans.push((out.flat.len(), 0))
-            remember(mut m, NOTES_TEXT, i, out.spans.len().to_u32())
+            let place = out.spans.len().to_u32()
+            if i < top {
+                out.far.insert(i, place)
+            } else {
+                let k = (i - top).to_u64()
+                let len = out.near.len()
+                // Doubling keeps the growing cheap.
+                if k >= len { out.near.append_move(Vec.filled(std.num.max(k + 1 - len, len), 0u32)) }
+                out.near[k] = place
+            }
             if is_template(s, i) {
                 let child = s.cells[i].first
                 while child != NIL {
@@ -647,14 +926,14 @@ priv fn text_holds(mut m: Matcher, s: Soup, at: u32, t: TextTest) -> bool {
     }
     // What is being searched is enough, unless the selector asks about a tag around it.
     if m.texts.is_empty() {
-        let index = index_text(mut m, s, m.start)
+        let index = index_text(s, m.start)
         m.texts.push(move index)
     }
-    if recall(m, NOTES_TEXT, at) == 0 {
-        let index = index_text(mut m, s, m.top)
+    if m.texts[0].span_of(at) == 0 {
+        let index = index_text(s, top_of(s, m.start))
         m.texts = [move index]
     }
-    let (from, to) = m.texts[0].spans[recall(m, NOTES_TEXT, at) - 1]
+    let (from, to) = m.texts[0].spans[m.texts[0].span_of(at) - 1]
     for text in t.texts {
         if text.is_empty() { return true }
         let k = m.texts[0].hits.index_of_opt(text) ?? NOWHERE

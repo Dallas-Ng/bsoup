@@ -364,3 +364,55 @@ test "a page with few names, many and very many" {
         assert s.find_all_tags(s.root(), "x$n").is_empty() && s.find_all_tags(s.root(), "z").is_empty()
     }
 }
+
+test "searches of a long page agree with asking one tag at a time" {
+    let page = "<main>"
+    for i in 0..700u64 {
+        page.push(if i % 3 == 0 { "<div class='a b'><h2 id=x>t</h2>" } else { "<div class=ab>" })
+        page.push(if i % 5 == 0 { "<p class=b><a href=/$i class='x y'>1</a> <i><a>2</a></i></p>" } else { "<p>  </p><p><a rel=y>3</a></p>" })
+        if i % 7 != 0 { page.push("</div>") }
+    }
+    let s = Soup.parse(page)?
+    let some = s.find_all_tags(s.root(), "div")[350]
+    let selectors = [
+        "a", "a[href]", "a:not([href])", "a[rel!=y]", ".b", ".a.b", "p.b > a.x", "div p > a[href]:not(.z)", "div.a > p", "div:has(> h2) a",
+        "div:has(> h2) > p > a", ".b a", "main > div > div a", "p:nth-of-type(2)", "p:nth-child(odd):not(.b, :empty)", "h2 + p a",
+        "i, h2", "a:is(.x, [rel])", "nosuch a", "nosuch > a", "a.nosuch", "div:not(:has(h2)) > p", "\\[document\\] > main",
+    ]
+    for round in 0..2u64 {
+        for css in selectors {
+            let sel = Selector.compile(css)?
+            for top in [s.root(), some] {
+                assert sel.select(s, top) == [n for n in s.descendants(top) if sel.matches(s, n)]
+                assert sel.select_one(s, top) == sel.select(s, top).get_cloned(0)
+            }
+        }
+        for f in [Filter.any().with_class("b"), Filter.tag("a").having_attr("href"), Filter.tags(["i", "h2"]), Filter.tag("a").with_attr_rule("href", .Absent), Filter.tag("p").with_string("  ")] {
+            for top in [s.root(), some] {
+                assert s.find_all(top, f) == [n for n in s.descendants(top) if f.matches(s, n)]
+                assert s.find(top, f) == s.find_all(top, f).get_cloned(0)
+            }
+        }
+        // Again with holes in the page.
+        let out = s.find_all(s.root(), Filter.tags(["p", "h2"]))
+        for k in 0..out.len() {
+            if k % 4 == 1 { s.extract(out[k]) }
+        }
+    }
+}
+
+test "searches only as deep as :scope says" {
+    let s = Soup.parse("<ul id=u><li id=a><b id=b><li id=c></li></b></li><li id=d></li></ul>")?
+    let u = got(s.find_tag(s.root(), "ul"))?
+    assert ids(s, s.select(u, ":scope > *")?) == "a d"
+    assert ids(s, s.select(u, ":scope > li > *")?) == "b"
+    assert ids(s, s.select(u, ":scope > * > * > *")?) == "c"
+    assert ids(s, s.select(s.root(), ":scope > *")?) == "a d"
+}
+
+test "finds one class among several" {
+    let s = Soup.parse("<a class='ab a b'></a><b class='abc'></b><i class=''></i>")?
+    for (class, found) in [("a", 1u64), ("b", 1), ("ab", 1), ("abc", 1), ("bc", 0), ("a b", 0), ("ab a b", 1), ("ab a b c", 0)] {
+        assert s.find_all(s.root(), Filter.any().with_class(class)).len() == found
+    }
+}

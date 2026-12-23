@@ -12,6 +12,8 @@ priv struct NameTable {
     recent: Vec<u16>
     // Whether any name has a capital or a letter past ASCII. The parser's never have capitals.
     mixed_case: bool = false
+    // For tags, whether any name is `template` in any case.
+    has_template: bool = false
 }
 
 /// What a tag name says about the tags that have it.
@@ -108,6 +110,7 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     s.pool.push("></")
     s.pool.push(name)
     s.pool.push(">")
+    if std.text.eq_ignore_ascii_case(name, "template") { s.tag_names.has_template = true }
     s.tags.push(TagInfo {
         mark
         texts: container_kind(name),

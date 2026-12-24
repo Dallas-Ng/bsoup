@@ -335,113 +335,168 @@ const watching = () => !$('p-times').hidden
 /** Times bsoup on this page if anyone is looking, and then the browser. A big page holds the tab up, so there the
  *  browser waits until it is asked for. */
 async function measure(pressed = false) {
-  if (!watching() || !page?.found || racing || times?.theirs || times?.big && !pressed) return
+  if (!watching() || !page?.found || racing || times?.theirs?.done || times?.big && !pressed) return
   const mine = turn
   racing = true
+  // Quick ones are drawn all at once. When it takes longer, each part comes in when it is there.
+  let slow = false
+  const update = () => { if (slow && mine === turn) draw() }
+  const patience = setTimeout(() => {
+    slow = true
+    update()
+  }, pressed ? 0 : 300)
   try {
     if (!times) {
-      // Times on show stay until there are new ones.
-      if (!$('times').firstChild) $('fine').textContent = 'Timing bsoup'
+      if (!drawn()) draw()
       const got = await ask({ racing: { s: chosen(), runs: RUNS } })
       if (mine === turn) {
         if (got.problem) {
           if (got.lost) page.sent = false
+          page.found = undefined
+          show()
           $('fine').textContent = got.problem
           return
         }
         times = { ours: got, big: page.html.length > 2e6 }
-        show()
+        update()
       }
     }
     if (mine === turn && (!times.big || pressed)) {
-      const theirs = await browser(mine)
-      if (mine === turn) {
-        times.theirs = theirs
-        show()
-      }
+      times.theirs = {}
+      await browser(mine, times.theirs, update)
     }
+    if (mine === turn) draw()
   } finally {
+    clearTimeout(patience)
     racing = false
   }
   // Something changed in the meantime.
   if (mine !== turn) return measure()
 }
 
-/** The same jobs with the browser's own parser, on this thread, since a worker has none. */
-async function browser(mine) {
-  const { css } = chosen(), html = page.html
-  const run = async (job, budget) => {
+/** The same jobs with the browser's own parser, on this thread, since a worker has none. Puts what it finds in
+ *  `theirs`, and calls `update` after each run. */
+async function browser(mine, theirs, update) {
+  const { css } = chosen(), html = page.html, big = html.length > 2e6
+  const run = async (name, job, budget) => {
     const all = []
-    for (const time of timing(job, RUNS, times?.big ? 0 : budget)) {
-      if (time != null) all.push(time)
+    theirs.now = { name, runs: 0 }
+    update()
+    // What says so has to be on the screen before the first run holds it up.
+    await idle()
+    for (const time of timing(job, RUNS, big ? 0 : budget)) {
+      if (time != null) theirs.now.runs = all.push(time)
+      update()
       await idle()
-      if (mine !== turn) break
+      if (mine !== turn) return
     }
-    return all
+    theirs[name] = all
   }
-  const theirs = {}
-  await idle()
   const parse = () => new DOMParser().parseFromString(html, 'text/html')
-  theirs.read = await run(parse, 800)
+  await run('read', parse, 800)
+  if (mine !== turn) return
   const parsed = parse()
   try {
     theirs.count = parsed.querySelectorAll(css).length
-    theirs.find = await run(() => parsed.querySelectorAll(css).length, 400)
+    await run('find', () => parsed.querySelectorAll(css).length, 400)
   } catch {
-    // A selector that only Beautiful Soup has.
+    theirs.find = null // A selector that only Beautiful Soup has.
   }
-  theirs.print = await run(() => parsed.documentElement.outerHTML.length, 400)
-  return theirs
+  if (mine !== turn) return
+  await run('print', () => parsed.documentElement.outerHTML.length, 400)
+  theirs.done = mine === turn
 }
 
+// The chart is made once. After that only its figures change, so that its bars can move to the new ones.
+const chart = [['read', 'Read the page'], ['find', 'Find'], ['print', 'Print it as HTML']].map(([job, title]) => {
+  const name = make('h3', { textContent: title }), us = lane('bsoup', 'us'), them = lane('Your browser', '')
+  $('times').append(make('section', { className: 'heat' }, name, us.row, them.row))
+  return { job, name, us, them }
+})
+const drawn = () => $('times').classList.contains('drawn')
+
+/** Gets the chart ready for the search that was just made. What it had stays, pale, until there is more. */
 function show() {
-  $('out').classList.toggle('none', !page?.found)
-  if (!times) {
-    if (!page?.found) {
-      $('times').replaceChildren()
-      $('fine').textContent = ''
-    }
-    $('times').classList.toggle('old', Boolean(page?.found))
-    return
+  const found = Boolean(page?.found)
+  $('out').classList.toggle('none', !found)
+  if (!found) {
+    $('times').classList.remove('drawn')
+    for (const { us, them } of chart) for (const lane of [us, them]) fill(lane)
+    $('fine').textContent = ''
   }
+  $('times').classList.toggle('old', drawn())
+  offer(false)
+}
+
+/** Offers to time the browser on a big page. */
+function offer(on) {
+  $('anyway').hidden = !on
+  $('runs').hidden = on
+}
+$('anyway').onclick = () => {
+  // The button goes, and would take the focus with it.
+  $('t-times').focus({ preventScroll: true })
+  measure(true)
+}
+
+/** Draws what is known by now. A bar still to come has a light going over its place, and says how far it is. */
+function draw() {
+  const { ours, theirs, big } = times ?? {}, now = theirs?.now
   $('times').classList.remove('old')
-  const { ours, theirs } = times
-  const jobs = [['read', 'Read the page'], ['find', `Find ${chosen().css}`], ['print', 'Print it as HTML']]
-  $('times').replaceChildren(...jobs.filter(([job]) => ours[job].length).map(([job, title]) => {
-    const mine = ours[job], other = theirs?.[job]
+  $('times').classList.toggle('drawn', Boolean(ours))
+  for (const { job, name, us, them } of chart) {
+    if (job === 'find') name.textContent = `Find ${chosen().css}`
+    const mine = ours?.[job], other = theirs?.[job]
+    if (!mine) {
+      wait(us, 'timing')
+      wait(them, '')
+      continue
+    }
     // From nothing to the slowest run, so that bars and dots stand on one scale.
     const most = Math.max(...mine, ...(other ?? []))
-    const ratio = other && middle(other) / middle(mine)
-    const than = !other ? '' : ratio >= 1.05 ? `${times10(ratio)} slower` : ratio <= 0.95 ? `${times10(1 / ratio)} faster` : 'the same'
-    const speed = job === 'find' ? `${number(ours.count)} found` : rate(page.bytes / middle(mine))
-    return make('section', { className: 'heat' },
-      make('h3', { textContent: title }),
-      lane('bsoup', 'us', mine, most, speed),
-      ...(other ? [lane('Your browser', '', other, most, than)] : theirs || times.big ? [] : [lane('Your browser', '', null, most, '')]),
-      ...(theirs && !other ? [make('p', { className: 'fine', textContent: 'Your browser has no such search.' })] : []))
-  }))
-  const note = ['Each bar is the median, and each dot is a run.']
-  if (theirs) note.push('Your browser builds the tree that a web page needs, which is more work.')
-  if (theirs?.count != null && theirs.count !== ours.count) note.push(`It finds ${number(theirs.count)}, as it adds and moves tags where bsoup does what Python does.`)
-  $('fine').textContent = note.join(' ')
-  if (times.big && !theirs) $('fine').append(' Your browser would stop for some seconds on a page this big.', make('button', { type: 'button', className: 'plain', textContent: 'Time it anyway', onclick: () => {
-    $('fine').textContent = 'Timing your browser'
-    measure(true)
-  } }))
+    fill(us, mine, most, job === 'find' ? `${number(ours.count)} found` : rate(page.bytes / middle(mine)))
+    if (other) {
+      const ratio = middle(other) / middle(mine)
+      fill(them, other, most, ratio >= 1.05 ? `${times10(ratio)} slower` : ratio <= 0.95 ? `${times10(1 / ratio)} faster` : 'the same')
+    } else if (other === null) fill(them, [], 1, 'no such search')
+    else if (big && !theirs) fill(them, [], 1, 'not timed')
+    else wait(them, now?.name !== job ? 'waiting' : now.runs ? `run ${now.runs}` : 'timing')
+  }
+  const fine = $('fine')
+  offer(Boolean(big && !theirs))
+  if (!ours) fine.textContent = 'Timing bsoup.'
+  else if (big && !theirs) fine.textContent = 'Your browser would stop for some seconds on a page this big, so it wasn’t timed.'
+  else if (!theirs?.done) fine.textContent = `Timing your browser.${big ? ' This page is big, so it can take a while.' : ''}`
+  else {
+    const note = ['Each bar is the median, and each dot is a run. Your browser builds the tree that a web page needs, which is more work.']
+    if (theirs.count != null && theirs.count !== ours.count) note.push(`It finds ${number(theirs.count)}, as it adds and moves tags where bsoup does what Python does.`)
+    fine.textContent = note.join(' ')
+  }
 }
 const times10 = n => `${n < 10 ? n.toFixed(1) : number(Math.round(n))}x`
 // Bytes for each ms are thousands of bytes a second.
 const rate = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}\u00a0GB/s` : n >= 1e3 ? `${number(Math.round(n / 1e3))}\u00a0MB/s` : `${(n / 1e3).toFixed(1)}\u00a0MB/s`
-/** One line of the chart. Without times yet, it keeps their place. */
-function lane(who, kind, all, most, note) {
-  const track = make('span', { className: all ? 'track' : 'track wait' })
-  if (all) track.style.setProperty('--of', middle(all) / most)
-  for (const time of all ?? []) {
-    const dot = make('i')
-    dot.style.left = `${time / most * 100}%`
-    track.append(dot)
+/** One line of the chart, with nothing in it yet. Its dots are all there, so that they can move too. */
+function lane(who, kind) {
+  const track = make('span', { className: 'track' }, ...Array.from({ length: RUNS }, () => make('i')))
+  const time = make('b'), than = make('span', { className: 'than' })
+  return { row: make('div', { className: `lane ${kind}` }, make('span', { textContent: who }), track, time, than), track, time, than }
+}
+function fill({ row, track, time, than }, all = [], most = 1, note = '') {
+  row.classList.remove('wait')
+  track.style.setProperty('--of', all.length ? middle(all) / most : 0)
+  // In order, so that each has a short way to go.
+  const sorted = [...all].sort((a, b) => a - b)
+  for (const [i, dot] of [...track.children].entries()) {
+    dot.classList.toggle('on', i < sorted.length)
+    if (i < sorted.length) dot.style.left = `${sorted[i] / most * 100}%`
   }
-  return make('div', { className: `lane ${kind}` }, make('span', { textContent: who }), track, make('b', { textContent: all ? fine(middle(all)) : '' }), make('span', { className: 'than', textContent: note }))
+  time.textContent = all.length ? fine(middle(all)) : ''
+  than.textContent = note
+}
+function wait(lane, note) {
+  fill(lane, [], 1, note)
+  lane.row.classList.add('wait')
 }
 
 // The same as a program.

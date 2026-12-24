@@ -12,4 +12,5 @@
 ## Changed
 
 - Copying an edited document to a new `Soup` with `adopt` and `append` now rebuilds the search lookup, so
-  searches in the copy are as fast as after a parse.
+  searches in the copy are as fast as after a parse, until something is put into it. Adding a new node at
+  the end of a parsed document keeps them fast too.

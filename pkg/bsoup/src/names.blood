@@ -26,7 +26,7 @@ priv struct TagInfo {
     is_template: bool
     // Where `<name></name>` is in `Soup.pool`.
     mark: u32
-    // The tags the parser gave this name, in document order. Good while `Soup.sorted` is.
+    // The tags in the document with this name, in document order. Good while `Soup.sorted` is.
     tags: Vec<u32> = []
 }
 
@@ -116,11 +116,11 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     add_name(mut s.tag_names, name)
 }
 
-/// Clears and refills the per-name tag lists from the tags in cells `from..to`, which are in
-/// document order, and makes `0..to` the sorted range.
-priv fn rebuild_lookup(mut s: Soup, from: u32, to: u32) {
+/// Clears and refills the per-name tag lists from the tags in cells `1..to`, which are in document
+/// order, and makes `0..to` the sorted range.
+priv fn rebuild_lookup(mut s: Soup, to: u32) {
     for t in mut s.tags { t.tags.truncate(0) }
-    for i in from..to {
+    for i in 1..to {
         if s.cells[i].kind is .Tag {
             let name = s.cells[i].name.to_u64()
             s.tags[name].tags.push(i)
@@ -128,7 +128,6 @@ priv fn rebuild_lookup(mut s: Soup, from: u32, to: u32) {
     }
     s.gone.truncate(0)
     s.sorted = to
-    s.lookup_miss = 0
 }
 
 /// Adds `<name></name>` to `Soup.pool`, ready to print, and returns where it is.

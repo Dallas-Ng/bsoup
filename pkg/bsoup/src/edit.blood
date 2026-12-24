@@ -229,28 +229,23 @@ priv fn move_before(mut s: Soup, parent: u32, before: u32, at: u32) {
             detach(mut s, child)
             link_before(mut s, parent, before, child)
         }
-        if fresh && at + 1 == s.cells.len().to_u32() && s.cells[at].first == NIL
-            && s.cells.len() != s.lookup_miss {
-            if numbered_in_order(s, at) {
-                rebuild_lookup(mut s, 1, at)
-            } else {
-                s.lookup_miss = s.cells.len()
-            }
-        }
+        if fresh && at + 1 == s.cells.len().to_u32() { restore_lookup(mut s, at) }
         return
     }
     let fresh = s.sorted == 0 && s.gone.is_empty() && parent == 0 && before == NIL
         && s.cells[parent].first == NIL && at == 1
     detach(mut s, at)
     link_before(mut s, parent, before, at)
-    if fresh && s.cells[0].first == at && s.cells.len() != s.lookup_miss {
-        let len = s.cells.len().to_u32()
-        if numbered_in_order(s, len) {
-            rebuild_lookup(mut s, 1, len)
-        } else {
-            s.lookup_miss = len.to_u64()
-        }
-    }
+    if fresh { restore_lookup(mut s, s.cells.len().to_u32()) }
+}
+
+/// Lets searches go by number again if the tree under the document is exactly the cells `1..to`, in
+/// order. That takes a walk over all of it, so it waits until the `Soup` is twice as big as at the last
+/// one. Otherwise a program that keeps putting a tree in and taking it out would pay for it each time.
+priv fn restore_lookup(mut s: Soup, to: u32) {
+    if s.cells.len() / 2 < s.lookup_checked { return }
+    s.lookup_checked = s.cells.len()
+    if numbered_in_order(s, to) { rebuild_lookup(mut s, to) }
 }
 
 /// Whether the tree under the document is exactly the cells `1..to`, in document order, so that

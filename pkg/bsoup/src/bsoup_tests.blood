@@ -868,3 +868,99 @@ test "a copy reordered before it is moved still searches in document order" {
     assert fresh.to_html(fresh.root()) == "<p id=\"two\">b</p><p id=\"one\">a</p>"
     assert ids(fresh, fresh.find_all_tags(fresh.root(), "p")) == "two one"
 }
+
+/// The next of a fixed run of numbers below `below`.
+priv fn roll(mut seed: u64, below: u64) -> u64 {
+    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    (seed >> 33) % below
+}
+
+test "searches agree with and without the lookup after any edits" {
+    let seed: u64 = 7
+    let used: u64 = 0
+    for round in 0..300u64 {
+        let page = ""
+        for i in 0..roll(mut seed, 60) {
+            page.push(["<p class=a>x", "<b id=i$i>", "</b>", "<i>t", "</p>", "</i>", "<br>", "y"][roll(mut seed, 8)])
+        }
+        let s = if roll(mut seed, 4) == 0 { Soup.new() } else { Soup.parse(page)? }
+        let nodes: Vec<Node> = [s.root()]
+        for n in s.descendants(s.root()) { nodes.push(n) }
+        for _ in 0..12u64 {
+            let a = nodes[if roll(mut seed, 3) == 0 { nodes.len() - 1 } else { roll(mut seed, nodes.len()) }]
+            let b = nodes[if roll(mut seed, 3) == 0 { 0 } else { roll(mut seed, nodes.len()) }]
+            // An edit that can't be made changes nothing, which is an answer too.
+            match roll(mut seed, 13) {
+                0 | 1 | 2 => {
+                    let n = s.new_tag(["p", "b", "i"][roll(mut seed, 3)], [("class", "a")])
+                    nodes.push(n)
+                    let _ = s.append(b, n) catch { _ => () }
+                }
+                3 | 4 => {
+                    let n = s.new_string("z")
+                    nodes.push(n)
+                    let _ = s.append(b, n) catch { _ => () }
+                }
+                5 => { let _ = s.append(b, a) catch { _ => () } }
+                6 => s.extract(a)
+                7 => { let _ = s.insert_after(a, if roll(mut seed, 2) == 0 { [] } else { [b] }) catch { _ => () } }
+                8 => { let _ = s.replace_with(a, [b]) catch { _ => () } }
+                9 => { let _ = s.unwrap(a) catch { _ => () } }
+                10 => { if a != s.root() { s.decompose(a) } }
+                11 => { nodes.push(s.copy_tree(a)) }
+                _ => {
+                    if s.cells[a.at].state is .Dead { continue }
+                    let fresh = Soup.new()
+                    let kept = fresh.adopt(s, a)
+                    assert fresh.to_html(kept) == s.to_html(a)
+                    if roll(mut seed, 4) == 0 {
+                        for n in fresh.children(kept) { fresh.extract(n); let _ = fresh.append(kept, n) catch { _ => () }; break }
+                    }
+                    let want = fresh.to_html(kept)
+                    fresh.append(fresh.root(), kept)?
+                    assert fresh.to_html(fresh.root()) == want
+                    s = move fresh
+                    nodes = [s.root(), kept]
+                    for n in s.descendants(s.root()) { nodes.push(n) }
+                }
+            }
+            for top in [s.root(), nodes[roll(mut seed, nodes.len())]] {
+                let quick = answers(s, top)?
+                let sorted = s.sorted
+                if sorted != 0 { used += 1 }
+                s.sorted = 0
+                assert quick == answers(s, top)?
+                s.sorted = sorted
+            }
+        }
+    }
+    assert used > 100
+}
+
+priv fn answers(s: Soup, top: Node) -> str fails { SelectorError } {
+    let out = "${s.text(top)}|${s.to_html(top)}"
+    if !s.is_tag(top) { return out }
+    for name in ["p", "b", "i"] { out.push("|${s.find_all_tags(top, name)}") }
+    out.push("|${s.find_all(top, Filter.any().with_class("a"))}|${s.find(top, Filter.tag("b"))}")
+    for css in ["p b", "p > i", "p.a, b", "i:nth-child(2)", "p:has(b)"] { out.push("|${s.select(top, css)?}") }
+    out
+}
+
+test "putting a tree in and taking it out doesn't walk it each time" {
+    let n = 100000u64
+    let s = Soup.new()
+    let top = s.new_tag("div", [])
+    for _ in 0..n { let _ = s.append_text(top, "a")? }
+    // Once with its nodes in order, and then with the last two swapped.
+    for _ in 0..2u64 {
+        for _ in 0..n {
+            s.append(s.root(), top)?
+            s.set_name(top, "p")
+            s.extract(top)
+            let _ = s.new_string("b")
+        }
+        let late = s.new_tag("p", [])
+        s.append(top, s.new_tag("b", []))?
+        s.append(top, late)?
+    }
+}

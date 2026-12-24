@@ -76,6 +76,15 @@ function arrange() {
   $('cards').textContent = `${$('size').value} MB of cards`
 }
 
+/** Shows one part, on a screen too narrow for them all. Elsewhere it changes nothing to look at. */
+function turnTo(part) {
+  const choice = document.querySelector(`[name=pane][value=${part}]`)
+  const leaving = document.activeElement.closest('#source, #settings, #out')
+  choice.checked = true
+  // What had the focus may be gone, which would send the Tab key back to the top of the page.
+  if (leaving && leaving.id !== part && !leaving.offsetParent) choice.focus({ preventScroll: true })
+}
+
 // Getting a page.
 
 /** What starts a download rests while one is under way. It isn't `disabled`, which would lose the focus. */
@@ -100,14 +109,16 @@ async function open(get, last, from) {
     step(last)
     page = { html, from, pressed, steps }
     say('')
+    turnTo('out')
   } catch (error) {
     say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
+    turnTo('source')
     // What was on show belongs to an earlier page.
     turn++
     page = times = undefined
     $('sum').textContent = 'There is no page to read yet'
     $('results').replaceChildren()
-    $('got').textContent = ''
+    $('got').textContent = $('many').textContent = ''
     $('json').hidden = $('way').hidden = true
     $('out').classList.remove('old')
     show()
@@ -231,6 +242,7 @@ async function search() {
       say(got.problem)
       $('sum').textContent = 'bsoup can’t read this page'
     }
+    $('many').textContent = ''
     $('results').replaceChildren()
     $('got').textContent = got.about ? 'Nothing to show until the selector is right' : ''
     $('json').hidden = true
@@ -254,6 +266,7 @@ function list(got, s) {
   const rows = got.values.map(value => make('li', {}, s.give === 'text' || s.give === 'attr' ? make('span', { textContent: value.replace(/\s+/g, ' ').trim() || '(empty)', className: value.trim() ? '' : 'none' }) : make('pre', {}, ...markup(value))))
   $('results').replaceChildren(...rows)
   $('results').scrollTop = 0
+  $('many').textContent = number(got.count)
   const some = got.values.length < got.count
   const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
   $('got').replaceChildren(make('b', { textContent: count(got.count) }), ` for ${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`)
@@ -525,6 +538,7 @@ function follow() {
     if (has.get('page').startsWith(HOME)) web()
     else {
       $('sum').textContent = 'This link has a page to get'
+      turnTo('source')
       say('Press “Get the page” to have your browser download it.')
     }
   } else {
@@ -584,6 +598,7 @@ $('file').onchange = () => {
 
 settings.onsubmit = event => {
   event.preventDefault()
+  turnTo('out')
   search()
 }
 const typed = pause(search)

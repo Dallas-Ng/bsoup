@@ -21,6 +21,7 @@ PLACES = {
     "README.md": ["bsoup@v{}", r"Version {}\."],
     "pkg/bsoup/README.md": ["bsoup@v{}", r"Version {}\."],
     "docs/getting-started.md": ["bsoup@v{}"],
+    "docs/tutorial.md": ["bsoup@v{}"],
     "examples/scrape/package.blood": ['bsoup.git", tag: "v{}"'],
     "site/www/index.html": ["bsoup@v{}"],
     "site/www/llms.txt": ["bsoup@v{}", "bsoup/v{}/"],

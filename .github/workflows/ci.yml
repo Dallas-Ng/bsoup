@@ -52,7 +52,7 @@ jobs:
                 docs/* | site/www/* | site/docs/*) docs=true ;;
                 tools/check_docs.py | tools/release.py) docs=true ;;
                 # Nothing here reads these.
-                tools/bench/results.json | tools/bench/others/* | LICENSE | pkg/bsoup/LICENSE) ;;
+                site/README.md | tools/bench/results.json | tools/bench/others/* | LICENSE | pkg/bsoup/LICENSE) ;;
                 .github/pull_request_template.md) ;;
                 .github/workflows/ci.yml) library=true docs=true ;;
                 .github/workflows/*) ;;

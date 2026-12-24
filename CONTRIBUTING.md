@@ -10,7 +10,7 @@ each kind of change. They are the same for people and for agents.
 | `pkg/bsoup/` | The package `bsoup`, and all that `blood pkg add` installs: the library in `src/`, the skill for agents in `skills/` |
 | `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
 | `examples/` | Short programs with tests, and a scraper to copy |
-| `site/` | The site: the landing, privacy and terms pages in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
+| `site/` | The landing page and the look of the documentation. [Its README](site/README.md) has how to run it |
 | `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
 
 | Script in `tools/` | What it does |
@@ -60,46 +60,8 @@ Fill in every section of the pull request template.
 
 ## The site
 
-To preview it, from the root of the repository:
-
-```sh
-blood run site.preview.main
-```
-
-Open <http://localhost:8000/> for the landing page, or <http://localhost:8000/docs/>. When you save a source, open pages reload by themselves. If
-a link is broken, they say which. After a change to `tools/site/`, the preview compiles itself again and
-carries on. For another port, add `-- 8001`.
-
-`tools/site/` builds it. The landing page is `site/www/index.html`. Its demo runs
-bsoup as WebAssembly, which needs `wasm-ld`. The one that comes with Rust is found by itself. Without Rust,
-run `brew install lld`, or name one in `BLOOD_WASM_LD`. The preview works without it, but the demo doesn't.
-
-To build the site without serving it, run `blood run site.main`. With `-- --docs` it leaves the demo out.
-
-The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
-`///` comments in `pkg/bsoup/src/`. To add a page, write `docs/NAME.md` and name it in
-[docs/site.toml](docs/site.toml). The build stops if a page is missing there, or if a link or an anchor
-goes nowhere.
-
-To link a name such as Blood, or to explain a technical word when a reader points at it, add it to
-[docs/terms.toml](docs/terms.toml). The build marks the first use on each page, and the Markdown stays as
-it is.
-
-To show several ways to do one thing in one box with tabs, write their code blocks one after the other and
-give each a title: ```` ```sh title="Terminal" ````. GitHub shows them one below the other, without titles.
-
-Every ```` ```blood ```` sample runs as part of its page's test. One that can't, such as a part of `package.blood`,
-needs a title, which also keeps it out of the test. In the tutorial and in Test your scraper, a title names a
-file: the blocks for each file are joined in order, and the result is tested as a project.
-
-The build also writes the 404 page, `sitemap.xml` and the `llms.txt` files, and makes links to other sites
-open a new tab, so none of that is done by hand.
-
-The `site` workflow publishes the site to GitHub Pages when a change to it or to the library is merged
-into `main`. You can also run it yourself.
-
-If the site or its demo starts to store or send something, or to load it from elsewhere, change
-`site/www/privacy.html` and its date in the same pull request.
+`blood run site.preview.main` serves the landing page and the documentation at <http://localhost:8000/>.
+[site/README.md](site/README.md) has the rest: building it, adding a page, and how it is published.
 
 ## A new version of Blood
 

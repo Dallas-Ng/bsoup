@@ -507,17 +507,21 @@ priv fn css_attr_of(mut m: Matcher, s: Soup, at: u32, id: u64, name: str) -> u64
 /// One more than the number of `name`, which the part of the selector with this id asks for, or
 /// `ABSENT`.
 @inline
-priv fn Matcher.number_of(mut m: Matcher, t: NameTable, id: u64, name: str) -> u32 {
-    if id < m.names.len() && m.names[id] != 0 { return m.names[id] }
+priv fn Matcher.number_of(mut m: Matcher, t: NameTable, id: u64, name: str) -> u32 { number_in(mut m.names, t, id, name) }
+
+/// `number_of`, which remembers in `numbers`: `Matcher.names` or `Matcher.uris`.
+@inline
+priv fn number_in(mut numbers: Vec<u32>, t: NameTable, id: u64, name: str) -> u32 {
+    if id < numbers.len() && numbers[id] != 0 { return numbers[id] }
     let known = known_name(t, name)
     let number = if known == NIL { ABSENT } else { known + 1 }
     // A part without an id of its own can't be remembered.
     if id == 0 { return number }
-    if m.names.len() <= id {
-        m.names.reserve(id + 1 - m.names.len())
-        while m.names.len() <= id { m.names.push(0) }
+    if numbers.len() <= id {
+        numbers.reserve(id + 1 - numbers.len())
+        while numbers.len() <= id { numbers.push(0) }
     }
-    m.names[id] = number
+    numbers[id] = number
     number
 }
 
@@ -658,17 +662,7 @@ priv fn in_space(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 
 /// The place in `Soup.uris` of the namespace that the part of the selector with this id asks for, or `NIL`.
 priv fn Matcher.uri_number(mut m: Matcher, s: Soup, id: u64, uri: str) -> u32 {
-    if uri.is_empty() { return NO_URI }
-    if id == 0 { return known_name(s.uris, uri) }
-    let need = id + 1
-    if m.uris.len() < need { m.uris.reserve(need - m.uris.len()) }
-    while m.uris.len() < need { m.uris.push(0) }
-    // One more than the place, as in `names`.
-    if m.uris[id] == 0 {
-        let known = known_name(s.uris, uri)
-        m.uris[id] = if known == NIL { ABSENT } else { known + 1 }
-    }
-    number_or_nil(m.uris[id])
+    if uri.is_empty() { NO_URI } else { number_or_nil(number_in(mut m.uris, s.uris, id, uri)) }
 }
 
 /// The number that `number_of` gave, or `NIL` for `ABSENT`.

@@ -225,7 +225,7 @@ pub fn Soup.new() -> Soup {
         spaces: [],
         scopes: [],
         declared_scopes: 0,
-        uris: new_names(),
+        uris: no_names(),
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,
@@ -361,6 +361,7 @@ priv fn uri_of(s: Soup, at: u32) -> u32 { space_of(s, s.cells[at]).uri }
 /// The place in `Soup.uris` for `uri`, which is new if the document has not had it before.
 priv fn uri_id(mut s: Soup, uri: view str) -> u32 {
     if s.uris.texts.is_empty() {
+        s.uris = new_names()
         for usual in USUAL_URIS { let _ = add_name(mut s.uris, usual) }
     }
     let id = recall_name(mut s.uris, uri)

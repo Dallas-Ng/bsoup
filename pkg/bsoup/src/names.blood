@@ -56,6 +56,9 @@ priv const DOCUMENT_NAME: u32 = 1
 /// This many names, which is all that most small pages have, are quicker to go through than a tree.
 priv const FEW_NAMES: u64 = 16
 
+/// No names, and no room for any.
+priv fn no_names() -> NameTable { NameTable { texts: [], places: std.BTreeMap.new(), recent: [] } }
+
 priv fn new_names() -> NameTable {
     NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(256, 0u16) }
 }

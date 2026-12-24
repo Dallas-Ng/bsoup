@@ -206,7 +206,7 @@ tested](testing.md) says how the two are compared.
   declaration of one, and earlier versions leave out what it stands for.
 - When one namespace has several prefixes, the last one takes the place of the others as in Beautiful Soup, but
   not if it is longer than 64 bytes.
-- A DOCTYPE in XML can declare 16 namespaces for a tag, and the rest don't count.
+- A DOCTYPE in XML can declare 4 namespaces for a tag, and the rest don't count.
 - After its first repair, lxml loses every `&amp;`, `&lt;` and the like. Blank lines before the declaration are
   enough. bsoup keeps them.
 - A repair by lxml also loses text before a `]]>`, everything after a comment that ends in `--->`, and nearly always

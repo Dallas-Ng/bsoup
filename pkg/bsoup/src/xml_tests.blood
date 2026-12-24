@@ -245,10 +245,28 @@ test "large and hostile XML to repair" {
         size += Soup.parse_with("<a>${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
         size += Soup.parse_with("<!DOCTYPE a [${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
     }
+    // Characters that XML doesn't allow, with nothing else after them.
+    for start in ["<a>", "<a b='", "<a><!--", "<a", "<!DOCTYPE a [", "<!DOCTYPE a PUBLIC '"] {
+        for bad in ["\u{ffff}", "\x01", "\0"] { size += Soup.parse_with("$start${bad.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len() }
+    }
     assert size > n
     // A DOCTYPE that wants much for each tag.
     let list = "<!DOCTYPE a [<!ATTLIST a "
     for i in 0..n { list.push("xmlns:p$i CDATA 'u$i' ") }
     let s = Soup.parse_xml("$list>]><r>${"<a/>".repeat(n)}</r>")?
     assert s.attrs.len() == n * MAX_DECLARES
+}
+
+test "nodes with namespaces of their own can be copied one by one" {
+    let n = 100000u64
+    let items = ""
+    for i in 0..n { items.push("<i xmlns:p='u$i'><p:t/></i>") }
+    let s = Soup.parse_xml("<r>$items</r>")?
+    let out = Soup.parse_xml("")?
+    for item in s.find_all_tags(s.root(), "i") {
+        let copy = out.adopt(s, item)
+        out.append(out.root(), copy)?
+    }
+    let copies = out.find_all_tags(out.root(), "t")
+    assert copies.len() == n && out.namespace(copies[n - 1]) == "u${n - 1}" && out.prefix(copies[0]) == "p"
 }

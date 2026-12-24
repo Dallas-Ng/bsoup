@@ -30,6 +30,8 @@ attributes are written in order of their names, as Beautiful Soup writes them.
 `prettify` indents each tag by its depth, so a very deep page grows enormously. Print pages from
 strangers with `to_html`.
 
+[Print a small page in your browser](https://bsoup.dallasng.me/#playground?html=%3Cdiv+id%3Da+CLASS%3Dx%3E%3Cp%3Ecaf%C3%A9+%26amp%3B+%3Cbr%3E%3C%2Fdiv%3E&css=div&give=pretty&escape=html5) to compare the formatters below.
+
 ## Formatters
 
 A formatter decides which characters become entities, and how empty tags look.

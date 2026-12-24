@@ -182,7 +182,7 @@ priv fn refresh(mut built: Built) -> () needs { std.sys.Env, std.sys.Fs, std.sys
             "The preview is starting again."
         } else {
             site.docs()?
-            if !site.wasm()? { site.say("note: the landing page's demo won't run. ${site.NO_LINKER}")? }
+            if !site.wasm()? { site.say("note: the playground won't run. ${site.NO_LINKER}")? }
             ""
         }
     } catch {

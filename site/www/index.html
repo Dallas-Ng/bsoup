@@ -118,24 +118,49 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .ruled { min-height: calc(var(--row) * var(--lines) + 1px); background: repeating-linear-gradient(transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)) }
 .rows b { font-weight: 400; color: var(--red) } .rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rows i { font-style: normal; color: var(--soft) } .rows .also { margin-left: 16px }
 
-.ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px }
-.ask input { font-size: 16px }
-.press { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px 20px; min-height: 52px } .press .button { flex: none; min-height: 48px; padding: 0 24px; font-size: 16px } .press p { color: var(--soft); line-height: 1.4 }
-/* A scrape under way: a ring in place of the words, which screen readers still get, and nothing else to start. */
-#scraper [aria-disabled] { cursor: default } #scraper .chips [aria-disabled] { opacity: .45 } .press [aria-disabled] + p { opacity: 0 }
-.press .button[aria-disabled] { position: relative; background: var(--raised); color: transparent; transform: none }
-.press .button[aria-disabled]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn .7s linear infinite }
+/* The playground: where the page comes from along the top, what to do with it on the left, and what came back. */
+.intro { margin-bottom: clamp(28px, 3vw, 44px); align-items: baseline }
+.bench { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px }
+.source { grid-column: 1 / -1; display: grid; gap: 14px; padding: 24px; border-bottom: 1px solid var(--line) }
+.settings { display: grid; align-content: start; gap: 28px; padding: 24px; border-right: 1px solid var(--line) } .out { padding: 24px; min-width: 0; min-height: 640px } .settings > div { min-width: 0 }
+.bench input:is([type=text], :not([type])), .bench select, .bench textarea { font-size: 16px } .settings input[type=text], .bench select { height: 46px; padding: 0 12px }
+.source .bar input { padding-right: 160px } #told { color: var(--soft) } #told:empty { display: none }
+textarea { display: block; width: 100%; padding: 12px 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); caret-color: var(--mark); font: 400 16px/1.5 var(--mono); resize: vertical } textarea:focus { outline: 2px solid var(--mark); outline-offset: -1px }
+select { width: 100%; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); font: 400 16px/1.3 var(--body) }
+.slide { display: flex; align-items: center; gap: 20px } .slide input { flex: 1; min-width: 0; height: 44px; accent-color: var(--mark) }
+[data-from-is=file] { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px }
+.unseen-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+/* One choice out of a few, side by side. */
+.seg { display: flex; width: fit-content; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0 } .seg legend { padding: 0; margin-bottom: 8px; font-weight: 600 }
+.seg label { position: relative; margin: 0 0 0 -1px } .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+.seg span { display: flex; align-items: center; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); color: var(--soft); font-size: 15px; white-space: nowrap; font-weight: 550; transition: color .15s, background .15s }
+.seg label:first-of-type { margin-left: 0 } .seg label:first-of-type span { border-radius: 8px 0 0 8px } .seg label:last-of-type span { border-radius: 0 8px 8px 0 }
+.seg input:checked + span { background: var(--raised); color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .seg input:focus-visible + span { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1 } .seg label:hover span { color: var(--ink) }
+.settings .seg { margin-bottom: 12px } .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } .fields label, .one { margin: 0; color: var(--soft); font-size: 15px; font-weight: 500 } .fields input, .one :is(input, select) { margin-top: 6px }
+.wrong { margin-top: 10px; color: var(--red); font-size: 15px } .wrong:empty { display: none } .fine { margin-top: 14px; color: var(--soft); font-size: 15px }
+.over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px } .out .tabs { margin: 0 } .over .got { flex: 1 1 0; min-width: 200px }
+.quiet { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; transition: border-color .15s } .quiet:hover { border-color: var(--edge) }
+.source [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default }
+.takes { list-style: none; counter-reset: take; max-height: 540px; margin: 12px 0 0; padding: 0; overflow: auto; border-top: 1px solid var(--line); font: 400 14px/1.5 var(--mono) }
+.takes li { counter-increment: take; display: grid; grid-template-columns: 40px minmax(0, 1fr); padding: 10px 0; border-bottom: 1px solid var(--line) } .takes li::before { content: counter(take); color: var(--edge) }
+.takes span { overflow-wrap: anywhere } .takes li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden } .takes .none { color: var(--soft) }
+.takes pre { max-height: 260px; padding: 0; overflow: auto; background: none; border-radius: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere }
+/* A race: a bar for the median, and a dot for each run. */
+.heat { padding: 20px 0 0; border: 0 } .heat h3 { margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lane { display: grid; grid-template-columns: 116px minmax(0, 1fr) 88px 116px; gap: 4px 14px; align-items: center; min-height: 40px } .lane > :first-child { font-weight: 550 } .lane > b { text-align: right; white-space: nowrap; font-weight: 550 } .us.lane > b, .us.lane > :first-child { font-weight: 750 }
+.track { position: relative; height: 24px; margin-right: 4px } .track::before { content: ""; display: block; height: 100%; width: calc(100% * var(--of)); min-width: 3px; background: #4a4f59; transition: width .5s var(--out) } .us .track::before { background: var(--mark) }
+.track i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ink); opacity: .55 }
+#way { margin-top: 36px }
+.out .copy { margin-top: 14px } .out .copy + .fine { margin-top: 18px } #times, .takes { transition: opacity .2s var(--out) } .old .takes, .old .sum, #times.old { opacity: .45 }
 /* What a press brings in fades in, rather than being there all at once. */
-#report { transition: opacity .25s var(--out) } #report.old { opacity: .35 }
-.late { transition: opacity .2s var(--out) } .swap [role=tabpanel] { transition: opacity .15s var(--out) }
+.swap [role=tabpanel] { transition: opacity .15s var(--out) }
 /* Code is read, not compared at a glance, so it comes in slowly enough to see, the last block a moment after the rest. */
 .swap .both { transition: none !important } .swap .both > * { transition: opacity .4s ease, translate .4s var(--out) } .swap .both > :last-child { transition-delay: .08s }
-@starting-style { #report, .late, .swap [role=tabpanel]:not(.both), .swap .both > * { opacity: 0 } .swap .both > * { translate: 0 8px } }
-.got { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .got b { color: var(--ink) } .got + .rows { margin-top: 12px }
-.more { display: flex; align-items: center; gap: 16px; min-height: 44px; margin-top: 12px; color: var(--soft) } .more button { min-height: 44px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--ink); font: 600 15px/1 var(--body); cursor: pointer } .more button:hover { background: var(--raised) }
-.sum { margin-top: 36px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; text-wrap: balance } .sum b { color: var(--red) }
+@starting-style { .swap [role=tabpanel]:not(.both), .swap .both > * { opacity: 0 } .swap .both > * { translate: 0 8px } }
+.got { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .got b { color: var(--ink) }
+.sum { margin-bottom: 22px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; text-wrap: balance } .sum b { color: var(--red) }
 /* From the press of the button to the results, each step where it happened. */
-.flow { list-style: none; margin: 22px 0 32px; padding: 0 }
+.flow { list-style: none; margin: 14px 0 0; padding: 0 }
 .flow li { display: grid; grid-template-columns: 196px minmax(0, 1fr) 84px; gap: 4px 16px; align-items: center; min-height: 36px }
 .flow span { font-weight: 550 } .flow time { color: var(--soft); text-align: right; white-space: nowrap }
 .flow i { position: relative; height: 100%; background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 25% 100%; border-right: 1px solid var(--line) }
@@ -206,6 +231,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .about { max-width: 62ch }
   /* The links go below what they are about. The script then moves them there, for the Tab key. */
   .row:has(.go) { row-gap: 16px } .row > .about:has(> .go) { display: contents } .about > :not(.go) { max-width: 62ch }
+  .bench { grid-template-columns: minmax(0, 1fr) } .settings { border-right: 0; border-bottom: 1px solid var(--line) }
   .row .go { order: 1 } .row:has(.go) > .about + * { margin-top: 16px }
 }
 @media (min-width: 961px) { .stay { position: sticky; top: 32px } }
@@ -215,10 +241,13 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .lead { font-size: 18px }
   pre { font-size: 13px; padding: 16px }
   .copy pre { padding: 14px 16px 64px } .copy button { top: auto; bottom: 11px }
-  .button, .copy button, .more button { padding-inline: 22px } .chips button { min-height: 44px; padding-inline: 18px } nav .star { padding-inline: 18px } .trip .button { padding-inline: 16px }
+  .button, .copy button { padding-inline: 22px } .chips button { min-height: 44px; padding-inline: 18px } nav .star { padding-inline: 18px } .trip .button { padding-inline: 16px }
   .field { padding-right: 162px }
   @media (max-width: 374px) { .trip .far { display: none } }
-  .ask, .facts { grid-template-columns: minmax(0, 1fr) } .press { flex-direction: column; align-items: stretch } .press p { min-height: 2.8em }
+  .facts { grid-template-columns: minmax(0, 1fr) }
+  .source, .settings, .out { padding: 18px 16px } .source .bar input { padding-right: 16px } .source .bar .button { position: static; width: 100%; min-height: 48px; margin-top: 10px } .out { min-height: 520px }
+  .seg span { min-height: 44px; padding-inline: clamp(7px, 2.6vw, 12px) } .quiet { min-height: 44px }
+  .lane { grid-template-columns: minmax(0, 1fr) auto auto; padding: 4px 0 } .lane .track { grid-column: 1 / -1; grid-row: 2; margin: 0 }
   .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 48px !important } .flow .zoom span { grid-row: 2; padding: 8px 0 2px } .flow .in { padding: 0 0 6px !important } .flow .in i { height: 28px !important; border-width: 1px }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 }  .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
@@ -255,15 +284,12 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 @property --word { syntax: "<color>"; inherits: true; initial-value: #15171b }
 @keyframes letters { 0%, 25% { --word: var(--ink) } 60% { --word: var(--on) } }
 @keyframes grow { from { transform: scaleX(0) } }
-@keyframes turn { to { transform: rotate(1turn) } }
-@keyframes wait { 50% { opacity: .35 } }
 @keyframes show { from { opacity: 0 } }
 @keyframes said { from { opacity: 0; transform: translateY(6px) } }
 /* Without movement: colours and fades stay. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   :is(button, .next a, .star):active, .trip, .next em::after, .go a::after { transform: none !important } .swap .both > * { translate: none !important }
-  .press .button[aria-disabled]::after { border-color: var(--ink); animation: wait 1.4s ease-in-out infinite }
 }
 </style>
 </head>
@@ -275,7 +301,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
     <a class="name" href="#main">bsoup</a>
     <a class="far" href="#speed">Speed</a>
     <a class="far" href="#use">Code</a>
-    <a class="far" href="#scrape">Try it</a>
+    <a class="far" href="#playground">Playground</a>
     <a class="far" href="#tests">Tests</a>
     <a class="far" href="docs/">Docs</a>
     <a href="#start">Get started</a>
@@ -517,41 +543,137 @@ assert s.text(s.root()) == "Суп"
   </div>
 </section>
 
-<section id="scrape">
-  <div class="wrap row">
-    <div class="about stay">
-      <h2>Scrape a real page</h2>
-      <p>Name a Wikipedia article. Your browser downloads it, and bsoup reads and searches it here. Files you open stay on your device.</p>
+<section id="playground">
+  <div class="wrap">
+    <div class="row intro">
+      <h2>Playground</h2>
+      <p class="lead">Give bsoup a page, choose what to take from it, and see what comes back and how fast. It all runs in your browser. When you like the result, copy it as a program.</p>
     </div>
-    <div>
-      <form id="scraper" class="ask">
-        <div>
-          <label for="from">Article or web address</label>
-          <input type="text" id="from" value="Blood type" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <div class="chips">
-            <button type="button" data-from="Soup">Soup</button>
-            <button type="button" id="made">A 10 MB page</button>
-            <button type="button" id="open">Open a file</button>
-            <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" aria-label="A page to open" hidden>
+    <div class="bench">
+      <form class="source" id="source">
+        <fieldset class="seg"><legend class="unseen-text">Where the page comes from</legend>
+          <label><input type="radio" name="from" value="web" checked><span>Web page</span></label>
+          <label><input type="radio" name="from" value="own"><span>Your HTML</span></label>
+          <label><input type="radio" name="from" value="file"><span>File</span></label>
+          <label><input type="radio" name="from" value="made"><span>Made up</span></label>
+        </fieldset>
+        <div data-from-is="web">
+          <label for="from">Address, or the name of a Wikipedia article</label>
+          <div class="bar"><input type="text" id="from" inputmode="url" value="https://bsoup.dallasng.me/" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button" type="submit">Get the page</button></div>
+          <div class="chips" role="group" aria-label="Pages that let your browser read them">
+            <button type="button" data-page="https://bsoup.dallasng.me/">This page</button>
+            <button type="button" data-page="Soup">Wikipedia: Soup</button>
+            <button type="button" data-page="https://www.rfc-editor.org/rfc/rfc9110.html">HTTP standard, 1 MB</button>
+            <button type="button" data-page="https://tc39.es/ecma262/">JavaScript standard, 8 MB</button>
+            <button type="button" data-page="https://html.spec.whatwg.org/">HTML standard, 16 MB</button>
           </div>
         </div>
-        <div>
-          <label for="css">What to find</label>
-          <input type="text" id="css" value="h2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-          <div class="chips">
-            <button type="button" data-css="h2">h2</button>
-            <button type="button" data-css="a[href]">a[href]</button>
-            <button type="button" data-css="img[src]">img[src]</button>
+        <div data-from-is="own" hidden>
+          <label for="own">Type or paste HTML, as broken as you like</label>
+          <textarea id="own" rows="7" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <div class="chips" role="group" aria-label="HTML to start from">
+            <button type="button" data-own="menu">A menu</button>
+            <button type="button" data-own="broken">Broken tags</button>
+            <button type="button" data-own="table">A table</button>
           </div>
         </div>
-        <div class="press"><button class="button" type="submit">Scrape the page</button><p id="told" role="status"></p></div>
+        <div data-from-is="file" hidden>
+          <p>Save a page from any site and open it here. It stays on your device.</p>
+          <button class="button" type="button" id="open">Open a file</button>
+          <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" aria-label="A page to open" hidden>
+        </div>
+        <div data-from-is="made" hidden>
+          <label for="size">A shop with <output id="cards" for="size"></output></label>
+          <div class="slide"><input type="range" id="size" min="1" max="50" value="10"><button class="button" type="button" id="make">Make the page</button></div>
+        </div>
+        <p id="told" role="status"></p>
       </form>
-      <div id="report" hidden>
-        <p class="sum" id="sum"></p>
-        <ol class="flow" id="flow" aria-label="Where the time went"></ol>
-        <p class="got" id="got" role="status"></p>
-        <ol class="rows ruled" style="--lines:6" id="results" aria-label="What was found"></ol>
-        <p class="more"><button type="button" id="more" hidden></button><span id="rest"></span></p>
+      <form class="settings" id="settings">
+        <div>
+          <fieldset class="seg"><legend>Find with</legend>
+            <label><input type="radio" name="by" value="css" checked><span>CSS selector</span></label>
+            <label><input type="radio" name="by" value="filter"><span>Filter</span></label>
+          </fieldset>
+          <div data-by-is="css">
+            <input type="text" name="css" value="h2" aria-label="CSS selector" aria-describedby="wrong-find" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+            <div class="chips" role="group" aria-label="Selectors to try">
+              <button type="button" data-css="h2">h2</button>
+              <button type="button" data-css="a[href]">a[href]</button>
+              <button type="button" data-css="p:has(> a)">p:has(&gt; a)</button>
+              <button type="button" data-css="tr:nth-child(2) td">tr:nth-child(2) td</button>
+            </div>
+          </div>
+          <div class="fields" data-by-is="filter" hidden>
+            <label>Tags <input type="text" name="tags" value="h2, h3" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label>Class <input type="text" name="class" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label>Attribute <input type="text" name="attr" placeholder="href or rel=next" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label>Whole text <input type="text" name="text" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          </div>
+          <p class="wrong" id="wrong-find" role="status"></p>
+        </div>
+        <div>
+          <label for="without">Take out first</label>
+          <input type="text" id="without" name="without" placeholder="nothing" aria-describedby="wrong-without" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="chips" role="group" aria-label="What to take out">
+            <button type="button" data-without="script, style">script, style</button>
+            <button type="button" data-without="nav, footer">nav, footer</button>
+          </div>
+          <p class="wrong" id="wrong-without" role="status"></p>
+        </div>
+        <div>
+          <fieldset class="seg"><legend>Give back</legend>
+            <label><input type="radio" name="give" value="text" checked><span>Text</span></label>
+            <label><input type="radio" name="give" value="attr"><span>Attribute</span></label>
+            <label><input type="radio" name="give" value="html"><span>HTML</span></label>
+            <label><input type="radio" name="give" value="pretty"><span>Indented</span></label>
+          </fieldset>
+          <label class="one" data-give-is="attr" hidden>Which attribute <input type="text" name="name" value="href" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="one" data-give-is="html pretty" hidden>Entities
+            <select name="escape">
+              <option value="minimal">Only &amp;, &lt; and &gt;</option>
+              <option value="html">A name wherever there is one</option>
+              <option value="html5">The same, in the style of HTML5</option>
+              <option value="raw">None, so it may not be valid</option>
+            </select>
+          </label>
+        </div>
+      </form>
+      <div class="out" data-tabs id="out">
+        <p class="sum" id="sum">bsoup is getting ready</p>
+        <div class="over">
+          <div class="tabs" role="tablist" aria-label="What to look at">
+            <button type="button" role="tab" id="t-found" aria-controls="p-found" aria-selected="true"><span>Results</span></button>
+            <button type="button" role="tab" id="t-times" aria-controls="p-times" aria-selected="false" tabindex="-1"><span>Speed</span></button>
+            <button type="button" role="tab" id="t-program" aria-controls="p-program" aria-selected="false" tabindex="-1"><span>Code</span></button>
+          </div>
+          <button type="button" class="quiet" id="share">Copy link</button>
+        </div>
+        <div role="tabpanel" id="p-found" aria-labelledby="t-found">
+          <div class="over"><p class="got" id="got" role="status"></p><button type="button" class="quiet" id="json">Copy as JSON</button></div>
+          <ol class="takes" id="results" tabindex="0" aria-label="What was found"></ol>
+        </div>
+        <div role="tabpanel" id="p-times" aria-labelledby="t-times" hidden>
+          <div class="over">
+            <fieldset class="seg"><legend class="unseen-text">How many runs</legend>
+              <label><input type="radio" name="runs" value="5"><span>5 runs</span></label>
+              <label><input type="radio" name="runs" value="20" checked><span>20</span></label>
+              <label><input type="radio" name="runs" value="50"><span>50</span></label>
+            </fieldset>
+            <button type="button" class="button" id="race">Race your browser</button>
+          </div>
+          <div id="times"></div>
+          <p class="fine" id="fine" role="status"></p>
+          <div id="way" hidden><h3>Where the time went</h3><ol class="flow" id="flow"></ol></div>
+        </div>
+        <div role="tabpanel" id="p-program" aria-labelledby="t-program" hidden>
+          <fieldset class="seg"><legend class="unseen-text">Language</legend>
+            <label><input type="radio" name="language" value="blood" checked><span>Blood</span></label>
+            <label><input type="radio" name="language" value="python"><span>Python</span></label>
+          </fieldset>
+          <div class="copy"><pre tabindex="0"><code id="program"></code></pre><button type="button">Copy</button></div>
+          <p class="fine" id="how"></p>
+          <div class="copy"><pre tabindex="0"><code id="command"></code></pre><button type="button">Copy</button></div>
+        </div>
       </div>
     </div>
   </div>
@@ -591,7 +713,7 @@ assert s.text(s.root()) == "Суп"
       <div><h3>No access to your files or network</h3><p><a href="https://github.com/anomalyco/blood">Blood</a> makes a package ask for that, and bsoup asks for nothing. You <a href="docs/fetching/">download the page</a>, and bsoup reads it.</p></div>
       <div><h3>Hostile pages don’t hang it</h3><p>Tags nested many thousands deep, or a comment that never ends, takes it milliseconds.</p></div>
       <div><h3>Little else comes with it</h3><p>It is written only in Blood. The one package it needs is <code>regex</code>, which is Blood’s own.</p></div>
-      <div><h3>It runs in a browser too</h3><p>The searches on this page are bsoup itself, as a WebAssembly file of about 250 KB.</p></div>
+      <div><h3>It runs in a browser too</h3><p>The searches on this page are bsoup itself, as a WebAssembly file of about 290 KB.</p></div>
     </div>
   </div>
 </section>
@@ -667,6 +789,9 @@ pub fn main() needs { std.sys.Stdio } fails {
   </div>
 </footer>
 <script type="module">
+import { count, ms, number, scraper } from './worker.js'
+import './playground.js'
+
 for (const button of document.querySelectorAll('.copy button, .take')) {
   let saying
   const what = () => button.closest('.box')?.querySelector('[role=tabpanel]:not([hidden]) pre') ?? button.previousElementSibling
@@ -721,40 +846,7 @@ for (const group of document.querySelectorAll('[data-tabs]')) {
   })
 }
 
-/** A worker that runs bsoup, started when it is first asked. A trap ends it, and the next job starts another. */
-function scraper() {
-  let worker, last = 0
-  const waiting = new Map()
-  const stop = message => {
-    worker?.terminate()
-    worker = undefined
-    for (const done of waiting.values()) done({ problem: message, lost: true })
-    waiting.clear()
-  }
-  const start = () => {
-    worker = new Worker('./live.js', { type: 'module' })
-    worker.onmessage = ({ data }) => {
-      waiting.get(data.id)?.(data)
-      waiting.delete(data.id)
-      if (data.broken) stop('bsoup stopped. Try again.')
-    }
-    worker.onerror = () => stop('The scraper could not load.')
-  }
-  const ask = job => {
-    if (!worker) start()
-    return new Promise(done => {
-      waiting.set(++last, done)
-      worker.postMessage({ id: last, ...job })
-    })
-  }
-  return ask
-}
-
 const $ = id => document.getElementById(id)
-const number = n => n.toLocaleString('en-GB')
-const count = n => `${number(n)} ${n === 1 ? 'match' : 'matches'}`
-const ms = n => n < 0.1 ? 'under 0.1\u00a0ms' : `${n < 10 ? n.toFixed(1) : number(Math.round(n))}\u00a0ms`
-
 /** The end of a long address, which is the part that differs. */
 function short(link) {
   const name = link.length > 60 ? link.split(/[?#]/)[0].split('/').filter(Boolean).pop() : ''
@@ -925,219 +1017,6 @@ function pick(css) {
 }
 for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => pick(b.dataset.find)
 
-// Scraping another page.
-const ask = scraper()
-let page, turn = 0, typing, busy = false
-/** What starts a scrape rests while one is under way. It isn't `disabled`, which would lose the focus. */
-function hold(on) {
-  busy = on
-  for (const b of $('scraper').querySelectorAll('[type=submit], [data-from], #made, #open')) on ? b.setAttribute('aria-disabled', true) : b.removeAttribute('aria-disabled')
-}
-$('scraper').addEventListener('click', event => {
-  if (!event.target.closest('[aria-disabled]')) return
-  event.preventDefault()
-  event.stopPropagation()
-}, true)
-const say = text => { $('told').textContent = text }
-const now = () => performance.timeOrigin + performance.now()
-
-/** Runs one scrape. `get` can end a step early by naming it; the last one is called `last`. */
-async function scrape(get, last = 'Download it') {
-  if (busy) return
-  // The answer to a search still under way is about the page before.
-  turn++
-  const pressed = now()
-  // A selector still being typed goes with this scrape, not before it.
-  clearTimeout(typing)
-  hold(true)
-  press()
-  const steps = []
-  const step = name => steps.push({ name, to: now() })
-  $('report').classList.add('old')
-  say('Downloading the page')
-  try {
-    const html = await get(step)
-    step(last)
-    say('Reading it')
-    const css = $('css').value
-    const got = await ask({ html, css })
-    hold(false)
-    page = got.parsed ? got : undefined
-    report(got, pressed, steps)
-    // On to the results, unless the visitor has gone to read something else.
-    const { top, bottom } = $('scrape').getBoundingClientRect()
-    if (!got.problem && top < innerHeight && bottom > 0) $('report').scrollIntoView()
-    // The visitor chose another selector in the meantime.
-    if (css !== $('css').value) again()
-  } catch (error) {
-    hold(false)
-    page = undefined
-    $('report').hidden = true
-    say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
-  }
-}
-const size = bytes => bytes < 1e5 ? `${number(bytes)} bytes` : `${(bytes / 1e6).toFixed(1)} MB`
-
-// How many results to show before someone asks for more.
-const FEW = 6
-function list(got) {
-  const rows = lines(got.rows), more = $('more')
-  const show = shown => {
-    $('results').replaceChildren(...rows.slice(0, shown))
-    more.hidden = shown >= rows.length
-    $('rest').textContent = got.count > FEW ? `${number(Math.min(shown, rows.length))} of ${number(got.count)}` : ''
-  }
-  more.textContent = `Show ${number(rows.length - FEW)} more`
-  more.onclick = () => {
-    for (const row of rows.slice(FEW)) row.className = 'late'
-    show(rows.length)
-    $('results').tabIndex = -1
-    $('results').focus({ preventScroll: true })
-  }
-  show(FEW)
-  const big = document.createElement('b')
-  big.textContent = count(got.count)
-  $('got').replaceChildren(big, ` for ${$('css').value.trim()}, in ${ms(took(got.searched))}`)
-}
-
-/** Shows what came back, and after a scrape, where the time since `pressed` went. */
-function report(got, pressed, steps) {
-  $('report').classList.remove('old')
-  $('report').hidden = !page
-  if (got.problem && steps) {
-    // What is on show belongs to an earlier page.
-    $('report').hidden = true
-    $('sum').replaceChildren()
-    $('flow').replaceChildren()
-  }
-  if (got.problem) return say(page ? `That selector doesn’t work: ${got.problem}` : got.problem)
-  say('')
-  list(got)
-  // Another search of the same page leaves the times of the scrape as they are.
-  if (!steps) return
-  const fetched = steps.length
-  steps.push({ name: 'Hand it to bsoup', to: got.parsed[0] }, { name: `Read ${size(got.bytes)}`, to: got.parsed[1], ours: true })
-  steps.push({ name: 'Get ready to search', to: got.searched[0] }, { name: `Find ${number(got.count)}`, to: got.searched[1], ours: true }, { name: 'List the results', to: now() })
-  // Each step starts where the last one ended.
-  let from = pressed
-  for (const s of steps) {
-    s.from = from
-    s.to = from = Math.max(from, s.to)
-  }
-  const end = from, whole = end - pressed
-  const ours = steps.reduce((sum, s) => sum + (s.ours ? s.to - s.from : 0), 0)
-  const big = document.createElement('b')
-  big.textContent = ms(ours)
-  $('sum').replaceChildren('bsoup took ', big, ` of ${ms(whole)}`)
-  $('flow').classList.add('play')
-  const after = steps[fetched].from, rest = end - after
-  if (rest > whole / 4) return $('flow').replaceChildren(...steps.map(s => bar(s, pressed, whole)))
-  $('flow').replaceChildren(
-    ...steps.slice(0, fetched).map(s => bar(s, pressed, whole)),
-    bar({ name: 'Everything else', from: after, to: end, kind: 'all' }, pressed, whole),
-    bar({ name: `Enlarged ${number(Math.round(whole / rest))} times`, from: after, to: end, kind: 'zoom' }, pressed, whole),
-    ...steps.slice(fetched).map(s => bar(s, after, rest, true)))
-}
-function bar({ name, from, to, ours, kind }, start, whole, later = false) {
-  const zoom = kind === 'zoom'
-  const li = document.createElement('li'), label = document.createElement('span'), track = document.createElement('i'), time = document.createElement('time')
-  label.textContent = name
-  time.textContent = zoom ? '' : ms(to - from).replace('under ', '<')
-  li.className = [kind, ours && 'ours', later && 'in'].filter(Boolean).join(' ')
-  if (zoom) {
-    // From the sliver above to the whole width below.
-    const left = Math.min((from - start) / whole * 100, 99.4)
-    track.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#eceef1" stop-opacity=".5"/><stop offset="1" stop-color="#eceef1" stop-opacity=".08"/></linearGradient><path fill="url(#fade)" d="M${left} 0C${left} 70 0 30 0 100H100V0"/><path class="line" d="M${left} 0C${left} 70 0 30 0 100M100 0V100"/></svg>`
-  }
-  li.style.setProperty('--from', `${(from - start) / whole * 100}%`)
-  li.style.setProperty('--long', `${(to - from) / whole * 100}%`)
-  // Playing it back takes 0.6 s, and as long again for the enlarged part.
-  const enlarged = later ? 700 : 0
-  li.style.setProperty('--at', `${zoom ? 600 : enlarged + (from - start) / whole * 600}ms`)
-  li.style.setProperty('--for', `${(to - from) / whole * 600}ms`)
-  li.append(label, track, time)
-  return li
-}
-const press = () => { for (const b of document.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === $('css').value.trim()) }
-async function again() {
-  press()
-  // A scrape that is under way reads the selector itself.
-  if (!page || busy) return
-  const mine = ++turn
-  const got = await ask({ css: $('css').value })
-  if (mine !== turn) return
-  // The worker that held the page has gone.
-  if (got.lost) page = undefined
-  report(got)
-}
-
-async function download(where, step) {
-  let address = where.trim()
-  if (!address) throw new Error('Name an article, or paste an address.')
-  const wiki = address.match(/^https?:\/\/([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/)
-  const isAddress = /^https?:\/\//.test(address) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(address)
-  if (wiki) address = `https://${wiki[1]}.wikipedia.org/api/rest_v1/page/html/${wiki[2].replaceAll('/', '%2F')}`
-  else if (!isAddress) address = `https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(address.replaceAll(' ', '_'))}`
-  else if (!/^https?:/.test(address)) address = `https://${address}`
-  let answer
-  try {
-    answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) })
-  } catch (error) {
-    if (error.name === 'TimeoutError') throw error
-    throw new Error('Most sites don’t let a page in your browser read them. Save the page from your browser, then choose Open a file.')
-  }
-  if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
-  if (!answer.ok) throw new Error(`The site answered with error ${answer.status}.`)
-  step('Wait for the site')
-  return answer.text()
-}
-
-/** A shop with enough cards in it to make `megabytes` of markup. */
-function shop(megabytes) {
-  const out = ['<!doctype html><title>A big shop</title><h2>Everything</h2><table><tr><th>Item<td>Many</table>']
-  for (let i = 0, size = 0; size < megabytes * 1e6; i++) {
-    const card = `<article class="card" id="p${i}"><a href="/p/${i}?a=1&amp;b=2"><img src="/img/${i}.webp" alt="Item ${i}"></a><h3>Item ${i}</h3><p class=price>$${i % 90}.50<ul><li>red<li>blue</ul></article>\n`
-    out.push(card)
-    size += card.length
-  }
-  return out.join('')
-}
-
-$('scraper').onsubmit = event => {
-  event.preventDefault()
-  scrape(step => download($('from').value, step))
-}
-for (const b of document.querySelectorAll('[data-from]')) b.onclick = () => {
-  $('from').value = b.dataset.from
-  scrape(step => download(b.dataset.from, step))
-}
-for (const b of document.querySelectorAll('[data-css]')) b.onclick = () => {
-  $('css').value = b.dataset.css
-  again()
-}
-$('css').oninput = () => {
-  clearTimeout(typing)
-  typing = setTimeout(again, 200)
-}
-// Enter in the selector searches the page that is there, or gets one.
-$('css').onkeydown = event => {
-  if (event.key !== 'Enter' || !page) return
-  event.preventDefault()
-  again()
-}
-$('made').onclick = () => scrape(async () => {
-  // Let the button change first: making the page holds everything up.
-  await new Promise(done => requestAnimationFrame(() => setTimeout(done)))
-  return shop(10)
-}, 'Make up a page')
-$('open').onclick = () => $('file').click()
-$('file').onchange = () => {
-  const file = $('file').files[0]
-  if (file) scrape(() => file.text(), 'Open the file')
-  $('file').value = ''
-}
-press()
-
 // On a narrow screen each section's links come after what they are about, as they look.
 const narrow = matchMedia('(max-width: 960px)')
 const links = [...document.querySelectorAll('.about > .go')].map(go => [go, go.parentElement])
@@ -1153,13 +1032,6 @@ new IntersectionObserver(([entry], seen) => {
   seen.disconnect()
   for (const chart of charts) chart.classList.replace('wait', 'play')
 }, { threshold: 0.35 }).observe(charts[0].closest('[data-tabs]'))
-
-// Get bsoup ready before anyone presses the button.
-new IntersectionObserver(([entry], seen) => {
-  if (!entry.isIntersecting) return
-  seen.disconnect()
-  ask({})
-}).observe($('scraper'))
 
 // The page comes first: bsoup loads once the browser has nothing else to do.
 if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, { once: true }))

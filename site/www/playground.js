@@ -1,0 +1,646 @@
+// The playground on the landing page: a page from somewhere, settings for bsoup, and what comes back. The
+// work happens in live.js, in a worker.
+import { timing } from './measure.js'
+import { attribute, program } from './program.js'
+import { count, ms, number, scraper } from './worker.js'
+
+const $ = id => document.getElementById(id)
+const source = $('source'), settings = $('settings'), form = settings.elements
+const ask = scraper()
+const now = () => performance.timeOrigin + performance.now()
+const took = ([from, to]) => to - from
+const size = bytes => bytes < 1e5 ? `${number(bytes)} bytes` : `${(bytes / 1e6).toFixed(1)}\u00a0MB`
+const make = (name, props = {}, ...inside) => {
+  const tag = Object.assign(document.createElement(name), props)
+  tag.append(...inside)
+  return tag
+}
+const idle = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)))
+
+const HOME = 'https://bsoup.dallasng.me/'
+const BIGGEST = 60e6
+const OWN = {
+  menu: `<h2>Today</h2>
+<ul class="menu">
+  <li data-price=4><a href=/leek>Leek &amp; potato</a> <em>new</em></li>
+  <li data-price=6><a href=/pea>Pea</a></li>
+  <li class=off>Onion</li>
+</ul>`,
+  broken: `<h2>Fish & chips, 5 < 6</h1>
+<p>Soup is <b><i>hot</b></i>
+<a href=/menu class=big class=small>Menu<div>
+<ul><li>Leek<li>Pea</ul></span>`,
+  table: `<table>
+  <tr><th>Soup<th>Price
+  <tr><td>Leek<td>4.00
+  <tr><td>Pea<td>6.00
+</table>`,
+}
+// What each one is best searched for.
+const BEST = { menu: 'li > a', broken: 'a, b', table: 'td' }
+
+// What is open: its HTML, where it came from, and how it got here.
+let page
+// Each search has a number, so that a slow answer to an old one is left out.
+let turn = 0, busy = false
+const say = text => { $('told').textContent = text }
+
+/** What the visitor chose, as program.js takes it. */
+function chosen() {
+  const s = { by: form.by.value, give: form.give.value, escape: form.escape.value }
+  for (const name of ['css', 'tags', 'class', 'attr', 'text', 'without', 'name']) s[name] = form[name].value.trim()
+  // Python and bsoup look attributes up in lower case, as they are kept.
+  s.name = s.name.toLowerCase()
+  // An empty box finds nothing useful, so it stands for what it says.
+  s.css ||= '*'
+  s.name ||= 'href'
+  return s
+}
+/** The same for live.js, which wants an attribute's name and value apart. */
+const asked = s => ({ ...s, attr: attribute(s.attr).name, value: attribute(s.attr).value })
+/** What the search is, in a few words. */
+function described(s) {
+  if (s.by === 'css') return s.css
+  return [s.tags || 'any tag', s.class && `class ${s.class}`, s.attr, s.text && `“${s.text}”`].filter(Boolean).join(', ')
+}
+
+/** Shows the parts of the forms that go with what is chosen. */
+function arrange() {
+  const from = source.elements.namedItem('from')
+  const kind = [...from].find(input => input.checked).value
+  for (const part of source.querySelectorAll('[data-from-is]')) part.hidden = part.dataset.fromIs !== kind
+  for (const part of settings.querySelectorAll('[data-by-is]')) part.hidden = part.dataset.byIs !== form.by.value
+  for (const part of settings.querySelectorAll('[data-give-is]')) part.hidden = !part.dataset.giveIs.split(' ').includes(form.give.value)
+  for (const b of settings.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === form.css.value.trim())
+  for (const b of settings.querySelectorAll('[data-without]')) b.setAttribute('aria-pressed', b.dataset.without === form.without.value.trim())
+  $('cards').textContent = `${$('size').value} MB of cards`
+}
+
+// Getting a page.
+
+/** What starts a download rests while one is under way. It isn't `disabled`, which would lose the focus. */
+function hold(on) {
+  busy = on
+  for (const b of source.querySelectorAll('button')) on ? b.setAttribute('aria-disabled', true) : b.removeAttribute('aria-disabled')
+}
+source.addEventListener('click', event => {
+  if (!event.target.closest('[aria-disabled]')) return
+  event.preventDefault()
+  event.stopPropagation()
+}, true)
+
+/** Opens the page that `get` gives. `get` can end a step early by naming it; the last one is called `last`. */
+async function open(get, last, from) {
+  if (busy) return
+  hold(true)
+  const pressed = now(), steps = []
+  const step = name => steps.push({ name, to: now() })
+  try {
+    const html = await get(step)
+    step(last)
+    page = { html, from, pressed, steps }
+    say('')
+  } catch (error) {
+    say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
+    // What was on show belongs to an earlier page.
+    turn++
+    page = times = undefined
+    $('sum').textContent = 'There is no page to read yet'
+    $('results').replaceChildren()
+    $('got').textContent = ''
+    $('json').hidden = $('way').hidden = true
+    $('out').classList.remove('old')
+    show()
+    return
+  } finally {
+    hold(false)
+  }
+  await search()
+}
+
+/** The encoding of a page: what the site says, then what the page says, and UTF-8 if neither does. */
+function decode(bytes, type) {
+  const start = new TextDecoder('windows-1252').decode(bytes.subarray(0, 2048))
+  const names = [/charset=["']?([\w-]+)/i.exec(type ?? '')?.[1], /<meta[^>]*charset=["']?\s*([\w-]+)/i.exec(start)?.[1]]
+  for (const name of names) {
+    // A name that no browser knows.
+    try { if (name) return new TextDecoder(name).decode(bytes) } catch {}
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+async function download(where, step) {
+  let address = where.trim()
+  if (!address) throw new Error('Type an address, or the name of an article.')
+  const wiki = address.match(/^(?:https?:\/\/)?([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/)
+  const isAddress = /^https?:\/\//i.test(address) || /^[\w-]+(\.[\w-]+)+([/:?#]|$)/.test(address)
+  if (wiki) address = `https://${wiki[1]}.wikipedia.org/api/rest_v1/page/html/${wiki[2].replaceAll('/', '%2F')}`
+  else if (!isAddress) address = `https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(address.replaceAll(' ', '_'))}`
+  else address = address.replace(/^(?:https?:\/\/)?/i, 'https://')
+  // From wherever this page is served, which is another place in the preview.
+  if (address.startsWith(HOME)) address = new URL(`./${address.slice(HOME.length)}`, document.baseURI).href
+  say('Asking for the page')
+  let answer
+  try {
+    answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000) })
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw error
+    throw new Error('That site can’t be reached, or doesn’t let other pages read it, as most don’t. Save the page and open the file, or run the program under Code: it has no such limit.')
+  }
+  if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
+  if (answer.status === 429) throw new Error('The site says that it gets too many requests. Try again in a minute.')
+  if (!answer.ok) throw new Error(`The site answered with error ${answer.status}.`)
+  step('Wait for the site')
+  const parts = []
+  let length = 0, told = 0
+  for (const reader = answer.body.getReader(); ;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    parts.push(value)
+    length += value.length
+    if (length > BIGGEST) {
+      reader.cancel()
+      throw new Error(`That is over ${BIGGEST / 1e6} MB, which is too much for a playground.`)
+    }
+    if (performance.now() - told > 100) {
+      told = performance.now()
+      say(`Downloading: ${size(length)}`)
+    }
+  }
+  const bytes = new Uint8Array(length)
+  let at = 0
+  for (const part of parts) {
+    bytes.set(part, at)
+    at += part.length
+  }
+  return decode(bytes, answer.headers.get('content-type'))
+}
+
+/** A shop with enough cards in it to make `megabytes` of markup. */
+function shop(megabytes) {
+  const out = ['<!doctype html><title>A big shop</title><h2>Everything</h2><table><tr><th>Item<td>Many</table>']
+  for (let i = 0, size = 0; size < megabytes * 1e6; i++) {
+    const card = `<article class="card" id="p${i}"><a href="/p/${i}?a=1&amp;b=2"><img src="/img/${i}.webp" alt="Item ${i}"></a><h3>Item ${i}</h3><p class=price>$${i % 90}.50<ul><li>red<li>blue</ul></article>\n`
+    out.push(card)
+    size += card.length
+  }
+  return out.join('')
+}
+
+const web = () => {
+  const where = $('from').value.trim()
+  return open(step => download(where, step), 'Download it', { page: where })
+}
+const own = () => {
+  // It is all here, so there is no way to show.
+  page = { html: $('own').value, from: { html: $('own').value } }
+  return search()
+}
+const made = () => {
+  const megabytes = +$('size').value
+  return open(async () => {
+    say('Making the page')
+    // Let that show first: making the page holds everything up.
+    await idle()
+    return shop(megabytes)
+  }, 'Make up a page', { made: megabytes })
+}
+
+// Searching it, and showing what came back.
+
+async function search() {
+  arrange()
+  write()
+  if (!page || busy) return
+  const mine = ++turn, s = chosen(), from = page
+  $('out').classList.add('old')
+  let got = await ask({ playing: { html: from.sent ? undefined : from.html, s: asked(s) } })
+  // Another page took its place in the worker, or the worker had to start again.
+  if (got.lost && from.sent && mine === turn) got = await ask({ playing: { html: from.html, s: asked(s) } })
+  from.sent = !got.lost
+  if (got.parsed) Object.assign(from, { parsed: got.parsed, bytes: got.bytes, nodes: got.nodes })
+  if (mine !== turn || from !== page) {
+    if (from !== page) from.sent = false
+    return
+  }
+  $('out').classList.remove('old')
+  $('wrong-find').textContent = got.about === 'find' ? got.problem : ''
+  $('wrong-without').textContent = got.about === 'without' ? got.problem : ''
+  if (got.problem) {
+    if (!got.about) {
+      say(got.problem)
+      $('sum').textContent = 'bsoup can’t read this page'
+    }
+    $('results').replaceChildren()
+    $('got').textContent = got.about ? 'Nothing to show until the selector is right' : ''
+    $('json').hidden = true
+    times = undefined
+    show()
+    return
+  }
+  say('')
+  page.found = got
+  const whole = took(page.parsed) + took(got.searched)
+  $('sum').replaceChildren('bsoup read ', size(page.bytes), ` and found ${number(got.count)} in `, make('b', { textContent: ms(whole) }))
+  list(got, s)
+  if (page.steps && !page.flow) way(got)
+  $('way').hidden = !page.flow
+  times = undefined
+  show()
+  measure()
+}
+
+function list(got, s) {
+  const rows = got.values.map(value => make('li', {}, s.give === 'text' || s.give === 'attr' ? make('span', { textContent: value.replace(/\s+/g, ' ').trim() || '(empty)', className: value.trim() ? '' : 'none' }) : make('pre', {}, ...markup(value))))
+  $('results').replaceChildren(...rows)
+  $('results').scrollTop = 0
+  const some = got.values.length < got.count
+  const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
+  $('got').replaceChildren(make('b', { textContent: count(got.count) }), ` for ${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`)
+  $('json').hidden = !got.values.length
+}
+
+/** HTML with its names, attributes and values coloured. It stays text. */
+function markup(html) {
+  const out = []
+  let last = 0
+  const plain = to => { if (to > last) out.push(html.slice(last, to)) }
+  for (const m of html.matchAll(/(<!--[\s\S]*?(?:-->|$))|(<\/?)([a-zA-Z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^>"'])*)(>?)|(&#?\w+;)/g)) {
+    plain(m.index)
+    last = m.index + m[0].length
+    if (m[1]) { out.push(make('span', { className: 'p', textContent: m[1] })); continue }
+    if (m[6]) { out.push(make('span', { className: 't', textContent: m[6] })); continue }
+    out.push(make('span', { className: 'p', textContent: m[2] }), make('span', { className: 'k', textContent: m[3] }))
+    for (const [part, name, value] of m[4].matchAll(/([^\s=]+)(=(?:"[^"]*"|\S*))?|\s+/g)) {
+      if (name == null) out.push(part)
+      else out.push(make('span', { className: 't', textContent: name }), ...(value ? [make('span', { className: 's', textContent: value })] : []))
+    }
+    out.push(make('span', { className: 'p', textContent: m[5] }))
+  }
+  plain(html.length)
+  return out
+}
+
+/** Where the time went, from the press of the button to the results. */
+function way(got) {
+  const { pressed, steps: before } = page
+  const steps = before.map(s => ({ ...s })), fetched = steps.length
+  steps.push({ name: 'Hand it to bsoup', to: page.parsed[0] }, { name: `Read ${size(page.bytes)}`, to: page.parsed[1], ours: true })
+  steps.push({ name: 'Get ready to search', to: got.searched[0] }, { name: `Find ${number(got.count)}`, to: got.searched[1], ours: true }, { name: 'List the results', to: now() })
+  // Each step starts where the last one ended.
+  let from = pressed
+  for (const s of steps) {
+    s.from = from
+    s.to = from = Math.max(from, s.to)
+  }
+  const end = from, whole = end - pressed, after = steps[fetched].from, rest = end - after
+  page.flow = true
+  $('flow').classList.add('play')
+  if (rest > whole / 4) return $('flow').replaceChildren(...steps.map(s => bar(s, pressed, whole)))
+  $('flow').replaceChildren(
+    ...steps.slice(0, fetched).map(s => bar(s, pressed, whole)),
+    bar({ name: 'Everything else', from: after, to: end, kind: 'all' }, pressed, whole),
+    bar({ name: `Enlarged ${number(Math.round(whole / rest))} times`, from: after, to: end, kind: 'zoom' }, pressed, whole),
+    ...steps.slice(fetched).map(s => bar(s, after, rest, true)))
+}
+function bar({ name, from, to, ours, kind }, start, whole, later = false) {
+  const zoom = kind === 'zoom'
+  const li = document.createElement('li'), label = document.createElement('span'), track = document.createElement('i'), time = document.createElement('time')
+  label.textContent = name
+  time.textContent = zoom ? '' : ms(to - from).replace('under ', '<')
+  li.className = [kind, ours && 'ours', later && 'in'].filter(Boolean).join(' ')
+  if (zoom) {
+    // From the sliver above to the whole width below.
+    const left = Math.min((from - start) / whole * 100, 99.4)
+    track.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#eceef1" stop-opacity=".5"/><stop offset="1" stop-color="#eceef1" stop-opacity=".08"/></linearGradient><path fill="url(#fade)" d="M${left} 0C${left} 70 0 30 0 100H100V0"/><path class="line" d="M${left} 0C${left} 70 0 30 0 100M100 0V100"/></svg>`
+  }
+  li.style.setProperty('--from', `${(from - start) / whole * 100}%`)
+  li.style.setProperty('--long', `${(to - from) / whole * 100}%`)
+  // Playing it back takes 0.6 s, and as long again for the enlarged part.
+  const enlarged = later ? 700 : 0
+  li.style.setProperty('--at', `${zoom ? 600 : enlarged + (from - start) / whole * 600}ms`)
+  li.style.setProperty('--for', `${(to - from) / whole * 600}ms`)
+  li.append(label, track, time)
+  return li
+}
+
+// The race. bsoup's times come by themselves; the browser's hold the tab up, so they wait for a press.
+
+let times, racing = false
+const middle = all => {
+  const sorted = [...all].sort((a, b) => a - b), half = sorted.length >> 1
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
+}
+const fine = n => n < 0.001 ? 'under 0.001\u00a0ms' : `${n < 0.1 ? n.toPrecision(1) : n < 10 ? n.toFixed(n < 1 ? 2 : 1) : number(Math.round(n))}\u00a0ms`
+const runs = () => +$('p-times').querySelector('[name=runs]:checked').value
+const watching = () => !$('p-times').hidden
+
+/** Times bsoup on this page, if anyone is looking. */
+async function measure() {
+  if (!watching() || !page?.found || racing || times) return
+  const mine = turn
+  racing = true
+  $('fine').textContent = 'Timing bsoup'
+  const got = await ask({ racing: { s: asked(chosen()), runs: runs() } })
+  racing = false
+  // Something changed in the meantime.
+  if (mine !== turn) return measure()
+  if (got.problem) {
+    if (got.lost) page.sent = false
+    $('fine').textContent = got.problem
+    return
+  }
+  times = { ours: got }
+  show()
+}
+
+/** The same jobs with the browser's own parser, on this thread, since a worker has none. */
+async function race() {
+  if (racing || !page?.found) return
+  if (!times) await measure()
+  if (!times) return
+  const mine = turn, s = chosen(), html = page.html, big = html.length > 2e6
+  racing = true
+  $('race').setAttribute('aria-disabled', true)
+  $('fine').textContent = 'Timing your browser. The page may stop for a moment'
+  const run = async (job, budget) => {
+    const all = []
+    for (const time of timing(job, runs(), big ? 0 : budget)) {
+      if (time != null) all.push(time)
+      await idle()
+    }
+    return all
+  }
+  const theirs = {}
+  try {
+    await idle()
+    const parse = () => new DOMParser().parseFromString(html, 'text/html')
+    theirs.read = await run(parse, 1500)
+    const page = parse(), css = selector(s)
+    try {
+      if (css != null) {
+        theirs.count = page.querySelectorAll(css).length
+        theirs.find = await run(() => page.querySelectorAll(css).length, 700)
+      }
+    } catch {
+      // A selector that only Beautiful Soup has.
+    }
+    theirs.print = await run(() => page.documentElement.outerHTML.length, 700)
+  } finally {
+    racing = false
+    $('race').removeAttribute('aria-disabled')
+  }
+  if (mine !== turn || !times) return measure()
+  times.theirs = theirs
+  show()
+}
+/** What the browser would be asked for in place of a filter, if it can be. */
+function selector(s) {
+  if (s.by === 'css') return s.css
+  if (s.text) return null
+  const { name, value } = attribute(s.attr)
+  const rest = (s.class && `.${CSS.escape(s.class)}`) + (name ? `[${CSS.escape(name)}${value == null ? '' : `=${JSON.stringify(value)}`}]` : '')
+  return (s.tags ? s.tags.split(',').map(tag => tag.trim()).filter(Boolean) : ['*']).map(tag => (tag === '*' ? '*' : CSS.escape(tag)) + rest).join(', ')
+}
+
+function show() {
+  $('race').hidden = !page?.found
+  if (!times) {
+    if (!racing) $('fine').textContent = ''
+    if (!page?.found) $('times').replaceChildren()
+    $('times').classList.toggle('old', Boolean(page?.found))
+    return
+  }
+  $('times').classList.remove('old')
+  const { ours, theirs } = times
+  const jobs = [['read', 'Read the page'], ['find', `Find ${described(chosen())}`], ['print', 'Print it as HTML']]
+  $('times').replaceChildren(...jobs.filter(([job]) => ours[job].length).map(([job, title]) => {
+    const mine = ours[job], other = theirs?.[job]
+    // From nothing to the slowest run, so that bars and dots stand on one scale.
+    const most = Math.max(...mine, ...(other ?? []))
+    const ratio = other && middle(other) / middle(mine)
+    const than = !other ? '' : ratio >= 1.05 ? `${times10(ratio)} slower` : ratio <= 0.95 ? `${times10(1 / ratio)} faster` : 'the same'
+    const speed = job === 'find' ? `${number(ours.count)} found` : rate(page.bytes / middle(mine))
+    return make('section', { className: 'heat' },
+      make('h3', { textContent: title }),
+      lane('bsoup', 'us', mine, most, speed),
+      ...(other ? [lane('Your browser', '', other, most, than)] : []),
+      ...(theirs && !other ? [make('p', { className: 'fine', textContent: 'Your browser has no such search.' })] : []))
+  }))
+  const note = ['Each bar is the median, and each dot is a run.']
+  if (theirs) note.push('Your browser builds the tree that a web page needs, which is more work.')
+  if (theirs?.count != null && theirs.count !== ours.count) note.push(`It finds ${number(theirs.count)}, as it adds and moves tags where bsoup does what Python does.`)
+  if (form.without.value.trim()) note.push('This is the whole page, with nothing taken out.')
+  $('fine').textContent = note.join(' ')
+}
+const times10 = n => `${n < 10 ? n.toFixed(1) : number(Math.round(n))}x`
+// Bytes for each ms are thousands of bytes a second.
+const rate = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}\u00a0GB/s` : n >= 1e3 ? `${number(Math.round(n / 1e3))}\u00a0MB/s` : `${(n / 1e3).toFixed(1)}\u00a0MB/s`
+function lane(who, kind, all, most, note) {
+  const track = make('span', { className: 'track' })
+  track.style.setProperty('--of', middle(all) / most)
+  for (const time of all) {
+    const dot = make('i')
+    dot.style.left = `${time / most * 100}%`
+    track.append(dot)
+  }
+  return make('div', { className: `lane ${kind}` }, make('span', { textContent: who }), track, make('b', { textContent: fine(middle(all)) }), make('span', { className: 'than', textContent: note }))
+}
+
+// The same as a program.
+
+const WORDS = {
+  blood: /\/\/.*|"(?:\\.|[^"\\])*"|\b(?:namespace|pub|fn|let|for|in|if|is|needs|fails)\b|\b[A-Z]\w*|\b[a-z_]\w*(?=\()|\b\d[\d_]*|[^\w\s"]+/g,
+  python: /#.*|"(?:\\.|[^"\\])*"|\b(?:from|import|for|in|if)\b|\b[A-Z]\w*|\b[a-z_]\w*(?=\()|\b\d+|[^\w\s"]+/g,
+}
+function coloured(code, language) {
+  const out = []
+  let last = 0
+  for (const { 0: word, index } of code.matchAll(WORDS[language])) {
+    if (index > last) out.push(code.slice(last, index))
+    last = index + word.length
+    const kind = word[0] === '"' ? 's' : /^[A-Z\d]/.test(word) ? 't' : /^\w/.test(word) ? (code[last] === '(' ? 'f' : 'k') : 'p'
+    out.push(make('span', { className: kind, textContent: word }))
+  }
+  out.push(code.slice(last))
+  return out
+}
+const quoted = text => `'${text.replaceAll("'", `'\\''`)}'`
+function write() {
+  const language = $('p-program').querySelector('[name=language]:checked').value
+  const name = language === 'blood' ? 'main.blood' : 'main.py'
+  $('program').replaceChildren(...coloured(program(chosen())[language], language))
+  $('how').textContent = language === 'blood' ? `Put it in ${name} of a project that has bsoup, and give it a page:` : `Save it as ${name}, run pip install beautifulsoup4, and give it a page:`
+  const run = language === 'blood' ? 'blood run app.main' : 'python3 main.py'
+  let where = $('from').value.trim()
+  if (!/^https?:\/\//i.test(where)) where = /^[\w-]+(\.[\w-]+)+([/:?#]|$)/.test(where) ? `https://${where}` : `https://en.wikipedia.org/wiki/${encodeURIComponent(where.replaceAll(' ', '_'))}`
+  const web = [...source.elements.namedItem('from')].find(input => input.checked).value === 'web'
+  $('command').textContent = web ? `curl --fail --location ${quoted(where)} | ${run}` : `${run} < page.html`
+}
+
+// A link that opens the playground as it is now. What it has is after the #, which browsers don't send.
+
+const PLAIN = { by: 'css', css: '*', tags: '', class: '', attr: '', text: '', without: '', give: 'text', name: 'href', escape: 'minimal' }
+const TABS = ['found', 'times', 'program']
+function link() {
+  const s = chosen(), has = new URLSearchParams()
+  for (const [name, value] of Object.entries(page?.from ?? {})) has.set(name, value)
+  for (const [name, plain] of Object.entries(PLAIN)) {
+    if (s[name] === plain) continue
+    if (name === 'name' && s.give !== 'attr' || name === 'escape' && !/html|pretty/.test(s.give)) continue
+    if (name === 'css' && s.by !== 'css' || ['tags', 'class', 'attr', 'text'].includes(name) && s.by === 'css') continue
+    has.set(name, s[name])
+  }
+  const tab = TABS.find(name => $(`t-${name}`).getAttribute('aria-selected') === 'true')
+  if (tab !== 'found') has.set('tab', tab)
+  return `${location.origin}${location.pathname}#playground?${has}`
+}
+/** Sets the playground to what a link says. False if this address has nothing for it. */
+function follow() {
+  if (!location.hash.startsWith('#playground?')) return false
+  const has = new URLSearchParams(location.hash.slice('#playground?'.length))
+  $('playground').scrollIntoView()
+  for (const [name, plain] of Object.entries(PLAIN)) {
+    const value = has.get(name) ?? plain
+    // A choice that there isn't leaves none, so it becomes the plain one.
+    form[name].value = value
+    if (!form[name].value) form[name].value = plain
+  }
+  if (TABS.includes(has.get('tab'))) $(`t-${has.get('tab')}`).click()
+  const from = name => { source.querySelector(`[name=from][value=${name}]`).checked = true }
+  if (has.has('html')) {
+    from('own')
+    $('own').value = has.get('html')
+    own()
+  } else if (has.has('made')) {
+    from('made')
+    $('size').value = has.get('made')
+    made()
+  } else if (has.has('page')) {
+    from('web')
+    $('from').value = has.get('page')
+    arrange()
+    write()
+    // Whoever wrote the link chose this address. Only our own pages are fetched without a press.
+    if (has.get('page').startsWith(HOME)) web()
+    else {
+      $('sum').textContent = 'This link has a page to get'
+      say('Press “Get the page” to have your browser download it.')
+    }
+  } else {
+    web()
+  }
+  return true
+}
+
+// What the visitor does.
+
+source.onsubmit = event => {
+  event.preventDefault()
+  web()
+}
+source.addEventListener('change', event => {
+  if (event.target.name !== 'from') return
+  say('')
+  arrange()
+  write()
+  if (event.target.value === 'own') {
+    if (!$('own').value) {
+      $('own').value = OWN.menu
+      form.css.value = BEST.menu
+    }
+    own()
+  }
+})
+for (const b of source.querySelectorAll('[data-page]')) b.onclick = () => {
+  $('from').value = b.dataset.page
+  web()
+}
+for (const b of source.querySelectorAll('[data-own]')) b.onclick = () => {
+  $('own').value = OWN[b.dataset.own]
+  form.by.value = 'css'
+  form.css.value = BEST[b.dataset.own]
+  own()
+}
+/** Runs `job` once the typing stops. */
+function pause(job) {
+  let waiting
+  return () => {
+    clearTimeout(waiting)
+    waiting = setTimeout(job, 150)
+  }
+}
+$('own').oninput = pause(own)
+$('from').oninput = write
+$('size').oninput = arrange
+$('make').onclick = made
+$('open').onclick = () => $('file').click()
+$('file').onchange = () => {
+  const file = $('file').files[0]
+  // The way a browser reads it, so that an old page isn't garbled.
+  if (file) open(async () => decode(new Uint8Array(await file.arrayBuffer())), 'Open the file', {})
+  $('file').value = ''
+}
+
+settings.onsubmit = event => {
+  event.preventDefault()
+  search()
+}
+const typed = pause(search)
+settings.addEventListener('input', event => event.target.type === 'text' ? typed() : search())
+for (const b of settings.querySelectorAll('[data-css]')) b.onclick = () => {
+  form.css.value = b.dataset.css
+  search()
+}
+for (const b of settings.querySelectorAll('[data-without]')) b.onclick = () => {
+  // A second press puts it back.
+  form.without.value = form.without.value.trim() === b.dataset.without ? '' : b.dataset.without
+  search()
+}
+
+$('p-program').addEventListener('change', write)
+$('p-times').addEventListener('change', () => {
+  times = undefined
+  show()
+  measure()
+})
+$('race').onclick = race
+// However the tab was reached.
+new MutationObserver(() => measure()).observe($('p-times'), { attributeFilter: ['hidden'] })
+
+/** Copies what `get` gives, and says so on the button. */
+function copies(button, get) {
+  const name = button.textContent
+  let saying
+  button.onclick = async () => {
+    let word = 'Copied'
+    try { await navigator.clipboard.writeText(await get()) } catch { word = 'Can’t copy' }
+    button.textContent = word
+    clearTimeout(saying)
+    saying = setTimeout(() => { button.textContent = name }, 1600)
+  }
+}
+copies($('share'), () => {
+  const to = link()
+  history.replaceState(null, '', to)
+  return to
+})
+copies($('json'), async () => {
+  const got = await ask({ playing: { s: asked(chosen()), all: true } })
+  if (got.problem) throw new Error(got.problem)
+  return JSON.stringify(got.values, null, 2)
+})
+
+addEventListener('hashchange', follow)
+arrange()
+write()
+// The tabs work once the page's own script has run, which is after this one.
+setTimeout(() => {
+  if (follow()) return
+  // Our own page, so nobody else is asked for anything until a button is pressed.
+  new IntersectionObserver(([entry], seen) => {
+    if (!entry.isIntersecting) return
+    seen.disconnect()
+    if (!page && !busy) web()
+  }, { rootMargin: '200px' }).observe($('playground'))
+})

@@ -1,10 +1,15 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run
+# /// script
+# requires-python = "==3.12.5"
+# dependencies = ["beautifulsoup4==4.15.0", "soupsieve==4.1.6"]
+# ///
 """Uses this package from a new project, as the docs say to, and runs every sample in them.
 
-usage: python3 tools/check_docs.py [--network]
+usage: uv run tools/check_docs.py [--network]
 
 --network also runs the program that downloads a page.
-It takes the package from the last commit, so commit first. Needs `blood` and `git`.
+It takes the package from the last commit, so commit first. Needs `blood`, `git` and `node`. uv installs
+the Python and the packages named above, for the programs that the playground writes in Python.
 """
 import html
 import json
@@ -138,9 +143,56 @@ def check_scrape(folder, commit):
     return out + (blood("run", "scrape.main", cwd=folder)[:400] if "--network" in sys.argv else "")
 
 
+# What the playground can be set to: see `program` in site/www/program.js. Each is run in both languages.
+SETTINGS = {"by": "css", "css": "", "tags": "", "class": "", "attr": "", "text": "", "without": "", "give": "text", "name": "", "escape": "minimal"}
+PLAYGROUND = [
+    {"css": "li > a[href]"},
+    {"css": "h2, li", "without": "script, .ad"},
+    {"css": "a[href*='$1\"']", "give": "attr", "name": "href"},
+    {"css": "*", "give": "attr", "name": "class"},
+    {"css": "ul", "give": "html"},
+    {"css": "ul", "give": "html", "escape": "html5", "without": "b"},
+    {"css": "li", "give": "html", "escape": "raw"},
+    {"css": "ul", "give": "pretty"},
+    {"css": "ul", "give": "pretty", "escape": "html"},
+    {"by": "filter", "tags": "h2", "give": "html"},
+    {"by": "filter", "tags": "h1, a", "attr": "href", "give": "attr", "name": "href"},
+    {"by": "filter", "class": "new", "attr": "data-n=2"},
+    {"by": "filter", "text": "Caf\u00e9 $1", "give": "html", "without": "script"},
+]
+PLAYGROUND_PAGE = """<h1>Menu</h1><script>let x = "<b>"</script><h2 class="big new">Caf&eacute; $1</h2><p class=ad>Buy!
+<ul><li class=new data-n=2><a href='/a?b=$1"&amp;c'>Leek <b>&amp; pea</b></a><br><li data-n=3><a href=/x>5 &lt; 6 \u20ac</a></ul><a>none</a>"""
+
+
+def check_playground(folder, commit):
+    """The programs that the playground writes, in Blood and in Python: both have to print the same."""
+    app = new_project(folder, commit)
+    settings = [SETTINGS | chosen for chosen in PLAYGROUND]
+    # Under a name that every version of Node takes for a module.
+    shutil.copy(ROOT / "site/www/program.js", folder / "program.mjs")
+    (folder / "write.mjs").write_text(
+        f"import {{ program }} from './program.mjs'\nconsole.log(JSON.stringify({json.dumps(settings)}.map(program)))\n")
+    written = subprocess.run(["node", "write.mjs"], cwd=folder, capture_output=True, text=True)
+    if written.returncode:
+        sys.exit(f"site/www/program.js failed:\n{written.stderr}")
+    page = PLAYGROUND_PAGE.encode()
+    for i, (chosen, programs) in enumerate(zip(PLAYGROUND, json.loads(written.stdout))):
+        (app / "main.blood").write_text(programs["blood"])
+        (folder / "main.py").write_text(programs["python"])
+        printed = []
+        for command, cwd in (["blood", "run", "app.main"], app), ([sys.executable, "main.py"], folder):
+            run = subprocess.run(command, cwd=cwd, input=page, capture_output=True, env=os.environ | {"PYTHONUTF8": "1"})
+            if run.returncode:
+                sys.exit(f"the playground's program for {chosen} failed:\n{programs}\n{run.stdout.decode()}{run.stderr.decode()}")
+            printed.append(run.stdout.decode())
+        if printed[0] != printed[1] or not printed[0].strip():
+            sys.exit(f"the playground's programs for {chosen} differ:\n{programs}\n{printed}")
+    return f"ok: {len(PLAYGROUND)} programs from the playground print what Python's do"
+
+
 def main():
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    checks = [check_pages, check_fetching, check_tutorial, check_testing, check_scrape]
+    checks = [check_pages, check_fetching, check_tutorial, check_testing, check_scrape, check_playground]
     with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor() as pool:
         for out in [pool.submit(check, Path(d) / check.__name__, commit) for check in checks]:
             print(out.result().strip())

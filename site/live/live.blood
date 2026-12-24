@@ -1,4 +1,5 @@
-/// What site/www/live.js calls: parse a page once, then search it as often as the visitor likes.
+/// What site/www/live.js calls: parse a page once, then search it as often as the visitor likes. The
+/// first half is for the search of the landing page itself, and the second for the playground.
 namespace live
 
 struct State {
@@ -26,18 +27,7 @@ pub fn live_close(handle: u64) -> bool { std.hot.try_box_drop<State>(handle) }
 pub fn live_find(handle: u64, css: [u8]) -> i32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return -1 }
     defer { std.hot.box_put<State>(handle, move s) }
-    s.found = []
-    s.out = ""
-    try {
-        s.found = s.soup.query(std.bytes.to_str(css)?)?
-        s.found.len().to_i32()
-    } catch {
-        bsoup.SelectorError { reason, .. } => {
-            s.out = reason
-            -1
-        }
-        std.Malformed { .. } => -1
-    }
+    find(mut s, css)
 }
 
 /// Writes out the first matches, up to `limit`, and returns how many bytes that is: for each a line
@@ -77,6 +67,158 @@ pub fn live_read(handle: u64, mut out: [u8]) -> u32 {
     let n = std.num.min(bytes.len(), out.len())
     for i in 0..n { out[i] = bytes[i] }
     n.to_u32()
+}
+
+/// How many nodes the page has: tags, text and comments.
+@export("live_nodes")
+pub fn live_nodes(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.soup.descendants(s.soup.root()).len().to_u32()
+}
+
+/// Takes what matches `css` out of the page, and returns how many that were, or -1 like `live_find`.
+@export("live_remove")
+pub fn live_remove(handle: u64, css: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return -1 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let count = find(mut s, css)
+    if count < 0 { return count }
+    for n in s.found { s.soup.decompose(n) }
+    s.found = []
+    count
+}
+
+/// Finds with a `Filter` in place of CSS, and returns what `live_find` does. `wanted` has six fields
+/// with a zero byte between them, each empty when it doesn't matter: tag names with commas between
+/// them, a class, an attribute, "=" if that has to have a value, the value, and the
+/// whole text.
+@export("live_filter")
+pub fn live_filter(handle: u64, wanted: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return -1 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.found = []
+    s.out = ""
+    try {
+        let fields = std.text.split(std.bytes.to_str(wanted)?, "\0")
+        if fields.len() != 6 { return -1 }
+        s.found = s.soup.find_all(s.soup.root(), filter(fields))
+        s.found.len().to_i32()
+    } catch {
+        std.Malformed { .. } => -1
+    }
+}
+
+/// Writes out what a program would take from each match, with a zero byte between them, and returns how
+/// many bytes that is. `how` is one of these, with a zero byte before its second word:
+///   text              the `clean_text`
+///   attr NAME         the attribute, of those that have it
+///   html FORMATTER    the markup
+///   pretty FORMATTER  the same, indented
+/// It stops after `limit` of them, or 8 MB. One longer than `longest` bytes is cut, and ends in "…".
+@export("live_take")
+pub fn live_take(handle: u64, how: [u8], limit: u32, longest: u32) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.out = ""
+    let words = try { std.text.splitn(std.bytes.to_str(how)?, "\0", 2) } catch { std.Malformed { .. } => return 0 }
+    let more = if words.len() == 2 { words[1].clone() } else { "" }
+    // Indenting a page takes the square of its depth.
+    let pretty = words[0] == "pretty" && !is_deeper(s.soup, 500)
+    let out = ""
+    let taken: u64 = 0
+    // What was made, before it was cut: a match can be most of the page, and so can the next.
+    let made: u64 = 0
+    for n in s.found {
+        if taken == limit.to_u64() || made > 8_000_000 { break }
+        let value = if words[0] == "attr" {
+            let .Some(v) = s.soup.attr(n, more) else { continue }
+            v.to_owned()
+        } else if words[0] == "text" {
+            s.soup.clean_text(n)
+        } else if pretty {
+            s.soup.prettify_with(n, formatter(more))
+        } else {
+            s.soup.decode(n, bsoup.DecodeOptions { formatter: formatter(more) })
+        }
+        made += value.len() + 1
+        if taken > 0 { out.push("\0") }
+        // The page may have one of its own.
+        out.push(std.text.replace(cut(value, longest.to_u64()), "\0", "\u{fffd}"))
+        taken += 1
+    }
+    s.out = "$taken\0$out"
+    s.out.len().to_u32()
+}
+
+/// Prints the whole page, and returns how many bytes that is.
+@export("live_print")
+pub fn live_print(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.out = s.soup.to_html(s.soup.root())
+    s.out.len().to_u32()
+}
+
+priv fn find(mut s: State, css: [u8]) -> i32 {
+    s.found = []
+    s.out = ""
+    try {
+        s.found = s.soup.query(std.bytes.to_str(css)?)?
+        s.found.len().to_i32()
+    } catch {
+        bsoup.SelectorError { reason, .. } => {
+            s.out = reason
+            -1
+        }
+        std.Malformed { .. } => -1
+    }
+}
+
+priv fn filter(fields: Vec<str>) -> bsoup.Filter {
+    let names = [name.trim() for name in std.text.split(fields[0], ",") if !name.trim().is_empty()]
+    let f = if names.is_empty() { bsoup.Filter.any() } else { bsoup.Filter.tags(names) }
+    if !fields[1].is_empty() { f = f.with_class(fields[1]) }
+    if !fields[2].is_empty() { f = if fields[3] == "=" { f.with_attr(fields[2], fields[4]) } else { f.having_attr(fields[2]) } }
+    if !fields[5].is_empty() { f = f.with_string(fields[5]) }
+    f
+}
+
+priv fn formatter(name: str) -> bsoup.Formatter {
+    if name == "html" { return bsoup.Formatter.html() }
+    if name == "html5" { return bsoup.Formatter.html5() }
+    if name == "raw" { return bsoup.Formatter.raw() }
+    bsoup.Formatter.minimal()
+}
+
+/// The first `longest` bytes of `text`, or a few less so that no character is halved.
+priv fn cut(text: str, longest: u64) -> str {
+    if text.len() <= longest { return text.clone() }
+    let bytes: [u8] = text
+    let end = longest
+    while end > 0 && bytes[end] & 0xc0 == 0x80 { end -= 1 }
+    "${text[0..end]}…"
+}
+
+/// Whether any tag has more than `most` around it.
+priv fn is_deeper(s: bsoup.Soup, most: u64) -> bool {
+    let depth: u64 = 0
+    let i = s.first_child(s.root())
+    while i is .Some(at) {
+        if s.first_child(at) is .Some(down) {
+            depth += 1
+            if depth > most { return true }
+            i = .Some(down)
+            continue
+        }
+        let up = at
+        while s.next_sibling(up) is .None && depth > 0 {
+            up = s.parent(up) ?? return false
+            depth -= 1
+        }
+        i = s.next_sibling(up)
+    }
+    false
 }
 
 priv fn lines(s: bsoup.Soup, found: Vec<bsoup.Node>, limit: u64) -> str {
@@ -140,4 +282,48 @@ test "finds, shows and refuses" {
     assert live_show(h, 9) > 0
     assert live_close(h) && !live_close(h)
     assert live_parse(std.bytes.of_str("<![nonsense[")) == 0
+}
+
+/// What the last call wrote.
+priv fn written(handle: u64) -> str {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return "" }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.out.clone()
+}
+
+test "takes out, and gives back text, attributes and markup" {
+    let h = live_parse(std.bytes.of_str("<p class=a>Суп <b>1</b><script>x</script><a href=/x>&amp;</a>"))
+    assert live_nodes(h) == 8
+    assert live_remove(h, std.bytes.of_str("script")) == 1 && live_remove(h, std.bytes.of_str("p:nope")) == -1
+    assert live_find(h, std.bytes.of_str("p, a")) == 2
+    assert live_take(h, std.bytes.of_str("text"), 9, 99) > 0
+    assert written(h) == "2\0Суп 1 &\0&"
+    assert live_take(h, std.bytes.of_str("text"), 9, 3) > 0
+    assert written(h) == "2\0С…\0&"
+    assert live_take(h, std.bytes.of_str("attr\0href"), 9, 99) > 0
+    assert written(h) == "1\0/x"
+    assert live_take(h, std.bytes.of_str("html\0raw"), 9, 99) > 0
+    assert written(h) == "2\0<p class=\"a\">Суп <b>1</b><a href=\"/x\">&</a></p>\0<a href=\"/x\">&</a>"
+    assert live_take(h, std.bytes.of_str("pretty\0minimal"), 1, 99) > 0
+    assert written(h).starts_with("1\0<p class=\"a\">\n Суп\n <b>")
+    assert live_print(h) > 0 && live_close(h)
+}
+
+test "finds with a filter" {
+    let h = live_parse(std.bytes.of_str("<h1>Shop</h1><h2 class=x>Pear 2</h2><p class='x y' id=p>Pear"))
+    let cases: Vec<(str, i32)> = [
+        ("h1, h2\0\0\0\0\0", 2), ("\0x\0\0\0", -1), ("\0x\0\0\0\0", 2), ("\0\0id\0\0\0", 1), ("\0\0id\0=\0q\0", 0),
+        ("p\0y\0id\0=\0p\0Pear", 1), ("\0\0\0\0\0Pear 2", 1), ("\0\0\0\0\0pear", 0), ("\0\0\0\0\0", 3),
+    ]
+    for (wanted, count) in cases {
+        assert live_filter(h, std.bytes.of_str(wanted)) == count
+    }
+    assert live_close(h)
+}
+
+test "a very deep page isn't indented" {
+    let h = live_parse(std.bytes.of_str(std.text.repeat("<b>", 20_000)))
+    assert live_find(h, std.bytes.of_str("b:not(b b)")) == 1
+    assert live_take(h, std.bytes.of_str("pretty\0minimal"), 1, 10_000_000) < 200_000
+    assert live_close(h)
 }

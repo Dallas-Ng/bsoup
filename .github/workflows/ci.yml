@@ -92,7 +92,7 @@ jobs:
           - name: upstream (codecs)
             run: uv run tools/upstream.py --suite codecs --jobs 4
           - name: docs
-            run: python3 tools/release.py --check && python3 tools/check_docs.py
+            run: uv run tools/check_docs.py && python3 tools/release.py --check
           - name: site
             run: BLOOD_WASM_LD=$(command -v wasm-ld-18) blood run site.main
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}

@@ -42,7 +42,7 @@ body uses [the template](.github/pull_request_template.md), including when you c
 ```sh
 blood test                      # while you work
 blood check && blood lint       # once, at the end. Not at the same time as blood test
-python3 tools/check_docs.py     # commit first: it installs the last commit in a new project
+uv run tools/check_docs.py      # commit first: it installs the last commit in a new project
 ```
 
 | If you change | Also |

@@ -8,6 +8,9 @@
   two more pages cover testing your own and what to check when a search finds nothing.
 - [Blood versions](https://bsoup.dallasng.me/docs/blood-versions/) lists which versions of Blood bsoup works with. Each new one
   is tested within a day.
+- A [playground](https://bsoup.dallasng.me/#playground) on the landing page. It reads a web page, a file or your own HTML
+  with the settings you choose, times bsoup against your browser, and writes the same thing as a program in Blood
+  and in Python.
 
 ## Changed
 

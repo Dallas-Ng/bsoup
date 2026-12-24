@@ -89,10 +89,11 @@ let complaining
 /** Says what is wrong with a selector, once the typing has stopped: most are wrong until they are whole. */
 function complain(got) {
   clearTimeout(complaining)
-  if (!got.about) return $('got').classList.remove('wrong')
+  const mark = on => { for (const id of ['got', 'settings']) $(id).classList.toggle('wrong', on) }
+  if (!got.about) return mark(false)
   complaining = setTimeout(() => {
     $('got').textContent = got.problem
-    $('got').classList.add('wrong')
+    mark(true)
   }, 600)
 }
 
@@ -122,7 +123,6 @@ const named = ({ from }) => from.html != null ? 'Your HTML' : from.made ? `big t
 /** Shows the parts of the forms that go with what is chosen, and names the choices on the buttons. */
 function arrange() {
   const s = chosen()
-  $('runs-name').textContent = `${runs()}×`
   $('by-name').textContent = s.by === 'css' ? 'CSS' : 'Filter'
   $('b-filter').textContent = described({ ...s, by: 'filter' })
   $('give-name').textContent = { text: 'text', attr: s.name, html: 'HTML', pretty: 'indented' }[s.give] + (s.without ? `, no ${s.without}` : '')
@@ -137,11 +137,12 @@ function arrange() {
 
 /** Shows one part, on a screen too narrow for them all. Elsewhere it changes nothing to look at. */
 function turnTo(part) {
-  const choice = document.querySelector(`[name=pane][value=${part}]`)
-  const leaving = document.activeElement
-  choice.checked = true
+  if (!sheets.matches) return
+  const leaving = document.activeElement, away = $('t-page').getAttribute('aria-selected') === 'true'
+  const tab = part === 'html' ? $('t-page') : $('t-found')
+  if (away !== (part === 'html')) tab.click()
   // What had the focus may be gone, which would send the Tab key back to the top of the page.
-  if (leaving !== document.body && !leaving.offsetParent && choice.offsetParent) choice.focus({ preventScroll: true })
+  if (leaving !== document.body && !leaving.offsetParent) tab.focus({ preventScroll: true })
 }
 
 // Getting a page.
@@ -224,7 +225,7 @@ async function download(where, step) {
   else address = address.replace(/^(?:https?:\/\/)?/i, 'https://')
   // From wherever this page is served, which is another place in the preview.
   if (address.startsWith(HOME)) address = new URL(`./${address.slice(HOME.length)}`, document.baseURI).href
-  loading('Asking for the page')
+  loading('Connecting')
   let answer
   try {
     answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([coming.signal, AbortSignal.timeout(60000)]) })
@@ -339,14 +340,13 @@ async function search() {
     }
     $('many').textContent = ''
     $('results').replaceChildren()
-    $('got').textContent = ''
     times = undefined
     show()
     return
   }
   page.found = got
   const whole = took(page.parsed) + took(got.searched)
-  $('sum').replaceChildren(`${count(got.count)} in `, make('b', { textContent: ms(whole) }))
+  $('sum').replaceChildren(`${count(got.count)} `, make('span', {}, 'in ', make('b', { textContent: ms(whole) })))
   list(got, s)
   if (page.steps && !page.flow) way(got)
   $('way').hidden = !page.flow
@@ -360,9 +360,11 @@ function list(got, s) {
   $('results').replaceChildren(...rows)
   $('results').scrollTop = 0
   $('many').textContent = number(got.count)
-  const some = got.values.length < got.count
-  const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
-  $('got').textContent = `for ${described(s)}${got.removed == null ? '' : `, ignoring ${number(got.removed)}`}${more}`
+  const notes = []
+  if (got.removed) notes.push(`${number(got.removed)} ignored for ${s.without}.`)
+  if (s.give === 'attr' && got.values.length < Math.min(got.count, 100)) notes.push(`${number(got.values.length)} of these have ${s.name}.`)
+  else if (got.values.length && got.values.length < got.count) notes.push(`These are the first ${number(got.values.length)} of ${number(got.count)}. Copy takes them all.`)
+  if (notes.length) $('results').append(make('li', { className: 'more', textContent: notes.join(' ') }))
 }
 
 /** HTML with its names, attributes and values coloured. It stays text. */
@@ -429,7 +431,7 @@ function bar({ name, from, to, ours, kind }, start, whole, later = false) {
   return li
 }
 
-// The race. bsoup's times come by themselves; the browser's hold the tab up, so they wait for a press.
+// The race, which starts when the Speed tab is opened.
 
 let times, racing = false
 const middle = all => {
@@ -437,69 +439,71 @@ const middle = all => {
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
 }
 const fine = n => n < 0.001 ? 'under 0.001\u00a0ms' : `${n < 0.1 ? n.toPrecision(1) : n < 10 ? n.toFixed(n < 1 ? 2 : 1) : number(Math.round(n))}\u00a0ms`
-const runs = () => +$('p-times').querySelector('[name=runs]:checked').value
+const RUNS = 20
 const watching = () => !$('p-times').hidden
 
-/** Times bsoup on this page, if anyone is looking. */
-async function measure() {
-  if (!watching() || !page?.found || racing || times) return
+/** Times bsoup on this page if anyone is looking, and then the browser. A big page holds the tab up, so there the
+ *  browser waits until it is asked for. */
+async function measure(pressed = false) {
+  if (!watching() || !page?.found || racing || times?.theirs || times?.big && !pressed) return
   const mine = turn
   racing = true
-  // Times on show stay until there are new ones.
-  if (!$('times').firstChild) $('fine').textContent = 'Timing bsoup'
-  const got = await ask({ racing: { s: asked(chosen()), runs: runs() } })
-  racing = false
+  try {
+    if (!times) {
+      // Times on show stay until there are new ones.
+      if (!$('times').firstChild) $('fine').textContent = 'Timing bsoup'
+      const got = await ask({ racing: { s: asked(chosen()), runs: RUNS } })
+      if (mine === turn) {
+        if (got.problem) {
+          if (got.lost) page.sent = false
+          $('fine').textContent = got.problem
+          return
+        }
+        times = { ours: got, big: page.html.length > 2e6 }
+        show()
+      }
+    }
+    if (mine === turn && (!times.big || pressed)) {
+      const theirs = await browser(mine)
+      if (mine === turn) {
+        times.theirs = theirs
+        show()
+      }
+    }
+  } finally {
+    racing = false
+  }
   // Something changed in the meantime.
   if (mine !== turn) return measure()
-  if (got.problem) {
-    if (got.lost) page.sent = false
-    $('fine').textContent = got.problem
-    return
-  }
-  times = { ours: got }
-  show()
 }
 
 /** The same jobs with the browser's own parser, on this thread, since a worker has none. */
-async function race() {
-  if ($('race').hasAttribute('aria-disabled') || !page?.found) return
-  $('race').setAttribute('aria-disabled', true)
-  if (!times) measure()
-  while (racing) await idle()
-  if (!times) return $('race').removeAttribute('aria-disabled')
-  const mine = turn, s = chosen(), html = page.html, big = html.length > 2e6
-  racing = true
-  $('fine').textContent = 'Timing your browser. The page may stop for a moment'
+async function browser(mine) {
+  const s = chosen(), html = page.html
   const run = async (job, budget) => {
     const all = []
-    for (const time of timing(job, runs(), big ? 0 : budget)) {
+    for (const time of timing(job, RUNS, times?.big ? 0 : budget)) {
       if (time != null) all.push(time)
       await idle()
+      if (mine !== turn) break
     }
     return all
   }
   const theirs = {}
+  await idle()
+  const parse = () => new DOMParser().parseFromString(html, 'text/html')
+  theirs.read = await run(parse, 800)
+  const parsed = parse(), css = selector(s)
   try {
-    await idle()
-    const parse = () => new DOMParser().parseFromString(html, 'text/html')
-    theirs.read = await run(parse, 1500)
-    const page = parse(), css = selector(s)
-    try {
-      if (css != null) {
-        theirs.count = page.querySelectorAll(css).length
-        theirs.find = await run(() => page.querySelectorAll(css).length, 700)
-      }
-    } catch {
-      // A selector that only Beautiful Soup has.
+    if (css != null) {
+      theirs.count = parsed.querySelectorAll(css).length
+      theirs.find = await run(() => parsed.querySelectorAll(css).length, 400)
     }
-    theirs.print = await run(() => page.documentElement.outerHTML.length, 700)
-  } finally {
-    racing = false
-    $('race').removeAttribute('aria-disabled')
+  } catch {
+    // A selector that only Beautiful Soup has.
   }
-  if (mine !== turn || !times) return measure()
-  times.theirs = theirs
-  show()
+  theirs.print = await run(() => parsed.documentElement.outerHTML.length, 400)
+  return theirs
 }
 /** What the browser would be asked for in place of a filter, if it can be. */
 function selector(s) {
@@ -511,7 +515,6 @@ function selector(s) {
 }
 
 function show() {
-  $('race').hidden = !page?.found
   $('out').classList.toggle('none', !page?.found)
   if (!times) {
     if (!page?.found) {
@@ -534,7 +537,7 @@ function show() {
     return make('section', { className: 'heat' },
       make('h3', { textContent: title }),
       lane('bsoup', 'us', mine, most, speed),
-      ...(other ? [lane('Your browser', '', other, most, than)] : []),
+      ...(other ? [lane('Your browser', '', other, most, than)] : theirs || times.big ? [] : [lane('Your browser', '', null, most, '')]),
       ...(theirs && !other ? [make('p', { className: 'fine', textContent: 'Your browser has no such search.' })] : []))
   }))
   const note = ['Each bar is the median, and each dot is a run.']
@@ -542,19 +545,24 @@ function show() {
   if (theirs?.count != null && theirs.count !== ours.count) note.push(`It finds ${number(theirs.count)}, as it adds and moves tags where bsoup does what Python does.`)
   if (form.without.value.trim()) note.push('This is the whole page, with nothing taken out.')
   $('fine').textContent = note.join(' ')
+  if (times.big && !theirs) $('fine').append(' Your browser would stop for some seconds on a page this big.', make('button', { type: 'button', className: 'plain', textContent: 'Time it anyway', onclick: () => {
+    $('fine').textContent = 'Timing your browser'
+    measure(true)
+  } }))
 }
 const times10 = n => `${n < 10 ? n.toFixed(1) : number(Math.round(n))}x`
 // Bytes for each ms are thousands of bytes a second.
 const rate = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}\u00a0GB/s` : n >= 1e3 ? `${number(Math.round(n / 1e3))}\u00a0MB/s` : `${(n / 1e3).toFixed(1)}\u00a0MB/s`
+/** One line of the chart. Without times yet, it keeps their place. */
 function lane(who, kind, all, most, note) {
-  const track = make('span', { className: 'track' })
-  track.style.setProperty('--of', middle(all) / most)
-  for (const time of all) {
+  const track = make('span', { className: all ? 'track' : 'track wait' })
+  if (all) track.style.setProperty('--of', middle(all) / most)
+  for (const time of all ?? []) {
     const dot = make('i')
     dot.style.left = `${time / most * 100}%`
     track.append(dot)
   }
-  return make('div', { className: `lane ${kind}` }, make('span', { textContent: who }), track, make('b', { textContent: fine(middle(all)) }), make('span', { className: 'than', textContent: note }))
+  return make('div', { className: `lane ${kind}` }, make('span', { textContent: who }), track, make('b', { textContent: all ? fine(middle(all)) : '' }), make('span', { className: 'than', textContent: note }))
 }
 
 // The same as a program.
@@ -600,7 +608,7 @@ function link() {
     if (name === 'css' && s.by !== 'css' || ['tags', 'class', 'attr', 'text'].includes(name) && s.by === 'css') continue
     has.set(name, s[name])
   }
-  const tab = TABS.find(name => $(`t-${name}`).getAttribute('aria-selected') === 'true')
+  const tab = TABS.find(name => $(`t-${name}`).getAttribute('aria-selected') === 'true') ?? 'found'
   if (tab !== 'found') has.set('tab', tab)
   return `${location.origin}${location.pathname}#playground?${has}`
 }
@@ -671,6 +679,9 @@ for (const b of settings.querySelectorAll('[data-css]')) b.onclick = () => {
 // The menus. The browser opens and closes them; this puts them by their buttons, and helps the keyboard.
 
 const sheets = matchMedia('(max-width: 800px)')
+// The page has a tab of its own only there.
+sheets.addEventListener('change', () => { if (!sheets.matches) turnBack() })
+const turnBack = () => { if ($('t-page').getAttribute('aria-selected') === 'true') $('t-found').click() }
 for (const menu of $('playground').querySelectorAll('.menu')) {
   const button = document.querySelector(`[popovertarget=${menu.id}]`)
   menu.addEventListener('beforetoggle', ({ newState }) => {
@@ -702,10 +713,7 @@ for (const menu of $('playground').querySelectorAll('.menu')) {
 addEventListener('scroll', () => {
   if (!sheets.matches) $('playground').querySelector('.menu:popover-open')?.hidePopover()
 }, { passive: true })
-// One press is all there is to do in these. The arrow keys only pass through.
-$('m-runs').addEventListener('click', event => {
-  if (event.detail && event.target.closest('.item')) setTimeout(() => $('m-runs').hidePopover())
-})
+// One press is all there is to do there. The arrow keys only pass through.
 $('m-by').addEventListener('click', event => {
   if (!event.detail || !event.target.closest('.item')) return
   setTimeout(() => {
@@ -750,13 +758,6 @@ settings.addEventListener('input', event => {
   event.target.type === 'text' ? typed() : search()
 })
 $('p-program').addEventListener('change', write)
-$('p-times').addEventListener('change', () => {
-  arrange()
-  times = undefined
-  show()
-  measure()
-})
-$('race').onclick = race
 // However the tab was reached.
 new MutationObserver(() => measure()).observe($('p-times'), { attributeFilter: ['hidden'] })
 

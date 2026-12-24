@@ -774,6 +774,8 @@ def main():
             items.sort(key=lambda x: len(x[0]) + len(str(x[1])))
             for markup, args, want, have in items[:a.show]:
                 print(f"  {op} {markup!r} {args or ''}\n    python {want!r}\n    blood  {have!r}")
+    if not failed:
+        print("ok: bsoup agrees with Beautiful Soup on every case")
     sys.exit(failed)
 
 

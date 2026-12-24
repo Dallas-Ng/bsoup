@@ -255,6 +255,8 @@ def main():
             print("The tables in docs/testing.md are out of date. Run this again with --update.")
     if a.update and not failed:
         LIST.write_text(json.dumps(known, indent=1, ensure_ascii=False) + "\n")
+    if not failed:
+        print("ok: bsoup gives the answers that the tests expect")
     sys.exit(failed)
 
 

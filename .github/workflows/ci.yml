@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # "edited" is for the title.
+    types: [opened, reopened, synchronize, edited]
   # Once a week, more documents than usual, and new ones.
   schedule:
     - cron: "41 6 * * 1"
@@ -22,15 +24,31 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
+  # See CONTRIBUTING.md.
+  title:
+    # Dependabot writes its own titles.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: [^ ].*$'
+          if [[ ! $TITLE =~ $pattern ]]; then
+            echo '::error::The title must look like "type(scope): summary", such as "fix(parser): keep a stray </p>". See CONTRIBUTING.md.'
+            exit 1
+          fi
+          echo "ok: the title follows Conventional Commits"
   check:
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: blood
+          - name: test (Linux)
             run: blood check && blood lint && blood test
-          - name: blood (macOS)
+          - name: test (macOS)
             os: macos-15
             run: blood check && blood lint && blood test
           # The same answers as Beautiful Soup, on random documents.
@@ -70,11 +88,13 @@ jobs:
       - run: ${{ matrix.run }}
         env:
           CASES: ${{ github.event_name == 'schedule' && !inputs.blood && format('--cases 1000000 --seed {0}', github.run_number) || '' }}
-  # The one check that main requires.
+  # The one check that main requires. Only a pull request has a title to check.
   passed:
-    needs: check
+    needs: [title, check]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: '[[ "${{ needs.check.result }}" == success ]]'
+      - run: |
+          echo "title: ${{ needs.title.result }}, check: ${{ needs.check.result }}"
+          [[ "${{ needs.title.result }}" =~ ^(success|skipped)$ && "${{ needs.check.result }}" == success ]]

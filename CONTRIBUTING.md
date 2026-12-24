@@ -44,7 +44,7 @@ request, GitHub runs this and [the comparison with Python](docs/testing.md#on-gi
 
 ### Pull request titles
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and a check enforces it:
+Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and the `title` check enforces it:
 
 ```
 type(scope): summary

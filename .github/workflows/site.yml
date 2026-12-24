@@ -1,6 +1,19 @@
 # Publishes the landing page. Turn on GitHub Pages first, with "GitHub Actions" as its source.
 name: site
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # What tools/build_site.py builds from: the live demo compiles the library too.
+    paths:
+      - site/**
+      - src/**
+      - tools/build_site.py
+      - THIRD-PARTY-NOTICES.md
+      - package.blood
+      - package.lock
+      - workspace.blood
+      - .github/workflows/site.yml
 permissions:
   contents: read
   pages: write
@@ -8,7 +21,7 @@ permissions:
 concurrency: pages
 jobs:
   publish:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
       name: github-pages
@@ -19,8 +32,7 @@ jobs:
           persist-credentials: false
       - uses: anomalyco/blood/.github/actions/setup-blood@37743b769c9addf5c6ed0357caede6d6e8979992 # v0.0.21
       - run: blood pkg fetch
-      - run: brew install lld
-      - run: python3 tools/build_site.py
+      - run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python3 tools/build_site.py
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/site

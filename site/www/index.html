@@ -74,7 +74,8 @@ pre .k { color: var(--red) } pre .s { color: #ecc48d } pre .t { color: #86cbd8 }
 .chips button { min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--soft); font: 500 14px/1 var(--mono); cursor: pointer; transition: border-color .15s, color .15s, transform .16s var(--out) } .chips button:active { transform: scale(.97) }
 .chips button:hover { border-color: var(--edge); color: var(--ink) } .chips [aria-pressed=true] { border-color: var(--mark); color: var(--ink) }
 label { display: block; font-weight: 600; margin-bottom: 8px }
-input[type=text] { width: 100%; height: 56px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); caret-color: var(--mark); font: 400 18px/1.3 var(--mono) }
+input[type=text], .field { width: 100%; height: 56px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); caret-color: var(--mark); font: 400 18px/1.3 var(--mono) }
+.field { padding-right: 150px; line-height: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 input[type=text]:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 
 /* What bsoup found on this page. A heading is marked line by line, around its words: see `ink`. */
@@ -91,7 +92,7 @@ h1 em { position: relative; isolation: isolate; display: inline-block; line-heig
 h1 em.hit { background: none; outline: 0; box-shadow: none; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
 h1 em.hit::after { content: "anything"; content: "anything" / ""; position: absolute; inset: 0; padding: inherit; color: var(--on) }
 
-.bar { position: relative } .bar input { padding-right: 150px !important } .bar .button { position: absolute; top: 8px; right: 8px }
+.bar { position: relative } .bar .button { position: absolute; top: 8px; right: 8px }
 .tally b, .tally i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tally i { font-style: normal } .tally b { color: var(--ink); font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15 }
 .rows { --row: 44px; list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); font: 400 14px/1.45 var(--mono) }
 .rows li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 16px; align-items: center; height: var(--row); border-bottom: 1px solid var(--line) } .rows b { overflow: hidden; text-overflow: ellipsis }
@@ -266,14 +267,14 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
   <div class="wrap row">
     <div class="about tally">
       <p role="status" id="tally"><b>1 match</b><i>on this page</i></p>
-      <p>bsoup searches the page you are reading, inside your browser. Try another selector and see what lights up.</p>
+      <p>bsoup searches the page you are reading, inside your browser. Pick a selector and see what lights up.</p>
     </div>
     <div>
       <div class="bar">
-        <input type="text" id="find" value="h1 em" aria-label="CSS selector to find on this page" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
+        <p class="field" id="find">h1 em</p>
         <button class="button" type="button" id="next">Next match</button>
       </div>
-      <div class="chips">
+      <div class="chips" role="group" aria-label="CSS selectors to find on this page">
             <button type="button" data-find="h1 em">h1 em</button>
             <button type="button" data-find="h2">h2</button>
             <button type="button" data-find="a[href*=docs]">a[href*=docs]</button>
@@ -751,7 +752,7 @@ let hits = [], at = -1, asked = 0, marked = -Infinity, gone = -Infinity, drawing
 
 async function find(css) {
   const mine = ++asked
-  for (const b of document.querySelectorAll('[data-find]')) b.setAttribute('aria-pressed', b.dataset.find === css.trim())
+  for (const b of document.querySelectorAll('[data-find]')) b.setAttribute('aria-pressed', b.dataset.find === css)
   const got = await search({ html: find.sent ? undefined : markup, css, places: true })
   find.sent = !got.lost
   if (mine !== asked) return
@@ -772,7 +773,7 @@ async function find(css) {
   clearTimeout(drawing)
   drawing = setTimeout(() => { for (const tag of tags) tag.classList.remove('fresh') }, 1000)
   const [big, line] = $('tally').children
-  big.textContent = got.problem ? 'Not a selector yet' : count(got.count)
+  big.textContent = got.problem ? 'Can’t search' : count(got.count)
   line.textContent = got.problem ?? `on this page, in ${ms(took(got.searched))}`
   $('found').replaceChildren(...lines((got.rows ?? []).slice(0, 4)))
   $('next').disabled = !hits.length
@@ -813,11 +814,11 @@ function travel() {
   trip.classList.toggle('away', !on)
   if (!on) return
   trip.querySelector('span').textContent = `${number(at + 1)} of ${number(hits.length)}`
-  trip.querySelector('code').textContent = $('find').value.trim()
+  trip.querySelector('code').textContent = $('find').textContent
 }
 function back() {
   $('find').closest('section').scrollIntoView()
-  $('find').focus({ preventScroll: true })
+  document.querySelector('[data-find][aria-pressed=true]').focus({ preventScroll: true })
 }
 {
   const [previous, next, home, clear] = trip.querySelectorAll('button')
@@ -825,8 +826,7 @@ function back() {
   next.onclick = () => go(1)
   home.onclick = back
   clear.onclick = () => {
-    $('find').value = 'h1 em'
-    find('h1 em')
+    pick('h1 em')
   }
 }
 new IntersectionObserver(([entry]) => {
@@ -863,16 +863,11 @@ addEventListener('scroll', () => {
 // A hand on the page ends the journey there.
 for (const kind of ['wheel', 'touchmove']) addEventListener(kind, () => { if (travelling) settle() }, { passive: true })
 
-let finding
-$('find').oninput = () => {
-  clearTimeout(finding)
-  finding = setTimeout(() => find($('find').value), 120)
+function pick(css) {
+  $('find').textContent = css
+  find(css)
 }
-$('find').onkeydown = event => { if (event.key === 'Enter' && hits.length) $('next').click() }
-for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => {
-  $('find').value = b.dataset.find
-  find(b.dataset.find)
-}
+for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => pick(b.dataset.find)
 
 // Scraping another page.
 const ask = scraper()
@@ -1092,7 +1087,7 @@ new IntersectionObserver(([entry], seen) => {
 // The page comes first: bsoup loads once the browser has nothing else to do.
 if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, { once: true }))
 await new Promise(done => (window.requestIdleCallback ?? setTimeout)(done))
-find($('find').value)
+find($('find').textContent)
 </script>
 </body>
 </html>

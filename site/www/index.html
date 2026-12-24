@@ -42,6 +42,7 @@ p { text-wrap: pretty } p a { white-space: nowrap }
 
 nav { display: flex; align-items: center; gap: 28px; padding: 20px 0 }
 nav a { text-decoration: none; font-weight: 550; font-size: 16px; padding: 10px 0 } nav a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
+nav a { white-space: nowrap } @media (max-width: 800px) { .star .far { display: none } }
 nav .star { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; transition: background .15s, transform .16s var(--out) }
 nav .star:hover { text-decoration: none } nav .star:active { transform: scale(.97) }
 .star path { fill: transparent; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; transition: fill .15s, stroke .15s }

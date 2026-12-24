@@ -53,6 +53,20 @@ The page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it 
 `brew install lld`, or name one in `BLOOD_WASM_LD`. The `site` workflow publishes it to GitHub Pages when
 you run it.
 
+## A new version of Blood
+
+Every day the `blood` workflow looks for a new release of Blood. If there is one, it runs all the checks
+on it and opens an issue that says whether they pass. To test the latest again, run the workflow yourself.
+
+To move bsoup to it:
+
+1. Change `toolchain` in `workspace.blood`, and run `blood pkg update`.
+2. Run the checks above, and [the benchmark](docs/benchmarks.md#run-it).
+3. Change the number everywhere else that `git grep` finds the old one, except in the benchmark's results.
+
+GitHub turns a daily workflow off when a repository has had no commits for 60 days. Turn it on again under
+Actions.
+
 ## Release
 
 A release is a tag such as `v0.1.0`, which is what `blood pkg add` takes. To make one, open Actions on

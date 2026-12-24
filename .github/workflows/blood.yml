@@ -1,0 +1,74 @@
+# Tests bsoup on each new version of Blood, and opens an issue with the result.
+name: blood
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  # Tests the latest version again, even if it has an issue.
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: blood
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      # Empty when there is nothing to test.
+      version: ${{ steps.look.outputs.version }}
+      issue: ${{ steps.look.outputs.issue }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ours=$(sed -nE 's/.*toolchain: "([^"]+)".*/\1/p' workspace.blood)
+          latest=$(gh api repos/anomalyco/blood/releases/latest --jq .tag_name)
+          latest=${latest#v}
+          [[ $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $latest"; exit 1; }
+          issue=$(gh issue list --state all --limit 1000 --app github-actions --json number,title \
+            --jq "map(select(.title | startswith(\"Blood $latest: \"))) | .[0].number // empty")
+          echo "bsoup uses Blood $ours, the latest is $latest, and its issue is ${issue:-not open yet}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ $latest == "$ours" || ( -n $issue && $GITHUB_EVENT_NAME == schedule ) ]]; then exit; fi
+          printf 'version=%s\nissue=%s\n' "$latest" "$issue" >> "$GITHUB_OUTPUT"
+  test:
+    needs: look
+    if: needs.look.outputs.version
+    uses: ./.github/workflows/ci.yml
+    with:
+      blood: ${{ needs.look.outputs.version }}
+  tell:
+    needs: [look, test]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.test.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.look.outputs.version }}
+          ISSUE: ${{ needs.look.outputs.issue }}
+          RESULT: ${{ needs.test.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ $RESULT == success ]]; then
+            title="Blood $VERSION: every check passes"
+            next="To move to it, follow [CONTRIBUTING.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#a-new-version-of-blood)."
+          else
+            title="Blood $VERSION: a check fails"
+            next="The run says which. Blood's own notes on what changed: https://github.com/anomalyco/blood/releases/tag/v$VERSION"
+          fi
+          body="$title, at $GITHUB_SHA. [The run]($RUN)"$'\n\n'"$next"
+          if [[ -z $ISSUE ]]; then
+            gh issue create --title "$title" --body "$body"
+          else
+            gh issue edit "$ISSUE" --title "$title"
+            gh issue comment "$ISSUE" --body "$body"
+          fi

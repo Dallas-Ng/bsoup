@@ -3,12 +3,14 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The release workflow runs all of this on the version it is about to publish.
   workflow_call:
     inputs:
+      # From the release workflow: the kind of release it is about to publish.
       bump:
         type: string
-        required: true
+      # From the blood workflow: a version of Blood to use in place of ours.
+      blood:
+        type: string
 permissions:
   contents: read
 jobs:
@@ -24,6 +26,16 @@ jobs:
         with:
           python-version: "3.12.5"
       - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34 # v0.0.19
+        with:
+          version: ${{ inputs.blood }}
+      - name: Take another Blood
+        if: inputs.blood
+        env:
+          BLOOD: ${{ inputs.blood }}
+        run: |
+          perl -pi -e 's/toolchain: "\K[^"]+/$ENV{BLOOD}/' workspace.blood
+          blood pkg update
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "Try Blood $BLOOD"
       - run: python tools/release.py --check
       - name: Take the next version
         if: inputs.bump
@@ -48,4 +60,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34 # v0.0.19
+        with:
+          version: ${{ inputs.blood }}
+      - name: Take another Blood
+        if: inputs.blood
+        env:
+          BLOOD: ${{ inputs.blood }}
+        run: |
+          perl -pi -e 's/toolchain: "\K[^"]+/$ENV{BLOOD}/' workspace.blood
+          blood pkg update
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "Try Blood $BLOOD"
       - run: blood test src examples

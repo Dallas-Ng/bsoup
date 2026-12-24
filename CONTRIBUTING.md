@@ -98,8 +98,12 @@ GitHub, choose `release` and "Run workflow", and say what kind it is:
 
 The workflow writes the new version in every file that names it and runs all the checks on the result.
 Then it pushes that commit with its tag, and publishes the release. If a check fails, nothing is
-published. "Only check" stops before publishing. Run the `site` workflow afterwards, so that the landing
+published. "Only check" stops before publishing. The push also starts the `site` workflow, so that the landing
 page gives the new version too.
+
+`main` only takes pull requests, so the workflow pushes with a deploy key, which the ruleset lets through.
+The private half is the secret `RELEASE_KEY` in the `release` environment. The ruleset lets every deploy
+key with write access through, so don't add another.
 
 Write what changed under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md) as you go. That
 becomes the text of the release, and without it there is no release.

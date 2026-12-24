@@ -4,7 +4,7 @@
 /// Pure Blood: no capabilities and no FFI.
 Package {
     name: "bsoup"
-    version: "0.1.0"
+    version: "0.2.0"
     src: "src"
     deps: [Dep { name: "regex", source: .Blood, caps: [] }]
     caps: []

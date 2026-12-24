@@ -9,7 +9,8 @@ back a tree you can search, edit and print. It reads XML too, such as RSS and At
 - **Fast.** It reads a page [over 100 times faster](#speed) than Beautiful Soup.
 - **No capabilities.** It is written only in Blood, and can't touch your files or the network.
 
-Try it in your browser on the [landing page](https://bsoup.dallasng.me/).
+**[Try it in the playground](https://bsoup.dallasng.me/#playground)**, on a web page or your own HTML. It shows what comes back and how
+fast, races bsoup against your browser, and writes the program for you.
 
 ## Speed
 
@@ -31,7 +32,7 @@ You need Blood 0.0.21, or [another version that works](docs/blood-versions.md). 
 makes one):
 
 ```sh
-blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
+blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup
 ```
 
 Or paste this into your coding agent:
@@ -86,7 +87,7 @@ repository:
 
 ## Status
 
-Version 0.1.0. The API may still change. HTML is read as Python's `html.parser` does, and
+Version 0.2.0. The API may still change. HTML is read as Python's `html.parser` does, and
 [XML](docs/parsing.md#parse-xml) as lxml does. XML that isn't well-formed is an error unless you ask for repairs.
 [Differences](docs/from-python.md#differences) has the whole list.
 

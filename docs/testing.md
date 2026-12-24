@@ -126,12 +126,15 @@ bugs that the comparison has found. They also run the [examples](../examples/REA
 ## The documentation
 
 ```sh
-python3 tools/check_docs.py
+uv run tools/check_docs.py
 ```
 
 This installs your last commit in a new project, then runs the README's program and every sample in the
 documentation pages, the skill and the landing page. It also checks each repair that the landing page
 shows. The samples of one page run as one test, so a page starts by parsing its own document.
+
+The programs that the [playground](https://bsoup.dallasng.me/#playground) writes are run too, in Blood and in
+Python with Beautiful Soup, and have to print the same. That needs Node.js.
 
 ```sh
 blood run site.main -- --docs

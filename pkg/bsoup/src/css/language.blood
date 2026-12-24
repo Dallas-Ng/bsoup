@@ -4,7 +4,7 @@ namespace bsoup
 
 priv fn lang_holds(mut m: Matcher, s: Soup, at: u32, ranges: Vec<str>) -> bool {
     let slot = find_lang(mut m, s, at)
-    let lang = std.text.ascii_lower_str(m.langs[slot])
+    let lang = std.text.ascii_lower_str(m.rare[0].langs[slot])
     if !lang.is_empty() && !is_lang(lang, false) { return false }
     for range in ranges {
         if lang_in_range(std.text.ascii_lower_str(range), lang) { return true }
@@ -52,14 +52,15 @@ priv fn lang_in_range(range: str, lang: str) -> bool {
     true
 }
 
-/// Where in `m.langs` the language of `at` is: from the nearest `lang`, or else a `<meta>`.
+/// Where in `Rare.langs` the language of `at` is: from the nearest `lang`, or else a `<meta>`.
 priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
+    needs_rare(mut m)
     let slot = NOWHERE
     let i = at
     loop {
-        slot = m.lang_of.index_of_opt(i) ?? NOWHERE
+        slot = m.rare[0].lang_of.index_of_opt(i) ?? NOWHERE
         if slot != NOWHERE {
-            slot = m.lang_of.values_view()[slot]
+            slot = m.rare[0].lang_of.values_view()[slot]
             break
         }
         let found: Option<str> = .None
@@ -70,9 +71,9 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
         let up = parent_tag(s, i)
         if found is .None && up == NIL { found = .Some(if s.xml && !named(s, i, "html") { "" } else { meta_lang(s, i) }) }
         if found is .Some(lang) {
-            slot = m.langs.len()
-            m.langs.push(lang.clone())
-            m.lang_of.insert(i, slot)
+            slot = m.rare[0].langs.len()
+            m.rare[0].langs.push(lang.clone())
+            m.rare[0].lang_of.insert(i, slot)
             break
         }
         i = up
@@ -80,7 +81,7 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
     }
     let j = at
     while j != i {
-        m.lang_of.insert(j, slot)
+        m.rare[0].lang_of.insert(j, slot)
         j = parent_tag(s, j)
     }
     slot

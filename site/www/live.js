@@ -1,5 +1,7 @@
 // Runs bsoup in a worker, so that a page of any size leaves the tab free. What is parsed and
 // searched never leaves the visitor's computer.
+import { timing } from './measure.js'
+
 const encode = text => new TextEncoder().encode(text)
 const decoder = new TextDecoder()
 // The page's clock, so that times taken here and there can go on one line.
@@ -63,10 +65,62 @@ function find(css) {
 
 const run = (html, css) => ({ ...parse(html), ...find(css) })
 
+// The playground. It keeps the page as bytes, to read again and again in the race.
+let page
+const look = s => {
+  const bytes = encode(s.css)
+  return lend(bytes, at => wasm.live_find(handle, at, bytes.length))
+}
+
+/** What a program with these settings would take from each match: the first 100, each cut to 2,000 bytes. */
+function take(s) {
+  const [count, ...values] = read(wasm.live_take(handle, s.give === 'html', 100, 2000) >>> 0).split('\0')
+  return +count ? values : []
+}
+
+function play({ html, s }) {
+  let got = {}
+  if (html != null) {
+    page = undefined
+    got = parse(html)
+    page = encode(html)
+  }
+  if (!page) return { problem: 'There is no page yet.', lost: true }
+  const from = now()
+  const count = look(s)
+  got.searched = [from, now()]
+  if (count < 0) return { ...got, problem: read(300) || 'That selector isn’t valid.', about: 'find' }
+  return { ...got, count, values: take(s) }
+}
+
+const measure = (job, runs, budget) => [...timing(job, runs, budget)].filter(took => took != null)
+
+/** Reads, searches and prints the whole page again and again. */
+function race({ s, runs }) {
+  if (!page) return { problem: 'There is no page yet.', lost: true }
+  return lend(page, at => {
+    // The page on show stays as it is.
+    const shown = handle
+    try {
+      const read = measure(() => wasm.live_close(wasm.live_parse(at, page.length)), runs, 1500)
+      handle = wasm.live_parse(at, page.length)
+      const count = look(s)
+      const find = count < 0 ? [] : measure(() => look(s), runs, 700)
+      const print = measure(() => wasm.live_print(handle), runs, 700)
+      return { read, find, print, count }
+    } finally {
+      if (handle !== shown) wasm.live_close(handle)
+      handle = shown
+    }
+  })
+}
+
 const ready = start()
-onmessage = async ({ data: { id, html, css, places } }) => {
+onmessage = async ({ data: { id, html, css, places, playing, racing } }) => {
   try {
     await ready
+    if (playing) return postMessage({ id, ...play(playing) })
+    if (racing) return postMessage({ id, ...race(racing) })
     // Only asked to get ready.
     if (css == null) return postMessage({ id })
     const got = html == null ? find(css) : run(html, css)

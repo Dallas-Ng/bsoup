@@ -1,4 +1,5 @@
-/// What site/www/live.js calls: parse a page once, then search it as often as the visitor likes.
+/// What site/www/live.js calls: parse a page once, then search it as often as the visitor likes. The
+/// first half is for the search of the landing page itself, and the second for the playground.
 namespace live
 
 struct State {
@@ -26,18 +27,7 @@ pub fn live_close(handle: u64) -> bool { std.hot.try_box_drop<State>(handle) }
 pub fn live_find(handle: u64, css: [u8]) -> i32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return -1 }
     defer { std.hot.box_put<State>(handle, move s) }
-    s.found = []
-    s.out = ""
-    try {
-        s.found = s.soup.query(std.bytes.to_str(css)?)?
-        s.found.len().to_i32()
-    } catch {
-        bsoup.SelectorError { reason, .. } => {
-            s.out = reason
-            -1
-        }
-        std.Malformed { .. } => -1
-    }
+    find(mut s, css)
 }
 
 /// Writes out the first matches, up to `limit`, and returns how many bytes that is: for each a line
@@ -77,6 +67,63 @@ pub fn live_read(handle: u64, mut out: [u8]) -> u32 {
     let n = std.num.min(bytes.len(), out.len())
     for i in 0..n { out[i] = bytes[i] }
     n.to_u32()
+}
+
+/// Writes out how many matches there are here, then each one with a zero byte before it: its markup, or its
+/// `clean_text`. Returns how many bytes that is. It stops after `limit` of them, or 8 MB. One longer than
+/// `longest` bytes is cut, and ends in "…".
+@export("live_take")
+pub fn live_take(handle: u64, markup: bool, limit: u32, longest: u32) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let out = ""
+    let taken: u64 = 0
+    // What was made, before it was cut: a match can be most of the page, and so can the next.
+    let made: u64 = 0
+    for n in s.found {
+        if taken == limit.to_u64() || made > 8_000_000 { break }
+        let value = if markup { s.soup.to_html(n) } else { s.soup.clean_text(n) }
+        made += value.len() + 1
+        if taken > 0 { out.push("\0") }
+        // The page may have one of its own.
+        out.push(std.text.replace(cut(value, longest.to_u64()), "\0", "\u{fffd}"))
+        taken += 1
+    }
+    s.out = "$taken\0$out"
+    s.out.len().to_u32()
+}
+
+/// Prints the whole page, and returns how many bytes that is.
+@export("live_print")
+pub fn live_print(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.out = s.soup.to_html(s.soup.root())
+    s.out.len().to_u32()
+}
+
+priv fn find(mut s: State, css: [u8]) -> i32 {
+    s.found = []
+    s.out = ""
+    try {
+        s.found = s.soup.query(std.bytes.to_str(css)?)?
+        s.found.len().to_i32()
+    } catch {
+        bsoup.SelectorError { reason, .. } => {
+            s.out = reason
+            -1
+        }
+        std.Malformed { .. } => -1
+    }
+}
+
+/// The first `longest` bytes of `text`, or a few less so that no character is halved.
+priv fn cut(text: str, longest: u64) -> str {
+    if text.len() <= longest { return text.clone() }
+    let bytes: [u8] = text
+    let end = longest
+    while end > 0 && bytes[end] & 0xc0 == 0x80 { end -= 1 }
+    "${text[0..end]}…"
 }
 
 priv fn lines(s: bsoup.Soup, found: Vec<bsoup.Node>, limit: u64) -> str {
@@ -140,4 +187,23 @@ test "finds, shows and refuses" {
     assert live_show(h, 9) > 0
     assert live_close(h) && !live_close(h)
     assert live_parse(std.bytes.of_str("<![nonsense[")) == 0
+}
+
+/// What the last call wrote.
+priv fn written(handle: u64) -> str {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return "" }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.out.clone()
+}
+
+test "gives back text and markup" {
+    let h = live_parse(std.bytes.of_str("<p class=a>Суп <b>1</b><a href=/x>&amp;</a>"))
+    assert live_find(h, std.bytes.of_str("p, a")) == 2
+    assert live_take(h, false, 9, 99) > 0
+    assert written(h) == "2\0Суп 1 &\0&"
+    assert live_take(h, false, 9, 3) > 0
+    assert written(h) == "2\0С…\0&"
+    assert live_take(h, true, 1, 99) > 0
+    assert written(h) == "1\0<p class=\"a\">Суп <b>1</b><a href=\"/x\">&amp;</a></p>"
+    assert live_print(h) > 0 && live_close(h)
 }

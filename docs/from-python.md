@@ -184,7 +184,8 @@ tested](testing.md) says how the two are compared.
   may have.
 - `UnicodeDammit`'s `user_encodings`, and `EntitySubstitution`'s `substitute_xml_containing_entities`.
 - The parser options `multi_valued_attributes`, `string_containers`, `element_classes` and
-  `store_line_numbers`. Lists such as `class` are always split, and parsed tags always know their line.
+  `store_line_numbers`. In HTML, lists such as `class` are always split, and parsed tags
+  always know their line.
 - Functions as formatters, in a `Filter` or for repeated attributes, and a formatter's `attributes`. A
   search can use a function, with `find_where`.
 - `encode` with another `errors` than `xmlcharrefreplace`.

@@ -83,11 +83,12 @@ priv struct Compound {
     texts: Vec<TextTest> = []
     langs: Vec<Vec<str>> = []
     checks: u32 = 0
-    // Whether only the tag, the ids, the classes and the attributes have to be right.
-    plain: bool = false
+    // Whether only the tag, the ids, the classes, the attributes and the compound before this one have to
+    // be right.
+    simple: bool = false
     // Whether only the tag and the compound before this one have to be right.
     bare: bool = false
-    // The compound before this one, if any, and how it is reached.
+    // The compound before this one, if any (there is never more than one), and how it is reached.
     related: Vec<Compound> = []
     relation: Relation = .Itself
     // How many steps deep matching this can go, itself included.

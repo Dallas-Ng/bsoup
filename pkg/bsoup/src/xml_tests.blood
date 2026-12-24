@@ -189,6 +189,10 @@ test "a selector goes by namespace and case in XML" {
     let svg = Soup.parse_xml("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><a xlink:href='/1'/><a href='/2'/><input checked=''/></svg>")?
     assert svg.select(svg.root(), "[xlink|href]")?.len() == 1 && svg.select(svg.root(), "[href]")?.len() == 1
     assert svg.select(svg.root(), "[*|href]")?.len() == 2
+    // A parent counts only in the right namespace.
+    let html: Map<str, str> = Map.new()
+    html.insert("", "http://www.w3.org/1999/xhtml")
+    assert Selector.compile_with("*|svg > a, svg > *|a", html)?.select(svg, svg.root()).is_empty()
     // Only a tag of HTML can be checked.
     assert svg.select(svg.root(), ":checked")?.is_empty()
     let page = Soup.parse_xml("<html xmlns='http://www.w3.org/1999/xhtml'><input type='checkbox' checked=''/></html>")?

@@ -48,6 +48,7 @@ assert s.select(menu, ":scope > li")?.len() == 3
 ## Syntax
 
 Everything that Soup Sieve supports for HTML works.
+[Try them on a menu like this one](https://bsoup.dallasng.me/#playground?html=%3Cnav+id%3Dtop%3E%3Ca+href%3D%2F+class%3Dhome%3EHome%3C%2Fa%3E%3C%2Fnav%3E%0A%3Cul+class%3D%22menu+today%22%3E%0A++%3Cli+data-price%3D4%3E%3Ca+href%3D%2Fleek.pdf%3ELeek%3C%2Fa%3E+%3Cem%3Enew%3C%2Fem%3E%3C%2Fli%3E%0A++%3Cli+data-price%3D6%3E%3Ca+href%3Dhttps%3A%2F%2Fexample.com%2Fpea%3EPea%3C%2Fa%3E%3C%2Fli%3E%0A++%3Cli+class%3Doff%3EOnion%3C%2Fli%3E%0A%3C%2Ful%3E&css=li%3Ahas%28%3E+em%29+a), in your browser.
 
 | Selector | Matches |
 | --- | --- |

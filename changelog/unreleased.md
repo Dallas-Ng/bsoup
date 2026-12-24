@@ -18,3 +18,8 @@
   On the pages of [the benchmark](https://bsoup.dallasng.me/docs/benchmarks/), parsing is about 1.4 times as
   fast as before, printing 1.6 times, `prettify` 1.2 times, collecting text 1.3 to 1.7 times, and jobs made
   of many small searches 1.4 to 1.8 times.
+
+## Fixed
+
+- A page whose first attribute had a name made up for the purpose could crash the parser. It now reads such a
+  name like any other.

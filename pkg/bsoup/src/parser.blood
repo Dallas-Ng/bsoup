@@ -452,7 +452,8 @@ priv struct Parser {
 @derive(Copy)
 priv struct Word {
     word: u64 = 0
-    id: u32 = 0
+    // `NIL` in an empty place, since `long_word` can be 0 too.
+    id: u32 = NIL
 }
 
 /// Remembers a name that has just been looked up.

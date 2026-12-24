@@ -810,6 +810,15 @@ test "the entities known without a search are those of the table" {
     assert quick == 14
 }
 
+test "a long attribute name that looks like an empty place is read like any other" {
+    let name = "sok^r5]?g7_onhg-"
+    assert long_word(name, 0, name.len()) == 0
+    // The second tag and what follows it get the first attribute of the page to the quick path.
+    let page = "<p>a</p><p $name=\"v\">b</p><p $name=\"w\">c</p>${std.text.repeat("<i>x</i>", 30)}"
+    let s = Soup.parse(page)?
+    assert s.to_html(s.root()) == page
+}
+
 test "tags and attributes read alike the first time, again, and near the end of the page" {
     // The first eight bytes of a name, and whether it was seen before, decide how it is read. So does
     // how much of the page is left.

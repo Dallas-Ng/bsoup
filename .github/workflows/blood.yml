@@ -1,74 +1,120 @@
-# Tests bsoup on each new version of Blood, and opens an issue with the result.
+# Tests bsoup on each new version of Blood. Writes the result in docs/blood-versions.md, and in an issue.
 name: blood
 on:
   schedule:
     - cron: "17 6 * * *"
-  # Tests the latest version again, even if it has an issue.
   workflow_dispatch:
+    inputs:
+      version:
+        description: A version to test again, such as 0.0.22. Empty for every pending one
+        type: string
 permissions:
   contents: read
 concurrency: blood
 jobs:
+  # Adds new versions to the page as pending. If a run stops halfway they stay so, and the next one takes them.
   look:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
+    # Has the key that can push to main. The jobs that run Blood don't get it.
+    environment: release
     outputs:
-      # Empty when there is nothing to test.
-      version: ${{ steps.look.outputs.version }}
-      issue: ${{ steps.look.outputs.issue }}
+      # A list, as JSON.
+      versions: ${{ steps.look.outputs.versions }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          persist-credentials: false
+          ref: main
+          ssh-key: ${{ secrets.RELEASE_KEY }}
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
-          ours=$(sed -nE 's/.*toolchain: "([^"]+)".*/\1/p' workspace.blood)
-          latest=$(gh api repos/anomalyco/blood/releases/latest --jq .tag_name)
-          latest=${latest#v}
-          [[ $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $latest"; exit 1; }
-          issue=$(gh issue list --state all --limit 1000 --app github-actions --json number,title \
-            --jq "map(select(.title | startswith(\"Blood $latest: \"))) | .[0].number // empty")
-          echo "bsoup uses Blood $ours, the latest is $latest, and its issue is ${issue:-not open yet}" >> "$GITHUB_STEP_SUMMARY"
-          if [[ $latest == "$ours" || ( -n $issue && $GITHUB_EVENT_NAME == schedule ) ]]; then exit; fi
-          printf 'version=%s\nissue=%s\n' "$latest" "$issue" >> "$GITHUB_OUTPUT"
+          versions=$(python3 tools/blood_versions.py --look ${VERSION:+"$VERSION"})
+          echo "To test: $versions" >> "$GITHUB_STEP_SUMMARY"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          if git diff --quiet; then exit; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "docs: list new versions of Blood as pending"
+          git push origin HEAD:refs/heads/main
   check:
+    # The next job finds the results by this name.
+    name: Blood ${{ matrix.version }}
     needs: look
-    if: needs.look.outputs.version
+    if: needs.look.outputs.versions != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.look.outputs.versions) }}
     uses: ./.github/workflows/ci.yml
     with:
-      blood: ${{ needs.look.outputs.version }}
+      blood: ${{ matrix.version }}
   tell:
     needs: [look, check]
     if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.check.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment: release
     permissions:
+      actions: read
+      contents: read
       issues: write
     steps:
+      # main as it is now, with the pending versions.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          ssh-key: ${{ secrets.RELEASE_KEY }}
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.look.outputs.version }}
-          ISSUE: ${{ needs.look.outputs.issue }}
-          RESULT: ${{ needs.check.result }}
+          VERSIONS: ${{ needs.look.outputs.versions }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [[ $RESULT == success ]]; then
-            title="Blood $VERSION: every check passes"
-            next="To move to it, follow [CONTRIBUTING.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#a-new-version-of-blood)."
-          else
-            title="Blood $VERSION: a check fails"
-            next="The run says which. Blood's own notes on what changed: https://github.com/anomalyco/blood/releases/tag/v$VERSION"
+          # The "passed" job of ci.yml, for each version.
+          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | endswith(" / passed")) | "\(.name) \(.conclusion)"' > "$RUNNER_TEMP/results"
+          cat "$RUNNER_TEMP/results"
+          works=() fails=()
+          for version in $(jq -r '.[]' <<< "$VERSIONS"); do
+            if grep -qxF "Blood $version / passed success" "$RUNNER_TEMP/results"; then
+              works+=("$version")
+              python3 tools/blood_versions.py --record "$version" works "$GITHUB_SHA" "$RUN"
+            elif grep -qxF "Blood $version / passed failure" "$RUNNER_TEMP/results"; then
+              fails+=("$version")
+              python3 tools/blood_versions.py --record "$version" fails "$GITHUB_SHA" "$RUN"
+            else
+              echo "::warning::Blood $version has no result, so it stays pending"
+            fi
+          done
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "docs: record the test of Blood ${works[*]} ${fails[*]}"
+            git push origin HEAD:refs/heads/main
           fi
-          body="$title, at $GITHUB_SHA. [The run]($RUN)"$'\n\n'"$next"
-          if [[ -z $ISSUE ]]; then
-            gh issue create --title "$title" --body "$body"
-          else
-            gh issue edit "$ISSUE" --title "$title"
-            gh issue comment "$ISSUE" --body "$body"
-          fi
+
+          # An issue for each version, which a later test of it adds to.
+          tell() {
+            local title="Blood $1: $2" body issue
+            body="$title, at $GITHUB_SHA. [The run]($RUN)"$'\n\n'"$3"
+            issue=$(gh issue list --state all --limit 1000 --app github-actions --json number,title \
+              --jq "map(select(.title | startswith(\"Blood $1: \"))) | .[0].number // empty")
+            if [[ -z $issue ]]; then
+              gh issue create --title "$title" --body "$body"
+            else
+              gh issue edit "$issue" --title "$title"
+              gh issue comment "$issue" --body "$body"
+            fi
+          }
+          for version in "${works[@]}"; do
+            tell "$version" "every check passes" \
+              "To move to it, follow [CONTRIBUTING.md](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md#a-new-version-of-blood)."
+          done
+          for version in "${fails[@]}"; do
+            tell "$version" "a check fails" \
+              "The run says which. Blood's own notes on what changed: https://github.com/anomalyco/blood/releases/tag/v$version"
+          done

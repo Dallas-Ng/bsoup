@@ -22,6 +22,7 @@ each kind of change. They are the same for people and for agents.
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
 | `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
+| `blood_versions.py` | Writes [which versions of Blood work](docs/blood-versions.md). The `blood` workflow runs it |
 | `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 
 ## Set up
@@ -82,14 +83,35 @@ Write links in full, since the text is also shown on GitHub's releases page. Lea
 
 ## A new version of Blood
 
-Every day the `blood` workflow looks for a new release of Blood. If there is one, it runs all the checks
-on it and opens an issue that says whether they pass. To test the latest again, run the workflow yourself.
+Every day the `blood` workflow looks for new releases of Blood. It lists each one in
+[Blood versions](docs/blood-versions.md) as pending, runs all the checks on it, writes the result there and
+opens an issue with it. If a run stops halfway, the version stays pending until the next one.
+
+To start it yourself, open Actions on GitHub, choose `blood` and "Run workflow". Name a version to test it
+again, such as one that failed before a fix, or leave it empty for those that are pending. Like
+[a release](#release), it pushes to `main` with the deploy key.
+
+To test a version by hand, install it and put it first in your `PATH`, since some checks start `blood` a second
+time and would get your default version:
+
+```sh
+blood toolchain install 0.0.22
+export PATH="$HOME/.blood/toolchains/v0.0.22:$PATH"
+```
+
+Then change `toolchain` in `workspace.blood`, run `blood pkg update`, commit, and run
+[every check](docs/testing.md). Write the result down with the commit of bsoup that you tested:
+
+```sh
+python3 tools/blood_versions.py --record 0.0.22 works $(git rev-parse main)
+```
 
 To move bsoup to it:
 
 1. Change `toolchain` in `workspace.blood`, and run `blood pkg update`.
 2. Run the checks above, and [the benchmark](docs/benchmarks.md#run-it).
-3. Change the number everywhere else that `git grep` finds the old one, except in the benchmark's results.
+3. Change the number everywhere else that `git grep` finds the old one, except in the benchmark's results and
+   `docs/blood-versions.md`.
 
 GitHub turns a daily workflow off when a repository has had no commits for 60 days. Turn it on again under
 Actions.

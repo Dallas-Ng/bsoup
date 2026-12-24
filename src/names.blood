@@ -104,12 +104,7 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
 priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.tag_names, name)
     if id != NIL { return id }
-    let mark = s.pool.len().to_u32()
-    s.pool.push("<")
-    s.pool.push(name)
-    s.pool.push("></")
-    s.pool.push(name)
-    s.pool.push(">")
+    let mark = add_mark(mut s, name)
     if std.text.eq_ignore_ascii_case(name, "template") { s.tag_names.has_template = true }
     s.tags.push(TagInfo {
         mark
@@ -119,6 +114,17 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
         is_template: std.text.eq_ignore_ascii_case(name, "template"),
     })
     add_name(mut s.tag_names, name)
+}
+
+/// Adds `<name></name>` to `Soup.pool`, ready to print, and returns where it is.
+priv fn add_mark(mut s: Soup, name: view str) -> u32 {
+    let mark = s.pool.len().to_u32()
+    s.pool.push("<")
+    s.pool.push(name)
+    s.pool.push("></")
+    s.pool.push(name)
+    s.pool.push(">")
+    mark
 }
 
 /// The same for an attribute name.

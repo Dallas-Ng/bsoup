@@ -94,6 +94,11 @@ jobs:
           pip install --quiet beautifulsoup4==4.15.0 soupsieve==4.1.6
           if [[ $WEEKLY == true ]]; then more="--cases 1000000 --seed $GITHUB_RUN_NUMBER"; fi
           python tools/conformance.py --jobs "$(nproc)" ${more:-}
+      - name: Run Beautiful Soup's and Soup Sieve's own tests
+        if: runner.os == 'Linux'
+        run: |
+          pip install --quiet pytest==9.2.0 lxml==6.2.1 html5lib==1.1
+          python tools/upstream.py --jobs "$(nproc)"
   docs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'

@@ -81,6 +81,9 @@ says how the two are compared.
 - Regular expressions use the syntax of Blood's `regex` package.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - The document's `next_element` is its first child. In Python it is `None`.
+- The document's first child has no `previous_element`. In Python an edit can give it the document.
+- When every encoding it could try is excluded, bsoup reads the bytes as UTF-8 and replaces what it can't
+  read. Beautiful Soup rejects the markup.
 - An edit that would put a node inside itself, or use a decomposed node, fails and changes nothing.
 - `replace_with` and `insert_after` keep several nodes in order in a few cases where Beautiful Soup
   misplaces them.

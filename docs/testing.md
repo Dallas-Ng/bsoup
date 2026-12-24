@@ -39,6 +39,31 @@ Use Python 3.12.5 if you want every case to agree. Other releases read a few bro
 | `edit` | Makes a run of random changes | The whole tree afterwards, and the last node taken out |
 | `bytes` | Reads and writes documents in many encodings, some of them damaged | The encoding it detects, the text, and the bytes it writes |
 
+## Beautiful Soup's and Soup Sieve's own tests
+
+[`tools/upstream.py`](../tools/upstream.py) downloads the tests that both projects wrote for themselves,
+and runs them unmodified on the real libraries. While a test runs, a
+[recorder](../tools/upstream/recorder.py) writes down every call it makes on a document, and what Python
+answered. bsoup then gets the same calls in the same order, and the test fails unless every answer is the
+same. After a parse and after every edit, the answer is the whole tree: each node's place, name,
+attributes and text, and the nodes it links to.
+
+```sh
+.venv/bin/pip install pytest==9.2.0 lxml==6.2.1 html5lib==1.1
+.venv/bin/python tools/upstream.py
+```
+
+| Option | What it does |
+| --- | --- |
+| `--suite bs4` | Runs one project's tests: `bs4` or `soupsieve` |
+| `-k decompose` | Runs the tests with this in their name |
+| `--update` | Writes the list of what is left out again |
+
+Some tests ask for what bsoup can't be asked, such as a search with a Python function, XML, or how a
+Python class behaves. [`left_out.json`](../tools/upstream/left_out.json) names every test that was not
+compared, or only in part, with the reason. The script fails if what it left out isn't what the list says,
+so a test can't drop out unnoticed.
+
 ## Tests in Blood
 
 ```sh
@@ -73,6 +98,8 @@ as this page, skips them all. The `changes` job in `ci.yml` has the list.
 
 - Random documents find a lot, but not everything. If a page breaks bsoup, please
   [open an issue](https://github.com/dallas-ng/bsoup/issues) with it.
-- Beautiful Soup's own test suite has not been run against bsoup.
+- Part of Beautiful Soup's and Soup Sieve's own tests doesn't apply to bsoup. The list of
+  [what is left out](../tools/upstream/left_out.json) says which, and why.
+- Both comparisons show that bsoup does as Python does, not that Python is right.
 - Some things differ on purpose, and the comparison leaves them out. They are
   [listed here](from-python.md#differences).

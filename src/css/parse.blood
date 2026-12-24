@@ -275,7 +275,6 @@ priv fn parse_tag(mut c: ListContext, src: str, i: u64, ns: Map<str, str>) -> u6
         let prefix = css_unescape(src, i, bar)
         // Only a tag outside HTML would match these.
         elsewhere = prefix != "*" && (prefix.is_empty() || ns.get_cloned_str(prefix) != .Some(XHTML))
-        if c.usage is .Definition { .. } { elsewhere = !(prefix == "html" || prefix == "*") }
         from = bar + 1
         to = if peek(src, from) == '*' { from + 1 } else { ident_end(src, from) }
     } else if ns.get_cloned_str("") is .Some(uri) {
@@ -414,6 +413,9 @@ priv fn parse_nth(mut sel: Compound, src: str, name: str, i: u64, at: u64, mut i
     .Opens { usage: .Strict, on_close: .AddNth { a, b, from_end }, end: skip_css_space(src, after) }
 }
 
+/// The most digits that Python turns into a number. Soup Sieve calls more a syntax error.
+priv const MAX_DIGITS: u64 = 4300
+
 /// Reads `even`, `odd`, `3`, `n`, `-n+3` or `2n + 1` at `i`: `a`, `b`, and the offset after it.
 priv fn nth_at(src: str, i: u64) -> Option<(i64, i64, u64)> {
     if fold_at(src, i, "even") { return .Some((2, 0, i + 4)) }
@@ -422,6 +424,7 @@ priv fn nth_at(src: str, i: u64) -> Option<(i64, i64, u64)> {
     let minus = peek(src, at) == '-'
     if minus || peek(src, at) == '+' { at += 1 }
     let to = digits_end(src, at, false)
+    if to - at > MAX_DIGITS { return .None }
     let n = nth_number(src[at..to], minus)
     if std.text.ascii_lower(peek(src, to)) != 'n' {
         return if to == at { .None } else { .Some((0, n, to)) }
@@ -432,6 +435,7 @@ priv fn nth_at(src: str, i: u64) -> Option<(i64, i64, u64)> {
     if peek(src, sign) == '+' || peek(src, sign) == '-' {
         let from = skip_css_space(src, sign + 1)
         let stop = digits_end(src, from, false)
+        if stop - from > MAX_DIGITS { return .None }
         if stop > from { return .Some((a, nth_number(src[from..stop], peek(src, sign) == '-'), stop)) }
     }
     .Some((a, 0, end))
@@ -473,7 +477,10 @@ priv fn parse_pseudo(mut sel: Compound, name: str, at: u64, mut ids: u64, mut bu
         _ => {
             let (text, checks) = pseudo_definition(name)
             if text.is_empty() { fail SelectorError { at, reason: "unknown pseudo-class :$name" } }
-            sel.lists.push(parse_selectors(text, .Definition { checks }, Map.new(), mut ids, mut budget)?)
+            // Lists inside the definition use the prefix too.
+            let ns: Map<str, str> = Map.new()
+            ns.insert("html", XHTML.clone())
+            sel.lists.push(parse_selectors(text, .Definition { checks }, ns, mut ids, mut budget)?)
         }
     }
 }

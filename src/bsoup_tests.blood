@@ -144,8 +144,18 @@ test "searching one tag finds the same as searching the document" {
     assert ids(s, s.select(inner, "p:-soup-contains(k):not(:has(i))")?) == "y y"
 }
 
+test "ranges in a datalist are neither in nor out of range" {
+    let s = Soup.parse("<datalist><input id=a type=range><input id=b type=range min=9 max=1></datalist><input id=c type=range><input id=d type=range min=9 max=1>")?
+    assert ids(s, s.query(":in-range")?) == "c"
+    assert ids(s, s.query(":out-of-range")?) == "d"
+}
+
+test "numbers as long as Python reads are fine" {
+    let _ = Selector.compile("a:nth-child(${std.text.repeat("1", 4300)}n+${std.text.repeat("1", 4300)})")?
+}
+
 test "says where a selector is wrong" {
-    for bad in ["", "a >", "a,", "a[", "a:nope", ":is(a", "a)", "::before", "a:nth-child(x)", ".1a", "${std.text.repeat("i ", 8000)}i"] {
+    for bad in ["", "a >", "a,", "a[", "a:nope", ":is(a", "a)", "::before", "a:nth-child(x)", "a:nth-child(${std.text.repeat("1", 4301)})", "a:nth-child(n+${std.text.repeat("1", 4301)})", ".1a", "${std.text.repeat("i ", 8000)}i"] {
         assert (try { let _ = Selector.compile(bad)?; false } catch { SelectorError { .. } => true })
     }
     let at = try { let _ = Selector.compile("div p:nope")?; 0 } catch { SelectorError { at, .. } => at }
@@ -411,6 +421,29 @@ test "searches of a long page agree with asking one tag at a time" {
     }
 }
 
+test "searches of a long page agree after a few edits" {
+    // So few that the page still goes by the numbers of its tags, and skips the holes.
+    let row = "<div class=a id=x><p>t<a href=/>1</a></p><h2 lang=en>t</h2></div>"
+    let selectors = ["a", "p", "div > p > a", "h2[lang]", "p + h2", ".a", "#x", ":lang(en)", "h2:first-child", "a:empty", "[data-k]", ":-soup-contains(t)"]
+    for step in 0..4u64 {
+        let s = Soup.parse(std.text.repeat(row, 200))?
+        for at in [3u64, 70, 71, 150] {
+            if step > 0 { s.extract(s.find_all_tags(s.root(), "p")[at]) }
+        }
+        let odd = s.find_all_tags(s.root(), "h2")[100]
+        if step == 2 { s.set_name(odd, "Odd") }
+        if step == 3 { s.set_attr(odd, "Data-K", "1") }
+        for css in selectors {
+            let sel = Selector.compile(css)?
+            assert sel.select(s, s.root()) == [n for n in s.descendants(s.root()) if sel.matches(s, n)]
+        }
+        for name in ["a", "p", "h2", "div"] {
+            let f = Filter.tag(name)
+            assert s.find_all(s.root(), f) == [n for n in s.descendants(s.root()) if f.matches(s, n)]
+        }
+    }
+}
+
 test "searches only as deep as :scope says" {
     let s = Soup.parse("<ul id=u><li id=a><b id=b><li id=c></li></b></li><li id=d></li></ul>")?
     let u = got(s.find_tag(s.root(), "ul"))?
@@ -657,6 +690,21 @@ test "tags and attributes read alike the first time, again, and near the end of 
         let twice = Soup.parse("$tag$end$tag$end$after")?
         assert twice.to_html(twice.root()) == "$html$html$after"
     }
+}
+
+test "tags with an odd name print it, not some of the page" {
+    let s = Soup.parse("<p><a>x</a></p><b>y</b>")?
+    let p = got(s.query_one("p")?)?
+    s.decompose(p)
+    assert s.to_html(p) == "<></>"
+    assert s.prettify(p) == "<>\n</>\n"
+    let odd = s.new_tag("[document]", [("a", "1")])
+    assert s.to_html(odd) == "<[document] a=\"1\"></[document]>"
+}
+
+test "no bytes at all count as replaced, as in Python" {
+    let s = Soup.from_bytes([], ByteOptions {})?
+    assert s.contains_replacement_characters() && s.original_encoding() == .Some("utf-8")
 }
 
 test "an end tag that names the document closes nothing" {

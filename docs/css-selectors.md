@@ -212,9 +212,11 @@ assert feed.query_text("creator")? == ["Ann"]
 
 - A name without a prefix finds a tag in any namespace. `|name` finds one that has none.
 - `[xlink|href]` finds an attribute in a namespace, `[href]` one without, and `[*|href]` both.
-- `query` and `select` know the prefixes that the document declares. If it declares one twice, as in Beautiful Soup
-  the first counts. A `Selector` that you compile yourself has to be told them, with `compile_with`.
-- Selectors about forms and links, such as `:checked` and `:any-link`, only find tags of XHTML.
+- `query` and `select` know the prefixes that the document declares. If it declares one twice, the first counts for
+  a search of the whole document, and the one in force at a tag for a search inside that tag. A `Selector` that you
+  compile yourself has to be told them, with `compile_with`.
+- Selectors about forms and links, such as `:checked` and `:any-link`, find nothing unless the outermost tag is one
+  of XHTML.
 
 ## Bad selectors
 

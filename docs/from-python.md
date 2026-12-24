@@ -203,15 +203,16 @@ tested](testing.md) says how the two are compared.
   3.12.5 does.
 - XML that isn't well-formed fails with `ParseError`, unless you [ask for
   repairs](parsing.md#xml-that-isnt-well-formed) as Beautiful Soup always does.
-- So does using an entity that a DOCTYPE declares. lxml 6 gives an empty document if there is even a
-  declaration of one, and earlier versions leave out what it stands for.
+- So does using an entity that a DOCTYPE declares, and a repair leaves it out. lxml 6 gives an empty document if there
+  is even a declaration of one, and earlier versions leave out what it stands for.
+- bsoup reads past what `<!ELEMENT>`, `<!ENTITY>` and `<!NOTATION>` say, so a mistake inside one isn't an error.
 - When one namespace has several prefixes, the last one takes the place of the others as in Beautiful Soup, but
   not if it is longer than 64 bytes.
 - A DOCTYPE in XML can declare 4 namespaces for a tag, and the rest don't count.
 - After its first repair, lxml loses every `&amp;`, `&lt;` and the like. Blank lines before the declaration are
   enough. bsoup keeps them.
 - A repair by lxml also loses text before a `]]>`, everything after a comment that ends in `--->`, and nearly always
-  everything after a mistake inside a DOCTYPE. bsoup keeps these.
+  everything after a mistake between the brackets of a DOCTYPE. bsoup keeps these.
 - When the start tag that a repair broke off declares a namespace, Beautiful Soup may go on using its prefix. In bsoup the
   declaration ends with the tag.
 - Beautiful Soup hands lxml 512 characters at a time, and what is made of a broken tag can depend on where they end. In

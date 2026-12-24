@@ -5,9 +5,12 @@ description: Parse, search, edit and print HTML in Blood with the bsoup package,
 
 # bsoup
 
-Beautiful Soup 4 for Blood. Add it with `blood pkg add github:Dallas-Ng/bsoup@v0.1.0` (Blood 0.0.19).
-It asks for no capabilities: it can't fetch a page or open a file, so get the HTML some other way and
-pass it in ([with Blood's `http`](https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md), say). Every signature: `blood map bsoup --sig`, or `--docs` for what each one does.
+Beautiful Soup 4 for Blood.
+
+- **Install:** `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`, with Blood 0.0.19.
+- **Get the HTML yourself.** bsoup has no capabilities, so it can't fetch a page or open a file.
+  [Download it with Blood's `http`](https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md), say.
+- **Look up a call:** `blood map bsoup --sig` lists every signature, and `--docs` what each one does.
 
 ## The one idea
 
@@ -24,7 +27,7 @@ for a in s.query("li.new > a[href]")? {
 }
 ```
 
-## Write this
+## Write this, not that
 
 | Write | Not |
 | --- | --- |
@@ -89,7 +92,8 @@ Name them in the function's `fails { ... }`.
 - Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
 - There is no XML mode, and no Shift JIS, GB or other multi-byte East Asian encodings.
 
-For a call that isn't here, see
-[Coming from Python](https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md).
-How its answers are checked against Beautiful Soup is in
-[Testing](https://github.com/Dallas-Ng/bsoup/blob/main/docs/testing.md).
+## More
+
+- [Guide](https://github.com/Dallas-Ng/bsoup/blob/main/docs/guide.md): every area, with samples
+- [Coming from Python](https://github.com/Dallas-Ng/bsoup/blob/main/docs/from-python.md): what each `bs4`
+  call is here, and every known difference

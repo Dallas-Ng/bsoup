@@ -1,13 +1,16 @@
 # Benchmarks
 
-## The question
+If you move a program from Beautiful Soup to bsoup, keep the same calls and get the same answers, how
+much less time does it take? That is what this measures.
 
-If you move a program from Beautiful Soup to `bsoup`, keep the same calls and get the same answers, how
-much less time does it take? That is what `bsoup` is for, so Python's Beautiful Soup is what it is
-measured against.
+Popular HTML libraries in other languages are timed too. Most of them do a different job, so read that
+as a guide to scale, not as a race.
 
-The second question is where that leaves it among the HTML libraries people use in other languages.
-Those do a different job, so read that table as a guide to scale, not as a race with one winner.
+- [Results](#results)
+- [What each step does](#what-each-step-does)
+- [How it is kept fair](#how-it-is-kept-fair)
+- [What it doesn't show](#what-it-doesnt-show)
+- [Run it](#run-it)
 
 ## Results
 
@@ -268,11 +271,13 @@ Against other libraries:
 </details>
 <!-- /figures -->
 
-**Don't quote the huge page's `parse`.** At every closing tag, Beautiful Soup 4.15.0 looks through a
-list of all the `<br>`, `<img>` and `<input>` tags it has met so far
-(`already_closed_empty_element`), so its time grows with the square of the page: 2 s for 4 MB of this
-markup, 6 s for 8 MB and 20 s for 16 MB. `bsoup` keeps a count instead. That matters if you read pages
-this big. On an ordinary page the gain is the one in the first table.
+### Don't quote `parse` on the huge page
+
+At every closing tag, Beautiful Soup 4.15.0 looks through a list of all the `<br>`, `<img>` and `<input>`
+tags it has met so far (`already_closed_empty_element`). Its time therefore grows with the square of the
+page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a count instead.
+
+That matters if you read pages this big. On an ordinary page, the gain is the one in the first table.
 
 ## What each step does
 
@@ -291,54 +296,63 @@ this big. On an ordinary page the gain is the one in the first table.
 | `print` | The tree back to HTML |
 | `prettify` | The tree to indented HTML |
 
-A step that finds nothing on a page is left out. A dash means the library has no call for that step, or
-doesn't take that selector.
+A step that finds nothing on a page is left out. A dash means that the library has no call for the step,
+or doesn't take that selector.
 
 ## How it is kept fair
 
-- **The answers are checked.** `bsoup` and Beautiful Soup with `html.parser` have to give the same
-  number of nodes, matches and bytes at every step, and exactly the same text, HTML and indented HTML,
-  or the script stops without printing a figure. [Testing](testing.md) says how the answers are compared
-  on many more pages.
+### The work is the same
+
+- **The answers are checked.** bsoup and Beautiful Soup with `html.parser` have to give the same number of
+  nodes, matches and bytes at every step, and exactly the same text and HTML, or the script stops without
+  printing a figure.
+- **One page is real.** The other is made to be huge and varied by
+  [a script](../tools/bench_page.py) that anyone can read, and is the same every time.
+- **Usual settings.** Every library is used as its own documentation shows. Python's garbage collector is
+  on, as it is in your program. `--no-gc` turns it off.
+- **Compiled the same way.** bsoup is built with `--release --lto full --opt 3`, and the Rust library with
+  its release profile, `lto = true` and one codegen unit.
+
+### The timing is the same
+
 - **Each run is a new process,** and the library that goes first changes from run to run.
 - **Everyone warms up** for two seconds on a small page, so Java and JavaScript are timed after their
   compilers have worked.
-- **The figure is a median, not a best.** Each step is repeated until it has taken half a second, up to
-  25 times. The tables have the median of all the runs. "Largest spread" is the gap between a library's
-  fastest and slowest run, for the step where that was widest.
-- **Every attempt is shown.** The plots and the tables under them have the fastest, average and slowest
-  of all the attempts, and [results.json](../tools/bench/results.json) has each one. An average is pulled
-  up by a few slow attempts, mostly in Java, so the comparisons use the median.
-- **Both compiled the same way.** `bsoup` is built with `--release --lto full --opt 3`, and the Rust
-  library with its release profile, `lto = true` and one codegen unit.
-- **Usual settings.** Python's garbage collector is on, as it is in your program. `--no-gc` turns it off.
-  Every library is used as its own documentation shows, and in its current release.
-- **One page is real.** The other is generated to be huge and varied, by
-  [a script](../tools/bench_page.py) that anyone can read, and is the same every time.
+- **Each step is repeated** until it has taken half a second, up to 25 times.
 - **Outside the clock:** reading the file, starting the process, freeing the last tree and checking the
   answer. `parse` for Beautiful Soup includes decoding the bytes, which is under 1% of it.
-- **Memory** is the most a process used to read the page and parse it once. Java and JavaScript take
+- **Memory** is the most that a process used to read the page and parse it once. Java and JavaScript take
   more than they need while there is plenty.
+
+### Every attempt is shown
+
+- **The tables have the median** of all the runs. An average is pulled up by a few slow attempts, mostly
+  in Java, so the comparisons don't use it.
+- **"Largest spread"** is the gap between a library's fastest and slowest run, for the step where that was
+  widest.
+- **The plots** have the fastest, average and slowest of all the attempts, and
+  [results.json](../tools/bench/results.json) has each one.
 
 ## What it doesn't show
 
 - **Not the same trees.** scraper, goquery, jsoup, selectolax and cheerio with parse5 follow the HTML5
-  rules, which say in detail how to mend a page and cost time to follow. `bsoup` follows Python's
-  `html.parser`, whose rules are simpler. Part of its lead in `parse` is that. If you need the tree a
+  rules, which say in detail how to mend a page and cost time to follow. bsoup follows Python's
+  `html.parser`, whose rules are simpler. Part of its lead in `parse` is that. If you need the tree that a
   browser would build, use one of those.
-- **`find_all` by name is a look-up.** While it parses, `bsoup` notes which tags have each name, so
+- **`find_all` by name is a look-up.** While it parses, bsoup notes which tags have each name, so
   `find_all("a")` copies a list where the others walk the tree. The cost of the notes is in `parse`.
 - **Not the languages.** Python spends its time building an object for every node. This says how much a
   scraper gains, not how fast Blood or Python is.
 - **Not your whole program.** Downloading a page often takes longer than parsing it in any of these.
 - **One thread, two pages.** Other pages will give other ratios. Try yours.
-- The author of `bsoup` wrote this benchmark. The programs are short so that you can check them:
-  [Blood](../tools/bench/main.blood), [Python](../tools/bench.py) and [the others](../tools/bench/others).
+- **Not an outsider's view.** The author of bsoup wrote this benchmark. The programs are short so that you
+  can check them: [Blood](../tools/bench/main.blood), [Python](../tools/bench.py) and
+  [the others](../tools/bench/others).
 
 ## Run it
 
-You need Blood 0.0.19 and Python. Node, Go, Rust and Java are optional: a library is left out when
-its language isn't there.
+You need Blood 0.0.19 and Python. Node, Go, Rust and Java are optional: a library is left out when its
+language isn't there.
 
 ```sh
 python3 -m venv .venv
@@ -347,9 +361,19 @@ curl -o world-war-ii.html 'https://en.wikipedia.org/w/index.php?title=World_War_
 .venv/bin/python tools/bench.py world-war-ii.html --runs 10 --save results.json
 ```
 
-It prints the machine and every version, then the tables. `results.json` has each measurement, and
-`python3 tools/publish_bench.py results.json` puts them in this page, the README and the landing page.
-Ten runs take about two hours, much of it Beautiful Soup on the huge page. `--only lxml,jsoup` picks libraries, `--size 5` makes a smaller page, and `--runs 1` is quicker.
+It prints the machine, every version and the tables. Ten runs take about two hours, much of it Beautiful
+Soup on the huge page.
 
-For figures you mean to publish, use a machine that is doing nothing else, with a fixed processor speed
-if it lets you set one, and publish the whole output.
+| Option | What it does |
+| --- | --- |
+| `--runs 1` | Makes this many runs, instead of 5 |
+| `--size 5` | Makes the generated page this many MB, instead of 50. `0` leaves it out |
+| `--only lxml,jsoup` | Times these, bsoup and Beautiful Soup. `--only ''` times only those two |
+| `--save FILE` | Writes every attempt to a file |
+
+To publish the figures, use a machine that is doing nothing else, with a fixed processor speed if it lets
+you set one. Then this puts them in this page, the README and the landing page:
+
+```sh
+python3 tools/publish_bench.py results.json
+```

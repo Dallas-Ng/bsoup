@@ -1,5 +1,7 @@
 # Getting started
 
+A first program, from an empty folder to a changed page.
+
 ## Make a project
 
 ```sh
@@ -7,7 +9,10 @@ blood new app && cd app
 blood pkg add github:Dallas-Ng/bsoup@v0.1.0
 ```
 
-## Parse and look around
+The samples below go inside `main`. For a whole program to paste in, see the
+[README](../README.md#use).
+
+## Parse
 
 A `Soup` is a parsed document. It owns every node, and a `Node` is a small handle that you pass back
 to it. So where Python says `tag.parent`, you say `s.parent(tag)`.
@@ -22,6 +27,8 @@ if s.find_tag(root, "title") is .Some(title) {
 }
 ```
 
+## Find tags by name
+
 Looking for one thing gives an `Option`, since it may not be there. Looking for many gives a `Vec`.
 
 ```blood
@@ -31,7 +38,7 @@ assert s.text(items[1]) == "Pear"
 assert s.attr(items[1], "id") == .Some("p")
 ```
 
-## Search with CSS
+## Find tags with CSS
 
 ```blood
 let pear = s.query("ul > li#p")?
@@ -41,13 +48,17 @@ assert s.query_text("li")? == ["Apple", "Pear"]
 assert s.query_attr("li", "id")? == ["a", "p"]
 ```
 
-`query` looks through the whole document. `s.select(n, css)` looks inside one node.
+`query` looks through the whole document, and `s.select(n, css)` inside one node.
 
-## Change it and print it
+## Change and print
 
 ```blood
 s.set_attr(pear[0], "class", "ripe")
 assert s.to_html(pear[0]) == "<li class=\"ripe\" id=\"p\">Pear</li>"
 ```
 
-Next: the [guide](guide.md).
+## Where next
+
+- [Guide](guide.md): every area, with samples
+- [Reading a page from the web](fetching.md): get a real page to work on
+- [Coming from Python](from-python.md): if you know Beautiful Soup

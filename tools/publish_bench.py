@@ -209,7 +209,7 @@ def main():
                  f"#### Every attempt\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
                  f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
     put("docs/benchmarks.md", text)
-    put("README.md", f"{title(real)}:\n\n{steps_table(real)}\nThe same page in other libraries:\n\n{shared_table(real)}\n{STAR}")
+    put("README.md", f"{title(real)}:\n\n{shared_table(real)}\n{STAR}")
     put("site/www/index.html", page(real))
 
 

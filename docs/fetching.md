@@ -1,19 +1,17 @@
 # Reading a page from the web
 
-`bsoup` doesn't download anything, so that it needs no capabilities. Blood's `http` package does. This
-program prints a page's title and links.
+bsoup has no capabilities, so it can't download anything. Blood's `http` package can. The program here
+downloads a page and prints its title and links. For a whole project to copy, which prints a table, see
+[examples/scrape](../examples/scrape).
 
 > [!WARNING]
 > Blood's TLS is early and hasn't been audited. Don't send passwords or tokens with it. For anything
-> that matters, download the page with a tool you trust, such as `curl`, and give `bsoup` the bytes.
-
-To start from a whole project instead, copy [examples/scrape](../examples/scrape). It prints a table
-from the web in columns.
+> that matters, download the page with a tool you trust, such as `curl`, and give bsoup the bytes.
 
 ## Allow the network
 
 `http` needs more than most packages, and Blood makes you say so. Put this in `package.blood`, below
-the `bsoup` line that `blood pkg add` wrote, then run `blood pkg lock`:
+the bsoup line that `blood pkg add` wrote, then run `blood pkg lock`:
 
 ```text
     deps: [
@@ -67,5 +65,6 @@ The test answers the request itself, so it runs without the network.
 
 ## Be a good guest
 
-Check the site's terms and `robots.txt`, wait between requests, and keep what you download instead of
-asking for it again.
+- Check the site's terms and its `robots.txt`.
+- Wait between requests.
+- Keep what you download, instead of asking for it again.

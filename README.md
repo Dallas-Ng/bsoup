@@ -1,27 +1,23 @@
 # bsoup
 
-Beautiful Soup for [Blood](https://github.com/anomalyco/blood). Give it HTML, however broken, and
-get back a tree you can search, edit and print.
+Beautiful Soup for [Blood](https://github.com/anomalyco/blood). Give it HTML, however broken, and get
+back a tree you can search, edit and print.
 
-`bsoup` is a port of Python's [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/) and
-its CSS selector engine, [Soup Sieve](https://github.com/facelessuser/soupsieve). It builds the same
-tree from the same markup, because it follows the same rules for mending it, and it is compared with
-the Python original on [100,000s of random documents](docs/testing.md). It is written only in Blood and asks for no capabilities, so
-it can't touch your files or the network.
+- **The same answers as Python.** bsoup is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/)
+  and its CSS engine, [Soup Sieve](https://github.com/facelessuser/soupsieve), and is
+  [compared with them](docs/testing.md) on random, broken pages.
+- **Fast.** It reads a 2 MB page in 1.4 ms, [135 times faster](#speed) than Beautiful Soup.
+- **No capabilities.** It is written only in Blood, and can't touch your files or the network.
 
-The [landing page](https://dallas-ng.github.io/bsoup/) runs `bsoup` in your browser, on itself or on a page you choose.
-
-This is an independent port, not made or endorsed by the authors of Beautiful Soup.
+Try it in your browser on the [landing page](https://dallas-ng.github.io/bsoup/).
 
 ## Install
 
-In a project (`blood new app` makes one):
+You need Blood 0.0.19. In a project (`blood new app` makes one):
 
 ```sh
 blood pkg add github:Dallas-Ng/bsoup@v0.1.0
 ```
-
-Needs Blood 0.0.19.
 
 Or paste this into your coding agent:
 
@@ -49,36 +45,25 @@ pub fn main() needs { std.sys.Stdio } fails {
 
 This prints `the docs: /docs`.
 
-- [Getting started](docs/getting-started.md): a first program, step by step
-- [Reading a page from the web](docs/fetching.md): downloading with Blood's `http`
-- [Guide](docs/guide.md): parsing, searching, selectors, editing, printing and encodings
-- [Coming from Python](docs/from-python.md): what each call is here, and what differs
-- [For coding agents](skills/bsoup/SKILL.md): the API on one page, and the mistakes to avoid
-- [Examples](examples): short programs to run, and [a scraper to copy](examples/scrape) that downloads a page and prints its table
-- [Testing](docs/testing.md): how it is compared with Beautiful Soup, and how to run that yourself
-- [Benchmarks](docs/benchmarks.md): every figure, how it was measured, and what it doesn't show
+## Documentation
 
-## Benchmarks
+| Page | Read it to |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Write a first program, step by step |
+| [Guide](docs/guide.md) | Look up parsing, searching, selectors, editing, printing or encodings |
+| [Reading a page from the web](docs/fetching.md) | Download a page with Blood's `http` |
+| [Coming from Python](docs/from-python.md) | Find what a Beautiful Soup call is here, and what differs |
+| [Skill for coding agents](skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
+| [Examples](examples/README.md) | Copy a scraper, or run short programs |
+| [Testing](docs/testing.md) | See how the answers are checked, and check them yourself |
+| [Benchmarks](docs/benchmarks.md) | See every figure, how it was measured, and what it doesn't show |
 
-Moving a program from Beautiful Soup to `bsoup`, with the same calls and the same answers. Milliseconds
-for each step, smaller is better. [How it was measured](docs/benchmarks.md), and what it doesn't show.
+## Speed
+
+Milliseconds for each step, and memory to parse the page. Smaller is better.
 
 <!-- figures: written by tools/publish_bench.py -->
 Wikipedia's article on World War II, 2.1 MB and 32,698 nodes:
-
-| Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
-| --- | ---: | ---: | ---: | ---: |
-| `parse` | 1.4 | 184 | 134* | 135x faster |
-| `find_all` | 0.002 | 1.8 | 1.8 | 815x faster |
-| `find_regex` | 0.080 | 8.4 | 8.2 | 105x faster |
-| `select` | 0.020 | 22.7 | 22.6 | 1,137x faster |
-| `links` | 0.21 | 15.0 | 14.8 | 71x faster |
-| `text` | 0.076 | 2.6 | 2.6* | 34x faster |
-| `print` | 0.87 | 95.0 | 94.3* | 109x faster |
-| `prettify` | 0.97 | 107 | 107* | 110x faster |
-| Memory to parse it, MB | 9 | 66 | 69 | 7.2x less |
-
-The same page in other libraries:
 
 | Library | Written in | `parse` | `find_all` | `select` | `links` | `text` | `print` | Memory, MB | Largest spread |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -96,27 +81,20 @@ The same page in other libraries:
 `*`: another answer than Beautiful Soup's, from another tree or other rules for text.
 <!-- /figures -->
 
-## Tested against Beautiful Soup
-
-A script makes up random, broken pages, gives each to Beautiful Soup and to `bsoup`, and compares the
-answers exactly: 100,000 cases each for parsing, selectors, searches, edits and encodings.
-
-```sh
-.venv/bin/python tools/conformance.py
-```
-
-[Testing](docs/testing.md) says how to set it up, what it compares, and what it can't show.
+[Benchmarks](docs/benchmarks.md) says what each step does, how it is kept fair and what it doesn't show.
 
 ## Status
 
 Version 0.1.0. The API may still change. There is one parser, the equivalent of Python's
-`html.parser`, so no XML mode, and multi-byte East Asian encodings aren't read yet.
-[Coming from Python](docs/from-python.md#differences) lists every known difference.
+`html.parser`, so there is no XML mode, and multi-byte East Asian encodings can't be read yet.
+[Differences](docs/from-python.md#differences) has the whole list.
 
-To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
-[SECURITY.md](SECURITY.md).
+- To change bsoup, see [CONTRIBUTING.md](CONTRIBUTING.md).
+- To report a vulnerability, see [SECURITY.md](SECURITY.md).
+- For what changed, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
-[MIT](LICENSE). It derives from Beautiful Soup, Soup Sieve and Python, whose notices are in
+[MIT](LICENSE). bsoup is an independent port, not made or endorsed by the authors of Beautiful Soup. It
+derives from Beautiful Soup, Soup Sieve and Python, whose notices are in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

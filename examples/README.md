@@ -1,5 +1,7 @@
 # Examples
 
+One project to copy, and short programs that each show one thing.
+
 ## A scraper to copy
 
 [scrape](scrape) is a whole project. It downloads a page and prints the first table on it:
@@ -25,11 +27,15 @@ Give it another page, and a CSS selector for the table you want:
 blood run scrape.main -- https://example.com/shop 'table.prices'
 ```
 
-It needs the network, so read [what that asks for](../docs/fetching.md) first.
+It uses the network. [Reading a page from the web](../docs/fetching.md) says what that asks for.
 
 ## Short programs
 
-Run these from the top of the repository, such as `blood run examples.links.main`.
+Run these from the top of the repository:
+
+```sh
+blood run examples.links.main
+```
 
 | Program | What it shows |
 | --- | --- |

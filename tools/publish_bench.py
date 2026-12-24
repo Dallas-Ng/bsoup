@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Puts the figures from tools/bench.py into the README, docs/benchmarks.md and the landing page.
-It also draws the plots in docs, and keeps every attempt in tools/bench/results.json.
+It also draws the plots in docs and the README's chart, and keeps every attempt in tools/bench/results.json.
 
 usage: python3 tools/publish_bench.py RESULTS.json [--machine TEXT]
 
@@ -167,6 +167,41 @@ def chart(figures, unit, more, less):
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
+def bars(result):
+    """The README's chart: the landing page's first one as an SVG, since GitHub drops styles from a README."""
+    figures = {e: m["parse"] for e, m in summary(result)[0].items()}
+    most = max(figures.values())
+    width, row, name_w, value_w, than_w = 760, 46, 190, 78, 104
+    bar_w = width - name_w - value_w - than_w
+    height = row * len(figures)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width + 40} {height + 32}" font-family="system-ui, sans-serif" font-size="16" role="img">',
+           f"<title>{title(result)}: how long each library takes to read it</title>",
+           "<style>.ground{fill:#fff}text{fill:#24272d;font-weight:500}.soft{fill:#5d6470;font-weight:400}.bar{fill:#c3c8d0}.them .bar{fill:#7d8490}"
+           ".us .bar{fill:#d3203a}.us .main{font-weight:700}"
+           "@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.bar{fill:#4a4f59}.them .bar{fill:#a3a9b3}.us .bar{fill:#f23b53}}</style>",
+           '<rect class="ground" width="100%" height="100%" rx="8"/>']
+    for k, e in enumerate(sorted(figures, key=figures.get)):
+        name, language = SHORT[e]
+        kind = {"bsoup": ' class="us"', "html.parser": ' class="them"'}.get(e, "")
+        y, long = 16 + k * row, max(3, figures[e] / most * bar_w)
+        words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], "slower", "faster")
+        out.append(f'<g{kind}><text class="main" x="20" y="{y + 20}">{name}</text><text class="soft" font-size="13" x="20" y="{y + 37}">{language}</text>'
+                   f'<rect class="bar" x="{20 + name_w}" y="{y + 12}" width="{long:.1f}" height="22"/>'
+                   f'<text class="main" x="{30 + name_w + long:.1f}" y="{y + 29}">{ms(figures[e]).removesuffix(".0")} ms</text>'
+                   f'<text class="soft" font-size="15" text-anchor="end" x="{width + 20}" y="{y + 29}">{words}</text></g>')
+    return "\n".join(out) + "\n</svg>\n"
+
+
+def readme(real):
+    """The README's chart and what to know when you read it."""
+    middle, _ = summary(real)
+    ours, theirs = (ms(middle[e]["parse"]).removesuffix(".0") for e in ("bsoup", "html.parser"))
+    return (f"Time to read {title(real)}. Shorter is better.\n\n"
+            f"[![A bar for each library. bsoup takes {ours} ms and Beautiful Soup takes {theirs} ms.](docs/benchmark-parse.svg)](docs/benchmarks.md#results)\n\n"
+            f"Each bar is the median of {len(real['ns']['bsoup'])} runs. bsoup and Beautiful Soup give exactly the same output. Most of the others\n"
+            "build the tree a browser would, which is more work.\n")
+
+
 def page(real):
     """The landing page's section, on the real page, which is the fair one to quote."""
     middle, peak = summary(real)
@@ -209,7 +244,8 @@ def main():
                  f"#### Every attempt\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
                  f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
     put("docs/benchmarks.md", text)
-    put("README.md", f"{title(real)}:\n\n{shared_table(real)}\n{STAR}")
+    (ROOT / "docs/benchmark-parse.svg").write_text(bars(real))
+    put("README.md", readme(real))
     put("site/www/index.html", page(real))
 
 

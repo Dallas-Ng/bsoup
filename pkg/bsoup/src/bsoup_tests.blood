@@ -728,6 +728,75 @@ test "text after tags are taken out" {
     }
 }
 
+/// What `text_with` gives, the slow way.
+priv fn joined_slowly(s: Soup, n: Node, options: TextOptions) -> str {
+    let kind: Kind = if s.name(n) == "script" { .Script } else { .Text }
+    let out: Vec<str> = []
+    let inside = s.descendants(n)
+    if !s.is_tag(n) { inside.push(n) }
+    for i in inside {
+        if !(s.kind(i) == kind || kind is .Text && s.kind(i) is .CData) { continue }
+        let text = if options.strip { strip(s.data(i)).to_owned() } else { s.data(i).to_owned() }
+        if !options.strip || !text.is_empty() { out.push(text) }
+    }
+    std.text.join(out, options.separator)
+}
+
+test "text of every length, joined in every way" {
+    let page = "<script>if (a) { b }</script><![CDATA[ c ]]><!--d-->"
+    for i in 0..300u64 {
+        page.push("<p> ${std.text.repeat("x", i % 71)}<b>é${std.text.repeat("ab", i % 40)}</b>\u{a0}<i>\n</i>${std.text.repeat("ü", i % 90)}</p>")
+        if i % 60 == 0 { page.push("<p>${std.text.repeat(" long", 180 + i)}<b>er</b></p>") }
+    }
+    // The last strings are near the end of the text that the document holds.
+    page.push("<p>e<b>f</b> </p>")
+    let s = Soup.parse(page)?
+    let all = s.find_all(s.root(), Filter.tags(["p", "script"]))
+    for round in 0..3u64 {
+        for separator in ["", " ", "\n", ", ", "é", " and then, after all of that, ", std.text.repeat("-", 1100)] {
+            for strip in [false, true] {
+                let options = TextOptions { separator: separator.clone(), strip }
+                assert s.text_with(s.root(), options) == joined_slowly(s, s.root(), options)
+                for n in all { assert s.text_with(n, options) == joined_slowly(s, n, options) }
+            }
+        }
+        for n in s.children(s.root()) { assert s.text(n) == joined_slowly(s, n, TextOptions {}) }
+        assert std.text.join(s.strings(s.root()), "|") == joined_slowly(s, s.root(), TextOptions { separator: "|" })
+        assert std.text.join(s.stripped_strings(s.root()), "|") == s.text_with(s.root(), TextOptions { separator: "|", strip: true })
+        // Then with holes, and then out of order.
+        if round == 0 {
+            for k in 0..all.len() {
+                if k % 9 == 2 { s.extract(all[k]) }
+            }
+        } else {
+            s.append(all[4], all[1])?
+        }
+    }
+}
+
+test "searches of a few nodes agree with asking one at a time" {
+    let s = Soup.parse("<table><tr><td>1<td class=a>2<th>3</tr><tr><th class=a>4</th><!--5--><svg:g>6</svg:g></tr></table><p><i class=a>7</i>")?
+    let one = Rule.regex("^[12]$")?
+    let filters = [
+        Filter.any(), Filter.tag("td"), Filter.tags(["td", "th"]), Filter.tags(["th", "i", "tr", "p", "table"]), Filter.tags(["td", "nosuch"]),
+        Filter.tag("nosuch"), Filter.tags([]), Filter.tag("svg:g"), Filter.any().with_class("a"), Filter.tags(["th", "i"]).with_class("a"),
+        Filter.tag("td").with_string_rule(move one), Filter.string("7"), Filter.string_rule(.Present), Filter.tag(""),
+    ]
+    for round in 0..3u64 {
+        for n in s.descendants(s.root()) {
+            for f in filters {
+                for axis in [Axis.Descendants, .Children, .Parents, .NextSiblings, .PreviousSiblings, .NextElements, .PreviousElements] {
+                    let want = [x for x in s.nodes_along(n, axis) if f.matches(s, x)]
+                    assert s.find_along(n, axis, f, 0) == want
+                    assert s.find_along(n, axis, f, 2) == [want[k] for k in 0..std.num.min(want.len(), 2)]
+                }
+            }
+        }
+        if round == 0 { s.extract(got(s.find_tag(s.root(), "th"))?) }
+        if round == 1 { s.set_name(got(s.find_tag(s.root(), "tr"))?, "td") }
+    }
+}
+
 test "the entities known without a search are those of the table" {
     let quick = 0u64
     for k in 0..ENTITY_BARE.len() {

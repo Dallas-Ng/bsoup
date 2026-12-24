@@ -444,19 +444,25 @@ pub fn Soup.nodes_along(s: Soup, n: Node, axis: Axis) -> Vec<Node> {
 }
 
 /// The node after `at` on a walk along `axis` that began at `start`.
-@inline
+@inline(always)
 priv fn step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
     match axis {
-        .Descendants => next_in(s, at, start)
         .Children => if at == start { s.cells[at].first } else { s.cells[at].next }
         .Parents => s.cells[at].parent
         .NextSiblings => s.cells[at].next
+        _ => long_step(s, at, start, axis)
+    }
+}
+
+/// `step` for the other axes.
+priv fn long_step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
+    match axis {
         .PreviousSiblings => prev_of(s, at)
-        .NextElements => next_in(s, at, NIL)
         .PreviousElements => match s.previous_element(Node { at }) {
             .Some(p) => p.at
             .None => NIL
         }
+        _ => next_in(s, at, if axis is .Descendants { start } else { NIL })
     }
 }
 
@@ -644,48 +650,87 @@ priv fn collects(texts: Kind, k: Kind) -> bool { k == texts || (texts is .Text &
 /// `<script>`. Comments never count.
 pub fn Soup.strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { held => out.push(text_at(s, held).to_owned()) }
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if collects(s.cells[n.at].texts, c.kind) { out.push(text_at(s, string_of(c)).to_owned()) }
+        }
+    }
     out
 }
 
 /// `strings` with surrounding whitespace removed, leaving out the blank ones.
 pub fn Soup.stripped_strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { held =>
-        let t = text_at(s, held)
-        let kept = strip(t)
-        if !kept.is_empty() { out.push(kept.to_owned()) }
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if !collects(s.cells[n.at].texts, c.kind) { continue }
+            let kept = strip(text_at(s, string_of(c)))
+            if !kept.is_empty() { out.push(kept.to_owned()) }
+        }
     }
     out
 }
 
-priv fn each_string(s: Soup, n: Node, f: Span -> ()) {
-    if !s.is_tag(n) {
-        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(string_of(s.cells[n.at])) }
-        return
-    }
-    let texts = s.cells[n.at].texts
-    if n.at < s.sorted && (n.at == 0 || s.gone.is_empty()) {
-        // The nodes inside are numbered one after another, but for those that were taken out.
-        let i = n.at + 1
-        let after = next_after(s, n.at, NIL)
-        let end = if after == NIL { s.sorted } else { after }
-        for k in 0..s.gone.len() + 1 {
-            let (from, to) = if k < s.gone.len() { s.gone[k] } else { (end, end) }
-            while i < from {
-                if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
-                i += 1
-            }
-            i = to
-        }
-        return
-    }
-    let i = next_in(s, n.at, n.at)
-    while i != NIL {
-        if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
-        i = next_in(s, i, n.at)
-    }
+/// A walk over the nodes inside `top` in runs that are numbered one after another. A string is inside
+/// itself here.
+@derive(Copy)
+priv struct Runs {
+    top: u32
+    // This run, once `next_run` has found one.
+    from: u32
+    to: u32
+    // Where to look for the next one, and where the last one ends. `end` is `NIL` when the nodes aren't
+    // numbered in order, and then each is a run.
+    next: u32
+    end: u32
+    // The next of `Soup.gone` to skip.
+    gone: u64
 }
+
+priv fn runs_inside(s: Soup, top: u32) -> Runs {
+    let runs = Runs { top, from: top, to: top, next: top, end: NIL, gone: s.gone.len() }
+    let c = s.cells[top]
+    if !c.kind.is_tag() {
+        runs.end = if c.rest == 0 { top } else { top + 1 }
+    } else if top == 0 && s.sorted > 0 {
+        runs.next = 1
+        runs.end = s.sorted
+        runs.gone = 0
+    } else if inside(s, top) is .Some(range) {
+        runs.next = range.0
+        runs.end = range.1
+    }
+    runs
+}
+
+/// Moves on to the next run, and says whether there is one.
+@inline
+priv fn next_run(mut r: Runs, s: Soup) -> bool {
+    if r.end == NIL {
+        r.from = next_in(s, r.from, r.top)
+        r.to = r.from.wrapping_add(1)
+        return r.from != NIL
+    }
+    while r.next < r.end {
+        r.from = r.next
+        r.to = r.end
+        r.next = r.end
+        if r.gone < s.gone.len() {
+            let (from, to) = s.gone[r.gone]
+            r.to = from
+            r.next = to
+            r.gone += 1
+        }
+        if r.from < r.to { return true }
+    }
+    false
+}
+
+/// The nodes of a run.
+@inline
+priv fn cells_of(s: Soup, r: Runs) -> [Cell] { s.cells[r.from.to_u64()..r.to.to_u64()] }
 
 /// The nodes inside `at`, from where to where, if they are exactly the ones with those numbers.
 @inline
@@ -696,23 +741,7 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
 }
 
 /// All the text inside `n`, run together.
-pub fn Soup.text(s: Soup, n: Node) -> str {
-    // Most tags hold one string, or a tag that does.
-    let only = s.cells[n.at].first
-    while only != NIL && s.cells[only].next == NIL {
-        if !s.cells[only].kind.is_tag() {
-            return if collects(s.cells[n.at].texts, s.cells[only].kind) { data_at(s, only).to_owned() } else { "" }
-        }
-        only = s.cells[only].first
-    }
-    if only == NIL && s.is_tag(n) { return "" }
-    let out = new_sink(if n.at == 0 { s.pool.len() / 2 } else { 96 })
-    each_string(s, n) { held =>
-        let (from, to) = bounds(held)
-        put(mut out, s.pool, from, to)
-    }
-    finish(move out)
-}
+pub fn Soup.text(s: Soup, n: Node) -> str { joined(s, n.at, "", false, false) }
 
 /// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
 pub struct TextOptions {
@@ -724,28 +753,113 @@ pub struct TextOptions {
 
 /// The text inside `n`, joined as `options` says.
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
-    let out = if n.at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
+    joined(s, n.at, options.separator, !options.separator.is_empty(), options.strip)
+}
+
+/// The strings inside the node at `at`, with `separator` between them if `separated` is set. With `stripped`
+/// set, without the whitespace around each, and without the blank ones. The flags are apart so that `text`
+/// gets a loop without the tests for them.
+@inline(always)
+@overflow(wrap)
+priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool) -> str {
+    let texts = s.cells[at].texts
+    // Most tags hold one string, or a tag that does.
+    if s.string_node(Node { at }) is .Some(only) {
+        let c = s.cells[only.at]
+        if !collects(texts, c.kind) { return "" }
+        return if stripped { strip(text_at(s, string_of(c))).to_owned() } else { text_at(s, string_of(c)).to_owned() }
+    }
+    if s.cells[at].first == NIL { return "" }
+    let d: [u8] = s.pool
+    let out = if at == 0 { std.text.with_capacity(d.len() / 2) } else { "" }
+    // Text is put together here first, and checked while it is in the cache.
+    let batch: [u8; 1024] = [0; 1024]
+    let held: u64 = 0
+    let other = if texts is .Text { Kind.CData } else { texts }
     let first = true
-    each_string(s, n) { held =>
-        let t = text_at(s, held)
-        let kept = if options.strip { strip(t) } else { t }
-        if !options.strip || !kept.is_empty() {
-            if !first { out.push(options.separator) }
-            first = false
-            out.push(kept)
+    let runs = runs_inside(s, at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if c.kind != texts && c.kind != other { continue }
+            let (from, to) = edges(s.pool, string_of(c), stripped)
+            if stripped && from == to { continue }
+            if separated {
+                if !first {
+                    if separator.len() == 1 && held < batch.len() {
+                        batch[held] = separator.byte(0)
+                        held += 1
+                    } else {
+                        held = put_other(mut out, mut batch, held, separator, 0, separator.len())
+                    }
+                }
+                first = false
+            }
+            held = put_text(mut out, mut batch, held, d, from, to)
         }
     }
+    flush(mut out, batch[0..held])
     out
+}
+
+/// From where to where `span` is, without the whitespace around it if `stripped` is set.
+@inline(always)
+priv fn edges(pool: str, span: Span, stripped: bool) -> (u64, u64) {
+    let (from, to) = bounds(span)
+    if stripped { strip_ends(pool, from, to) } else { (from, to) }
+}
+
+/// Adds a piece of text to `out`. Only whole ones come here, so they are always valid.
+@inline
+priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? () }
+
+/// Adds `d[from..to]` to the `held` bytes that `batch` has, after moving those to `out` if there is no
+/// room. Returns how many bytes `batch` has then.
+@inline(always)
+@overflow(wrap)
+priv fn put_text(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+    // Most are short enough for two steps.
+    if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut batch, held + STEP)
+        return held + (to - from)
+    }
+    put_other(mut out, mut batch, held, d, from, to)
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn put_other(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+    let n = to - from
+    let at = held
+    // Leaves room for another two steps.
+    if at + std.num.max(n, STEP) + STEP > batch.len() {
+        flush(mut out, batch[0..at])
+        at = 0
+        if n + STEP > batch.len() {
+            flush(mut out, d[from..to])
+            return 0
+        }
+    }
+    let i: u64 = 0
+    while i < n && from + i + STEP <= d.len() {
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut batch, at + i)
+        i += STEP
+    }
+    while i < n {
+        batch[at + i] = d[from + i]
+        i += 1
+    }
+    at + n
 }
 
 /// The text inside `n` whose kind is in `kinds`, so comments or scripts can be asked for.
 pub fn Soup.text_of(s: Soup, n: Node, kinds: Vec<Kind>) -> str {
-    if !s.is_tag(n) { return if kinds.contains(s.kind(n)) { s.data(n).to_owned() } else { "" } }
     let out = ""
-    let i = next_in(s, n.at, n.at)
-    while i != NIL {
-        if !s.cells[i].kind.is_tag() && kinds.contains(s.cells[i].kind) { out.push(data_at(s, i)) }
-        i = next_in(s, i, n.at)
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if !c.kind.is_tag() && kinds.contains(c.kind) { out.push(text_at(s, string_of(c))) }
+        }
     }
     out
 }

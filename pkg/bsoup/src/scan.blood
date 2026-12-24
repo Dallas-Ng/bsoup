@@ -50,25 +50,40 @@ priv fn skip_space(s: str, i: u64) -> u64 {
 
 /// `s` without surrounding whitespace, like Python's `str.strip`.
 priv fn strip(s: str) -> view str {
+    let (from, to) = strip_ends(s, 0, s.len())
+    s[from..to]
+}
+
+/// From where to where `s[from..to]` is without surrounding whitespace.
+@inline
+priv fn strip_ends(s: str, from: u64, to: u64) -> (u64, u64) {
     let d: [u8] = s
-    let from: u64 = 0
-    while from < d.len() {
-        let n = if d[from] < 128 { (if is_ascii_space(d[from]) { 1 } else { 0 }) } else { wide_space_at(s, from) }
+    // Nearly always an ordinary character.
+    if from < to && d[from] > ' ' && d[from] < 128 && d[to - 1] > ' ' && d[to - 1] < 128 { return (from, to) }
+    strip_spaces(s, from, to)
+}
+
+@inline(never)
+priv fn strip_spaces(s: str, from: u64, to: u64) -> (u64, u64) {
+    let d: [u8] = s
+    let start = from
+    while start < to {
+        let n = space_at(s, start)
         if n == 0 { break }
-        from += n
+        start += n
     }
-    let to = d.len()
-    while to > from {
-        if d[to - 1] < 128 {
-            if !is_ascii_space(d[to - 1]) { break }
-            to -= 1
+    let end = to
+    while end > start {
+        if d[end - 1] < 128 {
+            if !is_ascii_space(d[end - 1]) { break }
+            end -= 1
             continue
         }
-        let start = std.text.char_start_before(s, to)
-        if wide_space_at(s, start) == 0 { break }
-        to = start
+        let at = std.text.char_start_before(s, end)
+        if wide_space_at(s, at) == 0 { break }
+        end = at
     }
-    s[from..to]
+    (start, end)
 }
 
 /// The whitespace-separated words of `s`, like Python's `\S+`.

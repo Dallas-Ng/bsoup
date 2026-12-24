@@ -3,12 +3,25 @@ namespace bsoup
 /// Every match along `axis` from `n`, nearest first, stopping after `limit` unless it is 0.
 pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> Vec<Node> {
     let out: Vec<Node> = []
-    let known = look_up(s, f)
+    let known = Known {}
+    look_up(s, f, mut known)
     if known.plain_names && known.count == 0 { return out }
     if axis is .Descendants && !is_for_strings(f) {
         // Whether the walk is over tags with the right name, and whether a name is all there is to test.
         let named = known.plain_names && known.count == 1
         let only_name = f.attrs.is_empty() && f.strings.is_empty()
+        if inside(s, n.at) is .Some(range) {
+            let (from, to) = range
+            if to - from <= FEW_NODES {
+                for i in from..to {
+                    if !name_matches(f, s, i, known) || !only_name && !rest_matches(f, s, i, known) { continue }
+                    if out.is_empty() { out.reserve((to - i).to_u64() / 2) }
+                    out.push(Node { at: i })
+                    if out.len() == limit { break }
+                }
+                return out
+            }
+        }
         if tags_inside(s, n.at, if named { known.names[0] } else { NO_NAME }) is .Some(found) {
             let w = found
             if limit != 0 || is_short(w) {
@@ -60,13 +73,18 @@ priv struct Known {
     attrs: [u32; 4] = [0; 4]
 }
 
-priv fn look_up(s: Soup, f: Filter) -> Known {
-    let k = look_up_attrs(s, f)
-    if f.names.is_empty() || f.names.len() > 4 { return k }
+/// Fills in `k`, which is new. It's too big to return for each of many small searches.
+priv fn look_up(s: Soup, f: Filter, mut k: Known) {
+    look_up_attrs(s, f, mut k)
+    if f.names.is_empty() || f.names.len() > 4 { return }
     for rule in f.names {
-        let .Exactly(want) = rule else { return k }
+        let .Exactly(want) = rule else { return }
         // A colon could be a prefix's, and strings have an empty name.
-        if want.is_empty() || find_byte(want, 0, ':') is .Some { return k }
+        let letters: [u8] = want
+        for c in letters {
+            if c == ':' { return }
+        }
+        if want.is_empty() { return }
         let id = known_name(s.tag_names, want)
         if id != NIL {
             k.names[k.count] = id
@@ -74,14 +92,11 @@ priv fn look_up(s: Soup, f: Filter) -> Known {
         }
     }
     k.plain_names = true
-    k
 }
 
 /// Only the attributes' part of `look_up`.
-priv fn look_up_attrs(s: Soup, f: Filter) -> Known {
-    let k = Known {}
+priv fn look_up_attrs(s: Soup, f: Filter, mut k: Known) {
     for i in 0..std.num.min(f.attrs.len(), 4) { k.attrs[i] = known_name(s.attr_names, f.attrs[i].name) }
-    k
 }
 
 /// `Filter.matches`, with what `look_up` found for `f`.
@@ -92,14 +107,19 @@ priv fn known_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
 }
 
 /// Whether the node at `at` is a tag with a name that `f` allows.
-@inline
+@inline(always)
 priv fn name_matches(f: Filter, s: Soup, at: u32, known: Known) -> bool {
-    if !known.plain_names { return s.cells[at].kind.is_tag() && names_pass(f, s.prefix(Node { at }), name_at(s, at)) }
+    if !known.plain_names { return odd_name_matches(f, s, at) }
     let name = s.cells[at].name
     for i in 0..known.count {
         if known.names[i] == name { return true }
     }
     false
+}
+
+@inline(never)
+priv fn odd_name_matches(f: Filter, s: Soup, at: u32) -> bool {
+    s.cells[at].kind.is_tag() && names_pass(f, s.prefix(Node { at }), name_at(s, at))
 }
 
 /// A walk over the tags inside one node by their numbers: those with one name, or all of them if that

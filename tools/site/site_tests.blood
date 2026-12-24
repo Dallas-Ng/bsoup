@@ -22,7 +22,8 @@ test "the highlighter colours words, strings, comments and numbers" {
 
 test "long words of code may break in a table" {
     assert breaks("s.find_tag(n, x)") == ["s.find_tag(n, x)"]
-    assert breaks("s.next_sibling(node), .None") == ["s", ".next_", "sibling(", "node), .None"]
+    assert breaks("s.next_sibling(node), .None") == ["s.next_", "sibling(", "node), .None"]
+    assert breaks("Selector.compile(css)") == ["Selector", ".compile(", "css)"]
     assert breaks("parse_only=...aaaaaa") == ["parse_", "only=", "...aaaaaa"]
 }
 

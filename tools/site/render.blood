@@ -355,7 +355,8 @@ priv fn wrap_code(mut s: bsoup.Soup, pre: bsoup.Node, named: Vec<str>, at: u64) 
 /// A word of code longer than this may break in a table. The column of a phone holds about as many letters.
 priv const LONG_WORD: u64 = 16
 
-/// `text` cut where a long word may break: before a dot, and after a bracket or an underscore.
+/// `text` cut where a long word may break: before a dot, and after a bracket or an
+/// underscore. The `s` of `s.text` stays with its dot.
 pub fn breaks(text: str) -> Vec<str> {
     let out: Vec<str> = []
     let from = 0u64
@@ -366,7 +367,7 @@ pub fn breaks(text: str) -> Vec<str> {
         if end - word > LONG_WORD {
             for i in word + 1..end {
                 let last = text.byte(i - 1)
-                if last == '(' || last == '_' || (text.byte(i) == '.' && last != '.') {
+                if last == '(' || last == '_' || (text.byte(i) == '.' && last != '.' && i - word > 2) {
                     out.push(text[from..i].clone())
                     from = i
                 }

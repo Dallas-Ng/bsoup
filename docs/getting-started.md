@@ -97,7 +97,9 @@ A call that ends in `?` can fail, and the function it is in has to say so. Name 
 `fails` clause:
 
 ```blood title="main.blood"
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError }
+pub fn main() needs { std.sys.Stdio } fails {
+    std.sys.IoError, bsoup.ParseError, bsoup.SelectorError,
+} {
 ```
 
 `query`, `select` and the other selector calls add `bsoup.SelectorError`. [Errors](errors.md) says

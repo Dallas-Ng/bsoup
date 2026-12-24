@@ -924,7 +924,9 @@ test "searches agree with and without the lookup after any edits" {
         let nodes: Vec<Node> = [s.root()]
         for n in s.descendants(s.root()) { nodes.push(n) }
         for _ in 0..12u64 {
-            made += change(mut s, mut nodes, mut seed) catch { .NoParent | .NotATag | .Cycle | .Decomposed => 0 }
+            made += change(mut s, mut nodes, mut seed) catch {
+                EditError.NoParent | EditError.NotATag | EditError.Cycle | EditError.Decomposed => 0
+            }
             for top in [s.root(), nodes[roll(mut seed, nodes.len())]] {
                 let quick = answers(s, top)?
                 let sorted = s.sorted

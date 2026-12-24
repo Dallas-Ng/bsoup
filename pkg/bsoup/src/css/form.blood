@@ -14,11 +14,12 @@ priv struct Forms {
 
 /// The document, `<template>` or loose tag whose tree `at` is in.
 priv fn form_tree(mut m: Matcher, s: Soup, at: u32) -> u32 {
+    needs_rare(mut m)
     let i = at
     let tree = NIL
     while tree == NIL {
         let up = s.cells[i].parent
-        if m.tree_of.get_cloned(i) is .Some(known) {
+        if m.rare[0].tree_of.get_cloned(i) is .Some(known) {
             tree = known
         } else if up == NIL {
             tree = i
@@ -31,7 +32,7 @@ priv fn form_tree(mut m: Matcher, s: Soup, at: u32) -> u32 {
     // Every tag on the way has the same answer.
     let j = at
     loop {
-        m.tree_of.insert(j, tree)
+        m.rare[0].tree_of.insert(j, tree)
         if j == i { break }
         j = s.cells[j].parent
         continue
@@ -41,10 +42,11 @@ priv fn form_tree(mut m: Matcher, s: Soup, at: u32) -> u32 {
 
 /// The nearest `<select>` around `at`, or `NIL`.
 priv fn select_around(mut m: Matcher, s: Soup, at: u32) -> u32 {
+    needs_rare(mut m)
     let i = at
     let found = NIL
     loop {
-        if m.select_of.get_cloned(i) is .Some(known) {
+        if m.rare[0].select_of.get_cloned(i) is .Some(known) {
             found = known
             break
         }
@@ -59,7 +61,7 @@ priv fn select_around(mut m: Matcher, s: Soup, at: u32) -> u32 {
     }
     let j = at
     loop {
-        m.select_of.insert(j, found)
+        m.rare[0].select_of.insert(j, found)
         if j == i { break }
         j = s.cells[j].parent
         continue
@@ -67,9 +69,9 @@ priv fn select_around(mut m: Matcher, s: Soup, at: u32) -> u32 {
     found
 }
 
-/// Where in `m.forms` the forms of the tree at `tree` are.
+/// Where in `Rare.forms` the forms of the tree at `tree` are.
 priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
-    if m.forms_of.get_cloned(tree) is .Some(k) { return k }
+    if m.rare[0].forms_of.get_cloned(tree) is .Some(k) { return k }
     let whole = s.cells[tree].kind is .Document
     let nesting = is_template(s, tree)
     let ids: std.BTreeMap<str, u32> = std.BTreeMap.new()
@@ -115,9 +117,9 @@ priv fn forms_in(mut m: Matcher, s: Soup, tree: u32) -> u64 {
             if !name.is_empty() { forms.checked.insert((form, name.to_owned()), at) }
         }
     }
-    m.forms.push(move forms)
-    m.forms_of.insert(tree, m.forms.len() - 1)
-    m.forms.len() - 1
+    m.rare[0].forms.push(move forms)
+    m.rare[0].forms_of.insert(tree, m.rare[0].forms.len() - 1)
+    m.rare[0].forms.len() - 1
 }
 
 /// Pushes `last` and the tags before it, so that the first one comes off first.
@@ -140,15 +142,15 @@ priv fn is_submit(s: Soup, at: u32) -> bool {
 
 priv fn is_default(mut m: Matcher, s: Soup, at: u32) -> bool {
     let k = forms_in(mut m, s, form_tree(mut m, s, at))
-    let form = m.forms[k].owners.get_cloned(at) ?? NIL
-    form != NIL && m.forms[k].defaults.get_cloned(form) == .Some(at)
+    let form = m.rare[0].forms[k].owners.get_cloned(at) ?? NIL
+    form != NIL && m.rare[0].forms[k].defaults.get_cloned(form) == .Some(at)
 }
 
 /// The checked radio button in the group of `at`, or `NIL`.
 priv fn radio_checked(mut m: Matcher, s: Soup, at: u32) -> u32 {
     let k = forms_in(mut m, s, form_tree(mut m, s, at))
-    let form = m.forms[k].owners.get_cloned(at) ?? NIL
-    m.forms[k].checked.get_cloned((form, css_attr_text(s, at, "name").to_owned())) ?? NIL
+    let form = m.rare[0].forms[k].owners.get_cloned(at) ?? NIL
+    m.rare[0].forms[k].checked.get_cloned((form, css_attr_text(s, at, "name").to_owned())) ?? NIL
 }
 
 /// For an option, or a radio button or checkbox that has `checked`: whether it ends up checked.
@@ -160,14 +162,14 @@ priv fn is_checked(mut m: Matcher, s: Soup, at: u32) -> bool {
     let up = select_around(mut m, s, at)
     if up != NIL {
         let k = options_in(mut m, s, up)
-        if m.options[k].get_cloned(at) is .Some(chosen) { return chosen }
+        if m.rare[0].options[k].get_cloned(at) is .Some(chosen) { return chosen }
     }
     has_css_attr(s, at, "selected")
 }
 
-/// Where in `m.options` the options of the `<select>` at `select_at` are, and whether each is chosen.
+/// Where in `Rare.options` the options of the `<select>` at `select_at` are, and whether each is chosen.
 priv fn options_in(mut m: Matcher, s: Soup, select_at: u32) -> u64 {
-    if m.options_of.get_cloned(select_at) is .Some(k) { return k }
+    if m.rare[0].options_of.get_cloned(select_at) is .Some(k) { return k }
     let found: Vec<(u32, bool)> = []
     // A tag, and 1 when it is in a disabled group.
     let stack: Vec<(u32, u32)> = []
@@ -203,9 +205,9 @@ priv fn options_in(mut m: Matcher, s: Soup, select_at: u32) -> u64 {
         }
         if last != NIL { chosen.insert(last, true) }
     }
-    m.options.push(move chosen)
-    m.options_of.insert(select_at, m.options.len() - 1)
-    m.options.len() - 1
+    m.rare[0].options.push(move chosen)
+    m.rare[0].options_of.insert(select_at, m.rare[0].options.len() - 1)
+    m.rare[0].options.len() - 1
 }
 
 /// Whether a `size` makes a select a drop-down.

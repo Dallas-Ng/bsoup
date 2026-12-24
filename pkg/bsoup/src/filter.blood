@@ -122,7 +122,10 @@ pub fn Filter.matches(f: Filter, s: Soup, n: Node) -> bool {
         // Beautiful Soup never finds an empty string.
         return !s.is_tag(n) && !s.data(n).is_empty() && any_passes(f.strings, true, s.data(n))
     }
-    s.is_tag(n) && names_pass(f, s.prefix(n), s.name(n)) && rest_matches(f, s, n.at, look_up_attrs(s, f))
+    if !s.is_tag(n) || !names_pass(f, s.prefix(n), s.name(n)) { return false }
+    let known = Known {}
+    look_up_attrs(s, f, mut known)
+    rest_matches(f, s, n.at, known)
 }
 
 /// Whether the tag at `at` passes what `f` asks besides a name. `known` has their numbers.

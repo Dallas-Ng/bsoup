@@ -426,10 +426,9 @@ pub fn Soup.encode(s: Soup, n: Node, encoding: str, move options: DecodeOptions)
     let out = write_tree(s, n.at, options, true)
     // Every other charset has ASCII as it is, so those bytes are the answer already.
     let wide = id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE || id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE || !keeps_ascii(id)
-    if id == UTF_8 || (id != UTF_8_SIG && !wide && std.bytes.find_non_ascii(out.data, 0, out.len) == out.len) {
-        return finish_bytes(move out)
-    }
-    encode_with(finish(move out), id)
+    let bytes = finish_bytes(move out)
+    if id == UTF_8 || (id != UTF_8_SIG && !wide && std.bytes.is_ascii(bytes)) { return bytes }
+    encode_with(std.bytes.Bytes.from_vec(move bytes).into_str() ?? "", id)
 }
 
 priv fn encode_with(text: str, id: u8) -> Vec<u8> {

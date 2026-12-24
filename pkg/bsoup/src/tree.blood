@@ -78,15 +78,20 @@ priv struct Span {
     len: u32 = 0
 }
 
-/// What else there is to know about a node.
-@derive(Copy)
-priv enum State {
-    Usual
-    // A tag that prints as `<br/>` when it is empty.
-    Void
-    // `decompose` destroyed it.
-    Dead
-}
+// What else there is to know about a node, in `Cell.state`.
+
+/// A tag that prints as `<br/>` when it is empty.
+priv const VOID: u8 = 1
+/// `decompose` destroyed it.
+priv const DEAD: u8 = 2
+/// The markup at a tag's place there reads `<name`, the way it prints.
+priv const NAMED: u8 = 4
+/// The same, and its attributes come next the way they print. For a string: it has nothing to escape.
+priv const PLAIN: u8 = 8
+/// In the markup, this node starts where the one numbered before it leads if both print as written: after
+/// the text of a string or the last attribute of a tag, that tag's `>`, and every end tag that comes before
+/// this node. Good while `Soup.sorted` is.
+priv const JOINED: u8 = 16
 
 /// One node. A page has a great many, so this holds only numbers, and exactly 32 bytes of them: two
 /// fit in a cache line. Strings and tags use `at` and `rest` for different things.
@@ -95,7 +100,7 @@ priv struct Cell {
     kind: Kind
     // The text a tag's own `text` collects: `Text` for most, `Script` for `<script>` and so on.
     texts: Kind = .Text
-    state: State = .Usual
+    state: u8 = 0
     // How many attributes a tag has, or `MANY`. Use `attrs_of`.
     many: u8 = 0
     // A place in `Soup.tag_names`.
@@ -125,8 +130,8 @@ priv struct AttrCell {
     name: u32
     // One of the five below.
     form: u8
-    // If the markup around the value is ` name="value"`, the way it would print, and has nothing that
-    // `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
+    // If the markup around the value is ` name="value"`, or that with single quotes, the way it would print,
+    // and has nothing that `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
     // The value. A list has one space between its items.
     text: Span
@@ -248,6 +253,9 @@ priv fn prev_of(s: Soup, at: u32) -> u32 {
     if prev == NIL || s.cells[prev].next == NIL { NIL } else { prev }
 }
 
+/// Notes that the node at `at` doesn't print as the markup has it any more.
+priv fn print_anew(mut s: Soup, at: u32, marks: u8) { s.cells[at].state = s.cells[at].state & ~marks }
+
 /// Keeps `text` in the pool.
 priv fn keep(mut s: Soup, text: str) -> Span {
     let at = s.pool.len()
@@ -302,6 +310,7 @@ priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].na
 pub fn Soup.set_name(mut s: Soup, n: Node, name: str) {
     if !(s.cells[n.at].kind is .Tag) { return }
     s.cells[n.at].name = tag_name_id(mut s, name)
+    print_anew(mut s, n.at, NAMED | PLAIN)
     s.sorted = 0
 }
 
@@ -315,45 +324,49 @@ pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
     let at = c.rest.to_u64() - 1
     let (line, column) = s.blocks[at / BLOCK]
     let place = Position { line: line.to_u64(), column: column.to_u64() }
-    .Some(step_over(place, s.pool, at - at % BLOCK, at))
+    // The position of a block that begins inside a character is that of the character.
+    .Some(step_over(place, s.pool[std.text.floor_char_boundary(s.pool, at - at % BLOCK)..at]))
 }
 
 /// How many bytes of markup share an entry in `Soup.blocks`.
 priv const BLOCK: u64 = 4096
 
-/// The position of every block of `markup`, so that finding one tag's doesn't mean reading the page.
-priv fn block_positions(markup: str) -> Vec<(u32, u32)> {
-    let out: Vec<(u32, u32)> = []
-    out.reserve(markup.len() / BLOCK + 1)
+/// Copies `markup` to the empty pool and fills `Soup.blocks`, so that finding one tag's position doesn't mean
+/// reading the page. Returns how many `<` there are. A block at a time, so that the page comes from memory
+/// only once.
+priv fn take_in(mut s: Soup, markup: str) -> u64 {
+    let tags: u64 = 0
+    s.blocks.reserve(markup.len() / BLOCK + 1)
     let place = Position { line: 1, column: 0 }
     let from: u64 = 0
     loop {
-        out.push((place.line.to_u32(), place.column.to_u32()))
-        if from + BLOCK > markup.len() { break }
-        place = step_over(place, markup, from, from + BLOCK)
+        s.blocks.push((place.line.to_u32(), place.column.to_u32()))
+        let last = from + BLOCK > markup.len()
+        let to = std.text.floor_char_boundary(markup, if last { markup.len() } else { from + BLOCK })
+        let block = markup[s.pool.len()..to]
+        s.pool.push(block)
+        tags += std.bytes.count_byte(block, '<')
+        if last { break }
+        place = step_over(place, block)
         from += BLOCK
         continue
     }
-    out
+    tags
 }
 
-/// The position of byte `to`, given that of byte `from`. In the middle of a character, both mean its
-/// start.
-priv fn step_over(p: Position, text: str, from: u64, to: u64) -> Position {
-    let start = std.text.floor_char_boundary(text, from)
-    let passed = text[start..std.text.floor_char_boundary(text, to)]
-    let bytes: [u8] = passed
-    match std.bytes.rfind_byte(bytes, '\n') {
+/// The position after `passed`, given the one before it.
+priv fn step_over(p: Position, passed: str) -> Position {
+    match std.bytes.rfind_byte(passed, '\n') {
         .None => Position { line: p.line, column: p.column + std.text.char_count(passed) }
         .Some(newline) => Position {
-            line: p.line + std.bytes.count_byte(bytes, '\n')
+            line: p.line + std.bytes.count_byte(passed, '\n')
             column: std.text.char_count(passed[(newline + 1)..passed.len()])
         }
     }
 }
 
 /// Whether `decompose` destroyed `n`.
-pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state is .Dead }
+pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state & DEAD != 0 }
 
 // Navigation
 
@@ -444,19 +457,25 @@ pub fn Soup.nodes_along(s: Soup, n: Node, axis: Axis) -> Vec<Node> {
 }
 
 /// The node after `at` on a walk along `axis` that began at `start`.
-@inline
+@inline(always)
 priv fn step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
     match axis {
-        .Descendants => next_in(s, at, start)
         .Children => if at == start { s.cells[at].first } else { s.cells[at].next }
         .Parents => s.cells[at].parent
         .NextSiblings => s.cells[at].next
+        _ => long_step(s, at, start, axis)
+    }
+}
+
+/// `step` for the other axes.
+priv fn long_step(s: Soup, at: u32, start: u32, axis: Axis) -> u32 {
+    match axis {
         .PreviousSiblings => prev_of(s, at)
-        .NextElements => next_in(s, at, NIL)
         .PreviousElements => match s.previous_element(Node { at }) {
             .Some(p) => p.at
             .None => NIL
         }
+        _ => next_in(s, at, if axis is .Descendants { start } else { NIL })
     }
 }
 
@@ -530,14 +549,20 @@ priv fn is_list(a: AttrCell) -> bool { a.form == LIST || a.form == ODD_LIST }
 /// Whether the list `a` has `item`.
 priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
     if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.contains(item) }
-    let b: [u8] = text_at(s, a.text)
+    let pool: [u8] = s.pool
+    let (from, end) = bounds(a.text)
+    let b = pool[from..end]
     let want: [u8] = item
-    if want.len() == 0 || want.len() > b.len() { return false }
+    if want.len() == 0 { return false }
     let i: u64 = 0
-    // Most items are short, so this is quicker than a search for each space.
     while i + want.len() <= b.len() {
         let to = i + want.len()
-        if b[i] == want[0] && (to == b.len() || b[to] == ' ') && b[i..to] == want { return std.bytes.find_byte(want, 0, want.len(), ' ') == want.len() }
+        if to == b.len() || b[to] == ' ' {
+            // Most items are short, so going byte by byte is quicker than calls that compare and search.
+            let same: u64 = 0
+            while same < want.len() && b[i + same] == want[same] && want[same] != ' ' { same += 1 }
+            if same == want.len() { return true }
+        }
         while i < b.len() && b[i] != ' ' { i += 1 }
         i += 1
     }
@@ -600,6 +625,7 @@ pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
 pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
     let i = find_attr(s, n.at, name)
     if i == NOWHERE { return false }
+    print_anew(mut s, n.at, PLAIN)
     let held = attrs_of(s, s.cells[n.at])
     let last = bounds(held).1 - 1
     while i < last {
@@ -612,6 +638,7 @@ pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
 
 /// Sets an attribute of the tag at `at`.
 priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
+    print_anew(mut s, at, PLAIN)
     let i = find_attr(s, at, name)
     if i != NOWHERE {
         s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
@@ -644,48 +671,87 @@ priv fn collects(texts: Kind, k: Kind) -> bool { k == texts || (texts is .Text &
 /// `<script>`. Comments never count.
 pub fn Soup.strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { held => out.push(text_at(s, held).to_owned()) }
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if collects(s.cells[n.at].texts, c.kind) { out.push(text_at(s, string_of(c)).to_owned()) }
+        }
+    }
     out
 }
 
 /// `strings` with surrounding whitespace removed, leaving out the blank ones.
 pub fn Soup.stripped_strings(s: Soup, n: Node) -> Vec<str> {
     let out: Vec<str> = []
-    each_string(s, n) { held =>
-        let t = text_at(s, held)
-        let kept = strip(t)
-        if !kept.is_empty() { out.push(kept.to_owned()) }
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if !collects(s.cells[n.at].texts, c.kind) { continue }
+            let kept = strip(text_at(s, string_of(c)))
+            if !kept.is_empty() { out.push(kept.to_owned()) }
+        }
     }
     out
 }
 
-priv fn each_string(s: Soup, n: Node, f: Span -> ()) {
-    if !s.is_tag(n) {
-        if collects(.Text, s.kind(n)) && !s.data(n).is_empty() { f(string_of(s.cells[n.at])) }
-        return
-    }
-    let texts = s.cells[n.at].texts
-    if n.at < s.sorted && (n.at == 0 || s.gone.is_empty()) {
-        // The nodes inside are numbered one after another, but for those that were taken out.
-        let i = n.at + 1
-        let after = next_after(s, n.at, NIL)
-        let end = if after == NIL { s.sorted } else { after }
-        for k in 0..s.gone.len() + 1 {
-            let (from, to) = if k < s.gone.len() { s.gone[k] } else { (end, end) }
-            while i < from {
-                if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
-                i += 1
-            }
-            i = to
-        }
-        return
-    }
-    let i = next_in(s, n.at, n.at)
-    while i != NIL {
-        if collects(texts, s.cells[i].kind) { f(string_of(s.cells[i])) }
-        i = next_in(s, i, n.at)
-    }
+/// A walk over the nodes inside `top` in runs that are numbered one after another. A string is inside
+/// itself here.
+@derive(Copy)
+priv struct Runs {
+    top: u32
+    // This run, once `next_run` has found one.
+    from: u32
+    to: u32
+    // Where to look for the next one, and where the last one ends. `end` is `NIL` when the nodes aren't
+    // numbered in order, and then each is a run.
+    next: u32
+    end: u32
+    // The next of `Soup.gone` to skip.
+    gone: u64
 }
+
+priv fn runs_inside(s: Soup, top: u32) -> Runs {
+    let runs = Runs { top, from: top, to: top, next: top, end: NIL, gone: s.gone.len() }
+    let c = s.cells[top]
+    if !c.kind.is_tag() {
+        runs.end = if c.rest == 0 { top } else { top + 1 }
+    } else if top == 0 && s.sorted > 0 {
+        runs.next = 1
+        runs.end = s.sorted
+        runs.gone = 0
+    } else if inside(s, top) is .Some(range) {
+        runs.next = range.0
+        runs.end = range.1
+    }
+    runs
+}
+
+/// Moves on to the next run, and says whether there is one.
+@inline
+priv fn next_run(mut r: Runs, s: Soup) -> bool {
+    if r.end == NIL {
+        r.from = next_in(s, r.from, r.top)
+        r.to = r.from.wrapping_add(1)
+        return r.from != NIL
+    }
+    while r.next < r.end {
+        r.from = r.next
+        r.to = r.end
+        r.next = r.end
+        if r.gone < s.gone.len() {
+            let (from, to) = s.gone[r.gone]
+            r.to = from
+            r.next = to
+            r.gone += 1
+        }
+        if r.from < r.to { return true }
+    }
+    false
+}
+
+/// The nodes of a run.
+@inline
+priv fn cells_of(s: Soup, r: Runs) -> [Cell] { s.cells[r.from.to_u64()..r.to.to_u64()] }
 
 /// The nodes inside `at`, from where to where, if they are exactly the ones with those numbers.
 @inline
@@ -696,23 +762,7 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
 }
 
 /// All the text inside `n`, run together.
-pub fn Soup.text(s: Soup, n: Node) -> str {
-    // Most tags hold one string, or a tag that does.
-    let only = s.cells[n.at].first
-    while only != NIL && s.cells[only].next == NIL {
-        if !s.cells[only].kind.is_tag() {
-            return if collects(s.cells[n.at].texts, s.cells[only].kind) { data_at(s, only).to_owned() } else { "" }
-        }
-        only = s.cells[only].first
-    }
-    if only == NIL && s.is_tag(n) { return "" }
-    let out = new_sink(if n.at == 0 { s.pool.len() / 2 } else { 96 })
-    each_string(s, n) { held =>
-        let (from, to) = bounds(held)
-        put(mut out, s.pool, from, to)
-    }
-    finish(move out)
-}
+pub fn Soup.text(s: Soup, n: Node) -> str { joined(s, n.at, "", false, false) }
 
 /// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
 pub struct TextOptions {
@@ -724,28 +774,113 @@ pub struct TextOptions {
 
 /// The text inside `n`, joined as `options` says.
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
-    let out = if n.at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
+    joined(s, n.at, options.separator, !options.separator.is_empty(), options.strip)
+}
+
+/// The strings inside the node at `at`, with `separator` between them if `separated` is set. With `stripped`
+/// set, without the whitespace around each, and without the blank ones. The flags are apart so that `text`
+/// gets a loop without the tests for them.
+@inline(always)
+@overflow(wrap)
+priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool) -> str {
+    let texts = s.cells[at].texts
+    // Most tags hold one string, or a tag that does.
+    if s.string_node(Node { at }) is .Some(only) {
+        let c = s.cells[only.at]
+        if !collects(texts, c.kind) { return "" }
+        return if stripped { strip(text_at(s, string_of(c))).to_owned() } else { text_at(s, string_of(c)).to_owned() }
+    }
+    if s.cells[at].first == NIL { return "" }
+    let d: [u8] = s.pool
+    let out = if at == 0 { std.text.with_capacity(d.len() / 2) } else { "" }
+    // Text is put together here first, and checked while it is in the cache.
+    let batch: [u8; 1024] = [0; 1024]
+    let held: u64 = 0
+    let other = if texts is .Text { Kind.CData } else { texts }
     let first = true
-    each_string(s, n) { held =>
-        let t = text_at(s, held)
-        let kept = if options.strip { strip(t) } else { t }
-        if !options.strip || !kept.is_empty() {
-            if !first { out.push(options.separator) }
-            first = false
-            out.push(kept)
+    let runs = runs_inside(s, at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if c.kind != texts && c.kind != other { continue }
+            let (from, to) = edges(s.pool, string_of(c), stripped)
+            if stripped && from == to { continue }
+            if separated {
+                if !first {
+                    if separator.len() == 1 && held < batch.len() {
+                        batch[held] = separator.byte(0)
+                        held += 1
+                    } else {
+                        held = put_other(mut out, mut batch, held, separator, 0, separator.len())
+                    }
+                }
+                first = false
+            }
+            held = gather(mut out, mut batch, held, d, from, to)
         }
     }
+    flush(mut out, batch[0..held])
     out
+}
+
+/// From where to where `span` is, without the whitespace around it if `stripped` is set.
+@inline(always)
+priv fn edges(pool: str, span: Span, stripped: bool) -> (u64, u64) {
+    let (from, to) = bounds(span)
+    if stripped { strip_ends(pool, from, to) } else { (from, to) }
+}
+
+/// Adds a piece of text to `out`. Only whole ones come here, so they are always valid.
+@inline
+priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? () }
+
+/// Adds `d[from..to]` to the `held` bytes that `batch` has, after moving those to `out` if there is no
+/// room. Returns how many bytes `batch` has then.
+@inline(always)
+@overflow(wrap)
+priv fn gather(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+    // Most are short enough for two steps.
+    if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut batch, held + STEP)
+        return held + (to - from)
+    }
+    put_other(mut out, mut batch, held, d, from, to)
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn put_other(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+    let n = to - from
+    let at = held
+    // Leaves room for another two steps.
+    if at + std.num.max(n, STEP) + STEP > batch.len() {
+        flush(mut out, batch[0..at])
+        at = 0
+        if n + STEP > batch.len() {
+            flush(mut out, d[from..to])
+            return 0
+        }
+    }
+    let i: u64 = 0
+    while i < n && from + i + STEP <= d.len() {
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut batch, at + i)
+        i += STEP
+    }
+    while i < n {
+        batch[at + i] = d[from + i]
+        i += 1
+    }
+    at + n
 }
 
 /// The text inside `n` whose kind is in `kinds`, so comments or scripts can be asked for.
 pub fn Soup.text_of(s: Soup, n: Node, kinds: Vec<Kind>) -> str {
-    if !s.is_tag(n) { return if kinds.contains(s.kind(n)) { s.data(n).to_owned() } else { "" } }
     let out = ""
-    let i = next_in(s, n.at, n.at)
-    while i != NIL {
-        if !s.cells[i].kind.is_tag() && kinds.contains(s.cells[i].kind) { out.push(data_at(s, i)) }
-        i = next_in(s, i, n.at)
+    let runs = runs_inside(s, n.at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if !c.kind.is_tag() && kinds.contains(c.kind) { out.push(text_at(s, string_of(c))) }
+        }
     }
     out
 }
@@ -813,29 +948,40 @@ priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
 // Making nodes
 
 /// Settles the attributes that `s.attrs` has from `from` on, which are for a tag called `tag`: splits
-/// the lists, and marks the `<meta>` values that name an encoding.
-priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
+/// the lists, and marks the `<meta>` values that name an encoding. `page` is what the pool starts with, or
+/// nothing. Returns whether they print as they are in the markup from `at` to `end`.
+@inline(never)
+priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64, at: u64, end: u64) -> bool {
     let content_type = false
     let charset = false
+    let to = at
+    let last: u64 = 0
+    // Any bit set means that they don't.
+    let off: u64 = 0
     let is_meta = s.tag_names.texts[tag.to_u64()] == "meta"
     for i in from..s.attrs.len() {
         let a = s.attrs[i]
-        let lists = s.attr_info[a.name.to_u64()].lists
+        let AttrInfo { lists, key, .. } = s.attr_info[a.name.to_u64()]
+        // They print in the order of their names. For some long ones the key can't tell, which is no harm.
+        off = off | (a.text.at.to_u64() ^ (to + a.written.to_u64())) | (if key > last { 0 } else { 1 })
+        last = key
+        to = bounds(a.text).1 + 1
         if is_meta {
             let name: view str = s.attr_names.texts[a.name.to_u64()]
             if name == "charset" { charset = true }
             if name == "http-equiv" && lower(text_at(s, a.text)) == "content-type" { content_type = true }
         }
-        if lists is .None { continue }
-        if lists is .Some && !is_list_attr(lower(s.tag_names.texts[tag.to_u64()]), s.attr_names.texts[a.name.to_u64()]) { continue }
+        if lists & s.tags[tag.to_u64()].lists == 0 { continue }
         s.attrs[i].form = LIST
-        if !is_tidy(text_at(s, a.text)) {
+        let (first, past) = bounds(a.text)
+        if !(if past <= page.len() { is_tidy(page[first..past]) } else { is_tidy(text_at(s, a.text)) }) {
             let tidy = std.text.join(words(text_at(s, a.text)), " ")
             s.attrs[i].text = keep(mut s, tidy)
             s.attrs[i].written = 0
+            off = 1
         }
     }
-    if !is_meta { return }
+    if !is_meta { return off | (to ^ end) == 0 }
     for i in from..s.attrs.len() {
         if s.attrs[i].form != ONE { continue }
         let name: view str = s.attr_names.texts[s.attrs[i].name.to_u64()]
@@ -845,6 +991,7 @@ priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
             s.attrs[i].form = CONTENT_TYPE
         }
     }
+    false
 }
 
 /// Whether the only whitespace in `text` is one space between words.
@@ -882,8 +1029,8 @@ priv fn is_tidy(text: str) -> bool {
 priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
     let k = name.to_u64()
     let many = s.attrs.len() - from
-    if many > 0 { type_attrs(mut s, name, from) }
-    s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { .Void } else { .Usual } })
+    if many > 0 { let _ = type_attrs(mut s, "", name, from, 0, 0) }
+    s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { VOID } else { 0 } })
     let at = s.cells.len().to_u32() - 1
     hold_attrs(mut s, at, Span { at: from.to_u32(), len: many.to_u32() })
     at

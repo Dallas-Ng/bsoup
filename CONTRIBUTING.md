@@ -70,6 +70,9 @@ The page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it 
 `brew install lld`, or name one in `BLOOD_WASM_LD`. The `site` workflow publishes it to GitHub Pages when
 a change to the page or the library is merged into `main`. You can also run it yourself.
 
+If the site or its demo starts to store or send something, or to load it from elsewhere, change
+`site/www/privacy.html` and its date in the same pull request.
+
 ## A new version of Blood
 
 Every day the `blood` workflow looks for a new release of Blood. If there is one, it runs all the checks

@@ -1,7 +1,7 @@
 # bsoup
 
 Beautiful Soup for [Blood](https://github.com/anomalyco/blood). Give it HTML, however broken, and get
-back a tree you can search, edit and print.
+back a tree you can search, edit and print. It reads XML too, such as RSS and Atom feeds.
 
 Version 0.1.0. You need Blood 0.0.21.
 

@@ -196,6 +196,18 @@ assert s.query("h|a")?.is_empty()
 
 A prefix that you didn't name matches nothing.
 
+## In XML
+
+Selectors work on [XML](parsing.md#parse-xml) too, but go by the rules of HTML: `pubdate` finds
+`<pubDate>`, and prefixes such as `dc|creator` find nothing. Give the name without its prefix, or use
+`find_all_tags`, which takes both and minds the case.
+
+```blood
+let feed = bsoup.Soup.parse_xml("<item xmlns:dc='urn:dc'><pubDate>Mon</pubDate><dc:creator>Ann</dc:creator></item>")?
+assert feed.query_text("item > pubDate, item > creator")? == ["Mon", "Ann"]
+assert feed.find_all_tags(feed.root(), "dc:creator").len() == 1
+```
+
 ## Bad selectors
 
 A selector that can't be compiled fails with `SelectorError`. `reason` says what is wrong and `at` is

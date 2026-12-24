@@ -36,7 +36,7 @@ assert s.to_html(menu) == "<ol><li class=\"dish hot\" data-price=\"4\">Leek <i>s
 | --- | --- |
 | `new_tag`, `new_string` | A tag or a piece of text, outside the tree until you place it |
 | `new_string_of` | A comment, CDATA section or other kind of string |
-| `new_tag_with_prefix` | A tag that prints as `prefix:name` |
+| `new_tag_with_prefix` | A tag that prints as `prefix:name`. Declare the prefix yourself, with an `xmlns` attribute |
 | `copy_tree` | A copy of a node and everything inside it |
 | `adopt` | A copy of a node from another `Soup` |
 
@@ -160,7 +160,8 @@ assert outcome == "destroyed"
 A `Soup` keeps what edits take out, because you may still hold a `Node` for it. So a document that a
 program goes on editing keeps growing. Copy it to a new one now and then, and let the old one go. The
 nodes of the old one mean nothing in the new one. The copy keeps only the live nodes, and searches in
-it are as fast as in a fresh parse until you next put something into it.
+it are as fast as in a fresh parse until you next put something into it. For XML, start the new one with
+`bsoup.Soup.parse_xml("")?`, so that it prints as XML too.
 
 ```blood
 let fresh = bsoup.Soup.new()

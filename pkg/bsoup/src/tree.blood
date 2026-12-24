@@ -84,6 +84,8 @@ priv enum State {
     Usual
     // A tag that prints as `<br/>` when it is empty.
     Void
+    // A processing instruction that ends in `?>`, as those of XML do.
+    XmlInstruction
     // `decompose` destroyed it.
     Dead
 }
@@ -108,15 +110,25 @@ priv struct Cell {
     // Where a string's text is in `Soup.pool`, or a tag's attributes in `Soup.attrs`.
     at: u32 = 0
     // The length of a string's text. For a tag the parser made, one more than where it starts in the
-    // markup. For one that has a prefix, `PREFIXED` and the prefix's place in `Soup.tag_names`.
+    // markup. For one with a prefix or a namespace, `PREFIXED` and their place in `Soup.spaces`. No tag
+    // needs both: as in Beautiful Soup, those of XML don't know where they start.
     rest: u32 = 0
 }
 
 /// `Cell.many` of a tag with this many attributes or more, which `Soup.crowds` counts.
 priv const MANY: u64 = 255
 
-/// Set in `Cell.rest` for a prefix. No place in the markup is this high: see `MAX_MARKUP`.
+/// Set in `Cell.rest` for a place in `Soup.spaces`. No place in the markup is this high: see `MAX_MARKUP`.
 priv const PREFIXED: u32 = 0x80000000
+
+/// The prefix and the namespace of a tag.
+@derive(Copy)
+priv struct Space {
+    // A place in `Soup.tag_names`: `NO_NAME` for none.
+    prefix: u32
+    // Empty when it isn't known.
+    uri: Span = Span {}
+}
 
 /// One attribute of a tag, in 16 bytes.
 @derive(Copy)
@@ -154,6 +166,7 @@ pub struct Soup {
     priv blocks: Vec<(u32, u32)>
     priv tag_names: NameTable
     priv tags: Vec<TagInfo>
+    priv spaces: Vec<Space>
     priv attr_names: NameTable
     priv attr_info: Vec<AttrInfo>
     // How many of the first cells are the document's nodes, numbered in document order. An edit that
@@ -166,6 +179,8 @@ pub struct Soup {
     priv encoding: Option<str>
     priv declared: Option<str>
     priv replaced: bool
+    // Whether it is XML, where no name has rules of its own.
+    priv xml: bool
 }
 
 /// An empty document.
@@ -179,6 +194,7 @@ pub fn Soup.new() -> Soup {
         blocks: [],
         tag_names: new_names(),
         tags: Vec.with_capacity(FEW_NAMES),
+        spaces: [],
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,
@@ -187,6 +203,7 @@ pub fn Soup.new() -> Soup {
         encoding: .None,
         declared: .None,
         replaced: false,
+        xml: false,
     }
     let _ = tag_name_id(mut s, "")
     let _ = tag_name_id(mut s, "[document]")
@@ -276,6 +293,9 @@ pub fn Soup.declared_encoding(s: Soup) -> Option<str> { s.declared.clone() }
 /// Whether a byte or character reference could not be decoded and became U+FFFD.
 pub fn Soup.contains_replacement_characters(s: Soup) -> bool { s.replaced }
 
+/// Whether the document was parsed as XML.
+pub fn Soup.is_xml(s: Soup) -> bool { s.xml }
+
 @inline
 priv fn some_node(at: u32) -> Option<Node> { if at == NIL { .None } else { .Some(Node { at }) } }
 
@@ -285,15 +305,24 @@ pub fn Soup.kind(s: Soup, n: Node) -> Kind { s.cells[n.at].kind }
 /// Whether `n` is a tag or the document.
 pub fn Soup.is_tag(s: Soup, n: Node) -> bool { s.cells[n.at].kind.is_tag() }
 
-/// A tag's name, `[document]` for the document, or empty for text.
+/// A tag's name without its prefix, `[document]` for the document, or empty for text.
 pub fn Soup.name(s: Soup, n: Node) -> view str { name_at(s, n.at) }
 
-/// A tag's namespace prefix, or empty. Only `new_tag_with_prefix` sets one.
-pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s.cells[n.at]).to_u64()] }
+/// A tag's namespace prefix, or empty. Only XML and `new_tag_with_prefix` give a tag one.
+pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s, s.cells[n.at]).to_u64()] }
+
+/// The namespace of a tag in XML, such as `http://www.w3.org/2005/Atom`, or empty when it has none.
+pub fn Soup.namespace(s: Soup, n: Node) -> view str { text_at(s, space_of(s, s.cells[n.at]).uri) }
+
+/// The prefix and the namespace of a node.
+@inline
+priv fn space_of(s: Soup, c: Cell) -> Space {
+    if c.kind is .Tag && c.rest >= PREFIXED { s.spaces[(c.rest - PREFIXED).to_u64()] } else { Space { prefix: NO_NAME } }
+}
 
 /// The place of a node's prefix in `Soup.tag_names`.
 @inline
-priv fn prefix_of(c: Cell) -> u32 { if c.kind is .Tag && c.rest >= PREFIXED { c.rest - PREFIXED } else { NO_NAME } }
+priv fn prefix_of(s: Soup, c: Cell) -> u32 { space_of(s, c).prefix }
 
 @inline
 priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].name.to_u64()] }
@@ -308,7 +337,7 @@ pub fn Soup.set_name(mut s: Soup, n: Node, name: str) {
 /// The text of a text, comment or other string node, unescaped. Empty for a tag.
 pub fn Soup.data(s: Soup, n: Node) -> view str { data_at(s, n.at) }
 
-/// Where `n` started in the markup, when `n` is a tag the parser made.
+/// Where `n` started in the markup, when `n` is a tag the parser made. `None` in XML, as in Beautiful Soup.
 pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
     let c = s.cells[n.at]
     if !(c.kind is .Tag) || c.rest == 0 || c.rest >= PREFIXED { return .None }
@@ -815,6 +844,7 @@ priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
 /// Settles the attributes that `s.attrs` has from `from` on, which are for a tag called `tag`: splits
 /// the lists, and marks the `<meta>` values that name an encoding.
 priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
+    if s.xml { return }
     let content_type = false
     let charset = false
     let is_meta = s.tag_names.texts[tag.to_u64()] == "meta"
@@ -891,6 +921,7 @@ priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
 
 /// Adds a string node that is not in the tree yet.
 priv fn add_string(mut s: Soup, kind: Kind, held: Span) -> u32 {
-    s.cells.push(Cell { kind, at: held.at, rest: held.len })
+    let state: State = if s.xml && kind is .ProcessingInstruction { .XmlInstruction } else { .Usual }
+    s.cells.push(Cell { kind, state, at: held.at, rest: held.len })
     s.cells.len().to_u32() - 1
 }

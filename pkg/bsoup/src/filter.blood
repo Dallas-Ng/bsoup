@@ -167,8 +167,8 @@ priv fn value_passes(rules: Vec<Rule>, s: Soup, a: AttrCell) -> bool {
 
 /// Whether a parse limited to `f` keeps a top-level tag. The parser asks before it splits lists,
 /// so `class` has to match as written.
-priv fn admits_tag(f: Filter, name: str, attrs: Vec<Attr>) -> bool {
-    if !f.strings.is_empty() || !names_pass(f, "", name) { return false }
+priv fn admits_tag(f: Filter, prefix: str, name: str, attrs: Vec<Attr>) -> bool {
+    if !f.strings.is_empty() || !names_pass(f, prefix, name) { return false }
     for want in f.attrs {
         let ok = match attrs.find_index({ a => a.name == want.name }) {
             .Some(i) => any_passes(want.rules, true, attrs[i].value.to_text())

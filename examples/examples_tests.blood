@@ -17,3 +17,10 @@ test "cleans a page" {
     assert examples.clean.cleaned("<b onclick=x>k</b><!--c--><style>s</style><a href=/p>q</a>", "http://s")?
         == "<b>k</b><a href=\"http://s/p\">q</a><p class=\"note\">Cleaned &amp; checked</p>"
 }
+
+test "reads a feed" {
+    let found = examples.feed.items(b"<rss xmlns:dc='u'><title>no</title><item><title>a &amp; b</title><link>/x</link><dc:creator>Ann</dc:creator></item><item/></rss>")?
+    assert found.len() == 2
+    assert found[0].title == "a & b" && found[0].url == "/x" && found[0].by == "Ann"
+    assert found[1].title.is_empty()
+}

@@ -18,7 +18,8 @@ entities, odd characters and names.
 uv run tools/conformance.py
 ```
 
-[uv](https://docs.astral.sh/uv/) installs Python 3.12.5 and the packages that the script names.
+[uv](https://docs.astral.sh/uv/) installs Python 3.12.5 and the packages that the script names. For XML that is
+lxml 6.2.1.
 
 | Option | What it does |
 | --- | --- |
@@ -40,6 +41,7 @@ Other releases of Python read a few broken pages differently.
 | `find` | Searches with random names, attributes, strings and regular expressions, inside a tag and in every direction from it | Which nodes it finds, and in what order |
 | `edit` | Makes a run of random changes | The whole tree afterwards, and the last node taken out |
 | `bytes` | Reads and writes documents in many encodings, some of them damaged | The encoding it detects, the text, and the bytes it writes |
+| `xml` | Does all of that but selectors on XML, with prefixes and namespaces | The same, with each tag's prefix and namespace. A document that lxml finds something wrong with has to fail |
 
 ## Beautiful Soup's and Soup Sieve's own tests
 
@@ -76,20 +78,21 @@ too. In full means every call that bsoup has an equivalent of.
 | Tests | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
 | All of them | 905 | 830 |
-| Compared in full | 540 | 396 |
-| Compared in part | 54 | 392 |
-| Not compared | 303 | 42 |
+| Compared in full | 555 | 397 |
+| Compared in part | 56 | 391 |
+| Not compared | 286 | 42 |
 | Skip themselves | 8 | 0 |
 
 | Why something is left out | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
-| It needs lxml, html5lib or XML. bsoup only has the equivalent of `html.parser` | 230 | 380 |
-| It is about Python itself: its classes, functions, types, pickles or memory | 122 | 31 |
-| It uses an option or an encoding that bsoup doesn't have | 18 | 25 |
+| It needs html5lib, lxml's HTML, or something that bsoup's XML doesn't do | 204 | 379 |
+| It is about Python itself: its classes, functions, types, pickles or memory | 139 | 31 |
+| It uses an option or an encoding that bsoup doesn't have | 26 | 25 |
 | bsoup answers differently on purpose | 1 | 3 |
 
 <!-- /upstream -->
 
+- Tests of lxml's XML parser are compared when the XML is well-formed, but for their selectors.
 - Most of the tests that need another parser are for that parser alone, or repeat a check for each parser.
   Where a test repeats itself, the `html.parser` run is compared. Selectors are compared on the other
   parsers' trees too, when `html.parser` builds the same tree from their markup.

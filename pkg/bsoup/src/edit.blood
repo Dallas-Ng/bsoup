@@ -27,8 +27,15 @@ pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
 /// `new_tag` with a namespace prefix, which prints as `prefix:name`.
 pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<(str, str)>) -> Node {
     let n = s.new_tag(name, attrs)
-    s.cells[n.at].rest = PREFIXED + tag_name_id(mut s, prefix)
+    let id = tag_name_id(mut s, prefix)
+    s.cells[n.at].rest = add_space(mut s, Space { prefix: id })
     n
+}
+
+/// The `Cell.rest` for a tag with this prefix and namespace.
+priv fn add_space(mut s: Soup, space: Space) -> u32 {
+    s.spaces.push(space)
+    PREFIXED + s.spaces.len().to_u32() - 1
 }
 
 /// A new piece of text, outside the tree until something inserts it.
@@ -408,6 +415,8 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
     // What the numbers of `other`'s names are here, or `NIL` until one comes up.
     let tags = Vec.filled(other.tag_names.texts.len(), NIL)
     let names = Vec.filled(other.attr_names.texts.len(), NIL)
+    // The same for the `Cell.rest` of what is in `other.spaces`.
+    let spaces = Vec.filled(other.spaces.len(), NIL)
     let top = plant(mut s, cells)
     let at = top.at
     for c in cells {
@@ -415,7 +424,15 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
         if c.kind is .Tag {
             // Its place in the markup means nothing here.
             s.cells[at].rest = 0
-            if prefix_of(c) != NO_NAME { s.cells[at].rest = PREFIXED + adopt_tag_name(mut s, mut tags, other, prefix_of(c)) }
+            if c.rest >= PREFIXED {
+                let k = (c.rest - PREFIXED).to_u64()
+                if spaces[k] == NIL {
+                    let prefix = adopt_tag_name(mut s, mut tags, other, other.spaces[k].prefix)
+                    let uri = keep(mut s, text_at(other, other.spaces[k].uri))
+                    spaces[k] = add_space(mut s, Space { prefix, uri })
+                }
+                s.cells[at].rest = spaces[k]
+            }
             let from = s.attrs.len().to_u32()
             let held = attrs_of(other, c)
             for i in held.at..(held.at + held.len) {

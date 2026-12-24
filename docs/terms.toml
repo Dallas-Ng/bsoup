@@ -133,8 +133,12 @@ names = ["siblings"]
 meaning = "Nodes with the same parent."
 
 [[term]]
-names = ["namespaces"]
+names = ["namespaces", "namespace"]
 meaning = "Names for sets of tags, which tell HTML's tags from SVG's, for example."
+
+[[term]]
+names = ["well-formed"]
+meaning = "Following the rules of XML: every tag closed, in the right order, every value in quotes, and no stray < or &."
 
 [[term]]
 names = ["sanitiser"]

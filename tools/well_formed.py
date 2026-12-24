@@ -1,0 +1,27 @@
+"""Says whether XML is well-formed, for conformance.py and upstream/recorder.py."""
+import re
+
+from lxml import etree
+
+
+def loses_entities(markup):
+    """Whether lxml leaves out `&amp;` and the like, as it does after blank lines before the declaration.
+    bsoup keeps them: a listed difference."""
+    return bool(re.match(r"\ufeff?[ \t\r\n]+<\?xml[ \t\r\n]", markup) and re.search("&[a-z]+;", markup))
+
+
+def well_formed(markup):
+    """Whether lxml has nothing to repair in this text, but for what bsoup takes as well: a prefix that isn't
+    declared, and blank lines before the declaration."""
+    # An encoding in the declaration would be about bytes, and an empty document is what a new one starts as.
+    markup = re.sub(r"^\ufeff?[ \t\r\n]*(<\?xml[ \t\r\n].*?\?>)?", "", markup, flags=re.S)
+    if not markup.strip(" \t\r\n"):
+        return True
+    # After an error in a namespace lxml no longer looks for all the others, so there are none here.
+    parser = etree.XMLParser()
+    try:
+        etree.fromstring(markup.replace("xmlns", "ns").replace(":", "_").encode(), parser)
+    except etree.XMLSyntaxError:
+        pass
+    # An entity may be declared in a file that lxml doesn't load, and then it leaves out what stands for it.
+    return not any(e.level == etree.ErrorLevels.FATAL or e.type_name == "WAR_UNDECLARED_ENTITY" for e in parser.error_log)

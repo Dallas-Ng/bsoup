@@ -105,6 +105,10 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.tag_names, name)
     if id != NIL { return id }
     let mark = add_mark(mut s, name)
+    if s.xml {
+        s.tags.push(TagInfo { mark, texts: .Text, is_void: true, keeps_space: false, is_template: false })
+        return add_name(mut s.tag_names, name)
+    }
     if std.text.eq_ignore_ascii_case(name, "template") { s.tag_names.has_template = true }
     s.tags.push(TagInfo {
         mark

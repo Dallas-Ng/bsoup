@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run
 # /// script
 # requires-python = "==3.12.5"
-# dependencies = ["beautifulsoup4==4.15.0", "soupsieve==4.1.6"]
+# dependencies = ["beautifulsoup4==4.15.0", "soupsieve==4.1.6", "lxml==6.2.1"]
 # ///
 """Compares bsoup with Python's Beautiful Soup on random documents.
 
@@ -26,19 +26,20 @@ import warnings
 
 import bs4
 import soupsieve
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, SoupStrainer, Tag
 from bs4.builder import _htmlparser
 from bs4.dammit import UnicodeDammit
-from bs4.formatter import HTMLFormatter
+from bs4.formatter import HTMLFormatter, XMLFormatter
 
 from build import build
+from well_formed import loses_entities, well_formed
 
 warnings.filterwarnings("ignore")
 logging.disable()
 
 KINDS = {
     "BeautifulSoup": "Document", "Tag": "Tag", "NavigableString": "Text", "CData": "CData", "Comment": "Comment",
-    "ProcessingInstruction": "ProcessingInstruction", "Declaration": "Declaration", "Doctype": "Doctype",
+    "ProcessingInstruction": "ProcessingInstruction", "XMLProcessingInstruction": "ProcessingInstruction", "Declaration": "Declaration", "Doctype": "Doctype",
     "Stylesheet": "Stylesheet", "Script": "Script", "TemplateString": "Template", "RubyTextString": "RubyText",
     "RubyParenthesisString": "RubyParenthesis",
 }
@@ -103,6 +104,8 @@ def dump(soup):
     for n in soup.descendants:
         tag = isinstance(n, Tag)
         line = f"{len(list(n.parents))} {KINDS[type(n).__name__]} {n.name if tag else ''}"
+        if tag and soup.is_xml:
+            line += f" {{{n.prefix or ''}|{n.namespace or ''}}}"
         if tag:
             line += f" {n.sourceline}:{n.sourcepos}" if n.sourceline else ""
             for k, v in n.attrs.items():
@@ -140,8 +143,9 @@ def lines_args(r):
 
 
 def lines_answer(s, args):
-    named = HTMLFormatter.REGISTRY[None if args[2] == "raw" else args[2]]
-    formatter = HTMLFormatter(named.entity_substitution, named.void_element_close_prefix,
+    kind = XMLFormatter if s.is_xml else HTMLFormatter
+    named = kind.REGISTRY[None if args[2] == "raw" else args[2]]
+    formatter = kind(named.entity_substitution, named.void_element_close_prefix,
                               empty_attributes_are_booleans=named.empty_attributes_are_booleans, indent=args[0])
     tags = [s, *s.find_all(True)]
     n = tags[int(args[3]) % len(tags)]
@@ -151,9 +155,12 @@ def lines_answer(s, args):
 
 def tree_answer(op, markup, args):
     try:
-        s = BeautifulSoup(markup, "html.parser")
+        return ask_tree(BeautifulSoup(markup, "html.parser"), op, args)
     except bs4.ParserRejectedMarkup:
         return "!rejected"
+
+
+def ask_tree(s, op, args):
     return {
         "str": lambda: str(s),
         "html": lambda: s.decode(formatter="html"),
@@ -438,19 +445,23 @@ def find_rule(r, values):
 
 def find_cases(r):
     m = document(r)
-    size = len(list(BeautifulSoup(m, "html.parser").descendants)) + 1
+    return [("find", m, args) for args in find_args(r, BeautifulSoup(m, "html.parser"), TAGS, ["class", "id", "href", "rel", "title"])]
+
+
+def find_args(r, soup, tags, attributes):
+    size = len(list(soup.descendants)) + 1
     out = []
     for _ in range(5):
-        names = [x for x in (find_rule(r, TAGS) for _ in range(r.choice([0, 1, 1, 2]))) if x != "-"]
+        names = [x for x in (find_rule(r, tags) for _ in range(r.choice([0, 1, 1, 2]))) if x != "-"]
         strings = [x for x in (find_rule(r, ["text", "one two", "x", " "]) for _ in range(r.choice([0, 0, 0, 1, 2]))) if x != "-"]
         attrs = []
-        for a in r.sample(["class", "id", "href", "rel", "title"], r.choice([0, 0, 1, 1, 2])):
+        for a in r.sample(attributes, r.choice([0, 0, 1, 1, 2])):
             attrs += [a, find_rule(r, ["a", "b", "a b", "", "x&y"])]
         limit = str(r.choice([0, 0, 1, 2]))
         axis = r.choice(AXES)
         # In Python nothing comes after the document; here its first child does.
         start = r.randrange(axis == "next_elements" and size > 1, size)
-        out.append(("find", m, [axis, str(start), limit, *names, "", *strings, "", *attrs]))
+        out.append([axis, str(start), limit, *names, "", *strings, "", *attrs])
     return out
 
 
@@ -459,27 +470,33 @@ def python_rule(text):
 
 
 def find_answer(_op, markup, args):
-    soup = BeautifulSoup(markup, "html.parser")
-    nodes = [soup, *soup.descendants]
-    axis, start, limit, *rest = args
+    return ask_find(BeautifulSoup(markup, "html.parser"), args)
+
+
+def search(args):
+    """The name, the attributes and the string to search for."""
+    rest = args[3:]
     i = rest.index("")
     names, rest = rest[:i], rest[i + 1:]
     i = rest.index("")
     strings, rest = rest[:i], rest[i + 1:]
     one = lambda rules: python_rule(rules[0]) if len(rules) == 1 else [python_rule(x) for x in rules]
-    kw = {}
-    if strings:
-        kw["string"] = one(strings)
     attrs = {a: python_rule(b) for a, b in zip(rest[::2], rest[1::2])}
+    return one(names) if names else None, attrs, {"string": one(strings)} if strings else {}
+
+
+def ask_find(soup, args):
+    nodes = [soup, *soup.descendants]
+    axis, start, limit = args[:3]
+    name, attrs, kw = search(args)
     n = nodes[int(start)]
     limit = int(limit) or None
-    name = one(names) if names else None
     if axis in ("descendants", "children") and not isinstance(n, Tag):
         return ""
     if axis in ("descendants", "children"):
         found = n.find_all(name, attrs, recursive=axis == "descendants", limit=limit, **kw)
     elif axis == "parents":
-        if strings:
+        if kw:
             found = n._find_all(name, attrs, kw["string"], limit, n.parents)
         else:
             found = n.find_parents(name, attrs, limit=limit)
@@ -499,8 +516,11 @@ LOOKS = ["p", "b", "div", "renamed", "[class]", "[data-k]", "p:not(:empty)", "di
 
 
 def edit_cases(r):
-    script = [f"{r.choice(EDITS)} {r.randrange(1000)} {r.randrange(1000)} {r.randrange(len(LOOKS))}" for _ in range(r.randint(1, 8))]
-    return [("edit", document(r), script)]
+    return [("edit", document(r), edit_args(r))]
+
+
+def edit_args(r):
+    return [f"{r.choice(EDITS)} {r.randrange(1000)} {r.randrange(1000)} {r.randrange(len(LOOKS))}" for _ in range(r.randint(1, 8))]
 
 
 class Refused(Exception):
@@ -516,7 +536,10 @@ def check_fits(parent, *children):
 
 
 def edit_answer(_op, markup, args):
-    s = BeautifulSoup(markup, "html.parser")
+    return ask_edit(BeautifulSoup(markup, "html.parser"), args)
+
+
+def ask_edit(s, args):
     held = s.new_tag("held", id="h")
     log = ""
     for line in args:
@@ -587,7 +610,9 @@ def edit_answer(_op, markup, args):
                 a.name = "Renamed"
             elif op == "look":
                 start = a if is_tag else s
-                found = [soupsieve.select(LOOKS[k], start)]
+                # In XML only the names, since the selectors still go by HTML's rules.
+                k = k % 4 if s.is_xml else k
+                found = [] if s.is_xml else [soupsieve.select(LOOKS[k], start)]
                 if k < 4:
                     found += [start.find_all(LOOKS[k]), *([a.find_all_next(LOOKS[k])] if a is not s else []), a.find_all_previous(LOOKS[k])]
                 log += "".join(f"[{places(nodes, x)}]" for x in found)
@@ -597,10 +622,11 @@ def edit_answer(_op, markup, args):
         return None
     # A copied string can't print itself, so print it from inside a tag.
     dumped = dump(s)
+    if isinstance(held, BeautifulSoup):
+        return f"{log}\n{dumped}\n{held}"
     box = s.new_tag("box")
-    if held is not s:
-        box.append(held)
-    return f"{log}\n{dumped}\n{s if held is s else box.decode_contents()}"
+    box.append(held)
+    return f"{log}\n{dumped}\n{box.decode_contents()}"
 
 
 # Encodings
@@ -710,12 +736,127 @@ def byte_answer(op, markup, args):
     return f"{s.original_encoding or '-'} {s.declared_html_encoding or '-'} {str(s.contains_replacement_characters).lower()} {s}"
 
 
+# XML
+
+XML_NAMES = "a b p div item title pubDate A x.y z-1 é _u script style pre br template rt meta link rss channel İ".split()
+XML_PREFIXES = ["", "", "", "", "x", "y", "dc", "xml", "nosuch", "É"]
+XML_ATTRS = "id class k K href rel charset é x:k y:k y:id dc:k xml:lang xml:space nosuch:k nosuch:id a:b:c xmlns:a:b".split()
+XML_SPACES = ["u", "u", "v", "http://www.w3.org/2005/Atom", "u&amp;v", "", " w  w ", "é", "http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2000/xmlns/"]
+XML_VALUES = ["", "a", "a b", " a  b ", "x&amp;y", "&lt;&gt;&quot;&apos;", ">", "a\nb", "\t", "\r\n", "\r", "&#65;&#x42;", "&#10;&#13;&#9;", "é", "\xa0", "😀",
+              "text/html; charset=latin-1", "v" * 300, "0123456789 0123456789 0123456789"]
+XML_PIECES = ["text", " ", "\n", "\n  ", "  ", "\t", "\r\n", "\r", "one two", " x ", "a > b", "]]", "]", "&amp;", "&lt;", "&gt;", "&quot;", "&apos;", "&#65;", "&#x1F600;",
+              "&#32;", "&#13;", "&#128;", "é", "日本", "\x85", "\u2028", "\x7f", "\ufdd0", "<![CDATA[]]>", "<![CDATA[ ]]>", "<![CDATA[<b>&amp;]]>", "<![CDATA[x]]]]>",
+              "<!---->", "<!-- c -->", "<!-- <a> & - -->", "<!--\r\n-->", "<?p?>", "<?p  ?>", "<?p x y ?>", "<?p   x?>", "<?p\nx?>", "<?a:b x?y>?>", "w" * 40, "w" * 600]
+XML_JUNK = ["<", ">", "&", "/", "=", "'", '"', "<!", "<?", "</", "<!--", "-->", "--", "?>", "]]>", "<![CDATA[", "<![x]>", "&nbsp;", "&amp", "&#", "&#0;", "&#xD800;", "&#xFFFE;", "&#X41;", "&#1;",
+            "&#1114112;", "&#99999999999999999999;", "\x00", "\x01", "\x1f", "\ufffe", "\uffff", "<1>", "<a>", "</a>", "<a/>", "< a>", "<a", "</ a>", "<a b>", "<a b=c>", "<a b='<'/>", "<a b='1'c='2'/>",
+            "<a b='1' b='2'/>", "<a/ >", "<?xml x?>", "<?XML x?>", "<!DOCTYPE a>", ":", "-", "·", " ", "x"]
+
+
+def xml_attributes(r):
+    out = {}
+    for _ in range(r.choice([0, 0, 0, 1, 1, 2, 4])):
+        if r.random() < 0.35:
+            out[r.choice(["xmlns", "xmlns:x", "xmlns:y", "xmlns:dc", "xmlns:xml", "xmlns:xmlns", "xmlns:É"])] = r.choice(XML_SPACES)
+        else:
+            out[r.choice(XML_ATTRS)] = r.choice(XML_VALUES)
+    if r.random() < 0.01:
+        out |= {f"n{i}": str(i) for i in range(r.choice([254, 255, 256]))}
+    parts = []
+    for name, value in out.items():
+        quote = r.choice("\"\"\"'")
+        gap, eq = (r.choice(["  ", "\n", "\t", "\r\n"]), r.choice([" = ", "= ", "\n="])) if r.random() < 0.1 else (" ", "=")
+        parts.append(f"{gap}{name}{eq}{quote}{value}{quote}")
+    return "".join(parts)
+
+
+def xml_document(r):
+    out = []
+    if r.random() < 0.4:
+        out.append(r.choice(['<?xml version="1.0"?>', '\n <?xml version="1.0"  encoding="utf-8"?>', "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n", '\ufeff<?xml version="1.0" encoding="UTF-8"?>\r\n', "\ufeff"]))
+    aside = lambda: [r.choice(["\n", " ", "<!-- c -->", "<!---->", "<?p x?>", '<?xml-stylesheet href="a"?>']) for _ in range(r.choice([0, 0, 1, 3]))]
+    out += aside()
+    if r.random() < 0.3:
+        out.append(r.choice(["<!DOCTYPE a>", "<!DOCTYPE  a:b\n>", '<!DOCTYPE a SYSTEM "x.dtd">', "<!DOCTYPE a SYSTEM ''>", "<!DOCTYPE a PUBLIC '-//X//EN'  'x\"y&amp;' >",
+                             '<!DOCTYPE a [<!ELEMENT a ANY> <!-- c > --><?p x?>\n<!ATTLIST a zz CDATA #IMPLIED><!NOTATION n SYSTEM "]>">]>', '<!DOCTYPE a SYSTEM "u" [ ] >']))
+        out += aside()
+    prolog = "".join(out)
+    out, open_tags = [], []
+    for i in range(r.randint(1, r.choice([3, 12, 40]))):
+        k = r.random()
+        if i == 0 or k < 0.4:
+            prefix = r.choice(XML_PREFIXES)
+            name = (prefix + ":" if prefix else "") + r.choice(XML_NAMES) + (r.choice([":b", ":"]) if r.random() < 0.02 else "")
+            closed = i > 0 and r.random() < 0.3
+            out.append(f"<{name}{xml_attributes(r)}{r.choice(['', '', '', ' ', chr(10)])}{'/' if closed else ''}>")
+            if not closed:
+                open_tags.append(name)
+        elif k < 0.6 and len(open_tags) > 1:
+            out.append(f"</{open_tags.pop()}{r.choice(['', '', '', ' ', chr(10)])}>")
+        else:
+            out.append(r.choice(XML_PIECES))
+    out += [f"</{name}>" for name in reversed(open_tags)]
+    body = "".join(out + aside())
+    if r.random() < 0.25:
+        i = r.randrange(len(body) + 1)
+        body = body[:i] + r.choice(["", *XML_JUNK]) + body[i + r.choice([0, 0, 1, 1, 3]):]
+    return prolog + body
+
+
+def xml_cases(r):
+    if r.random() < 0.15:
+        return xml_byte_cases(r)
+    m = xml_document(r)
+    if not well_formed(m):
+        return [("xml dump", m, [])]
+    names = [*XML_NAMES, "x:a", "x:b", "y:p", "dc:title", "dc:a", "xml:a", "nosuch:a", "É:a", "a:b"]
+    attributes = ["id", "k", "x:k", "y:k", "xml:lang", "xmlns", "xmlns:x", "class"]
+    finds = find_args(r, BeautifulSoup(m, "xml"), names, attributes)
+    lines = lines_args(r)
+    lines[2] = lines[2].replace("html5", "html")
+    return ([(f"xml {op}", m, []) for op in ("dump", "str", "html", "raw", "pretty", "text", "stripped")]
+            + [("xml lines", m, lines), ("xml edit", m, edit_args(r)), ("xml encode", m, [r.choice(["utf-8", "latin-1", "ascii", "utf-16", "koi8-r", "Shift_JIS"])]), ("xml part", m, finds[0])]
+            + [("xml find", m, args) for args in finds])
+
+
+def xml_byte_cases(r):
+    named = r.choice(["utf-8", "UTF-8", "iso-8859-1", "windows-1252", "windows-1251", "koi8-r", "iso-8859-15", "utf-16", "shift_jis", "euc-jp", "gbk", "big5", "euc-kr"])
+    text = r.choice(["plain", "café", "Привет", "日本", "€5", "“q”"])
+    body = f'<a k="{text}">{text}<meta charset="koi8-r"/></a>'
+    declared = r.random() < 0.8
+    raw = (f'<?xml version="1.0" encoding="{named}"?>\n' * declared + body).encode(named if declared else "utf-8", "xmlcharrefreplace")
+    return [("xml bytes", raw, [named if r.random() < 0.3 and declared else "", "", ""])]
+
+
+def xml_answer(op, markup, args):
+    op = op[4:]
+    if op == "bytes":
+        s = BeautifulSoup(markup, "xml", from_encoding=args[0] or None)
+        # bsoup gives every name in lower case.
+        return f"{s.original_encoding.lower()} {s.declared_html_encoding or '-'} {str(s.contains_replacement_characters).lower()} {s}"
+    if not well_formed(markup):
+        return "!rejected"
+    if re.search(r":[\w.·-]*\r", markup):
+        return None  # libxml2 takes the `\r` for a part of a name that isn't two names with a colon in between.
+    if loses_entities(markup):
+        return None
+    if op == "part":
+        name, attrs, kw = search(args)
+        return dump(BeautifulSoup(markup, "xml", parse_only=SoupStrainer(name, attrs, **kw)))
+    s = BeautifulSoup(markup, "xml")
+    if op == "encode":
+        return s.encode(args[0]).hex()
+    if op == "find":
+        return ask_find(s, args)
+    return ask_edit(s, args) if op == "edit" else ask_tree(s, op, args)
+
+
 SUITES = {
     "tree": (tree_cases, tree_answer),
     "css": (css_or_ident_cases, css_or_ident_answer),
     "find": (find_cases, find_answer),
     "edit": (edit_cases, edit_answer),
     "bytes": (byte_cases, byte_answer),
+    "xml": (xml_cases, xml_answer),
 }
 
 

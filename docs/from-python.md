@@ -61,8 +61,11 @@ program.
 | --- | --- |
 | `BeautifulSoup(text, "html.parser")` | `Soup.parse(text)?` |
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
+| `BeautifulSoup(text, "xml")` | `Soup.parse_xml(text)?` |
+| `BeautifulSoup(data, "xml")` for bytes | `Soup.from_bytes(data, ByteOptions { parse: ParseOptions { xml: true } })?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
 | `soup.original_encoding` | `s.original_encoding()` |
+| `soup.is_xml` | `s.is_xml()` |
 | `UnicodeDammit(data)` | `decode_markup(data, .None, [])?` |
 | `UnicodeDammit(data, smart_quotes_to="html")` | `decode_markup_with(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
 | `UnicodeDammit.detwingle(data)` | `detwingle(data)` |
@@ -72,6 +75,7 @@ program.
 | Beautiful Soup | bsoup |
 | --- | --- |
 | `tag.name` | `s.name(n)` |
+| `tag.prefix`, `tag.namespace` | `s.prefix(n)`, `s.namespace(n)`, which are empty when there is none |
 | `tag.get("href")` | `s.attr(n, "href")` |
 | `tag["class"]` | `s.attr_list(n, "class")` |
 | `tag.attrs` | `s.attrs(n)` |
@@ -166,12 +170,15 @@ Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 
 ## Differences
 
-The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [How bsoup is
+The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5, and lxml 6.2.1 for XML. [How bsoup is
 tested](testing.md) says how the two are compared.
 
 ### Left out
 
-- lxml, html5lib and XML. There is one parser, the equivalent of `html.parser`.
+- html5lib, and lxml for HTML. There is one parser for HTML, the equivalent of `html.parser`.
+- lxml's repairs of broken XML, and its `huge_tree`: there is no limit but the 1 GB.
+- Namespaces in selectors, and the namespace of an attribute. In XML a selector goes by the rules of HTML, so
+  [names match in any case](css-selectors.md#in-xml).
 - UTF-7, and the encodings of IBM mainframes, such as `cp037`, which fail with `UnsupportedEncoding`.
 - Soup Sieve's `ignore`, `max_selectors` and `NOSTRICT` options, and its limit on how many selectors a list
   may have.
@@ -193,6 +200,15 @@ tested](testing.md) says how the two are compared.
 
 - Newer releases of Python read unclosed scripts and comments differently from 3.12.5. bsoup does as
   3.12.5 does.
+- XML that isn't well-formed fails with `ParseError`. Beautiful Soup goes on with what lxml repairs.
+- So does using an entity that a DOCTYPE declares. lxml 6 gives an empty document if there is even a
+  declaration of one, and earlier versions leave out what it stands for.
+- When one namespace has several prefixes, the last one takes the place of the others as in Beautiful Soup, but
+  not if it is longer than 64 bytes.
+- A DOCTYPE in XML gives no attributes a value or a type.
+- Blank lines before the declaration of XML make lxml lose every `&amp;`, `&lt;` and the like. bsoup keeps them.
+- XML in bytes that aren't valid in its encoding is read with the next guess, as HTML is. Beautiful Soup
+  replaces them.
 - Regular expressions use the syntax of Blood's `regex` package.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - Writing HZ always turns `~` into `~~`. Python sometimes leaves one out, and then can't read the result.

@@ -10,7 +10,7 @@ pub struct Formatter {
     pub empty_attrs_as_names: bool = false
     /// One level of indentation in `prettify`.
     pub indent: str = " "
-    /// Tags whose text is never escaped.
+    /// Tags whose text is never escaped. XML has none, so there this does nothing.
     pub raw_text_tags: Vec<str> = ["script", "style"]
 }
 
@@ -33,11 +33,13 @@ pub struct DecodeOptions {
     pub formatter: Formatter = Formatter {}
     /// Pretty-print, starting this many levels in.
     pub indent_level: Option<u64> = .None
-    /// The encoding to name in a `<meta charset>`. `None` keeps the original.
+    /// The encoding to name in a `<meta charset>`, where `None` keeps the original, or in the declaration
+    /// of XML, where `None` leaves it out.
     pub encoding: Option<str> = .Some("utf-8")
 }
 
-/// `n` as markup: Python's `str(tag)`. A `<meta>` that names an encoding will name UTF-8.
+/// `n` as markup: Python's `str(tag)`. A `<meta>` that names an encoding will name UTF-8. A document that
+/// was parsed as XML comes out as XML, after a declaration.
 pub fn Soup.to_html(s: Soup, n: Node) -> str { finish(write_tree(s, n.at, USUAL, true)) }
 
 /// `n` as markup with each tag and string on its own line. This adds whitespace, so use it to
@@ -133,7 +135,7 @@ priv fn make_lines(mut l: Lines, s: Soup, name: u32, indent: str) -> u64 {
 @overflow(wrap)
 priv fn write_ready(mut w: Writer, s: Soup, c: Cell, f: Formatter, level: u64, closing: u64) -> bool {
     let width = level * w.lines.indent
-    if width > STEP || w.literal != NIL || !(c.kind is .Tag) || c.rest >= PREFIXED { return false }
+    if width > STEP || w.literal != NIL || !(c.kind is .Tag) || prefix_of(s, c) != NO_NAME { return false }
     let half = lines_of(mut w.lines, s, c.name, f.indent)
     if half == 0 { return false }
     make_room(mut w.out, STEP * 2)
@@ -146,6 +148,7 @@ priv fn write_ready(mut w: Writer, s: Soup, c: Cell, f: Formatter, level: u64, c
 priv enum Part { Open, Close, Void }
 
 priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> Sink {
+    if s.xml { return write_nodes(s, top, o, whole, []) }
     // The names of `Formatter.raw_text_tags` that the page uses.
     let tags = o.formatter.raw_text_tags
     if tags.len() == 2 {
@@ -159,12 +162,14 @@ priv fn write_tree(s: Soup, top: u32, o: DecodeOptions, whole: bool) -> Sink {
 priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]) -> Sink {
     if o.indent_level is .None {
         let out = new_sink(if top == 0 { s.pool.len() } else { 256 })
+        write_xml_declaration(mut out, s, top, o)
         write_plain(mut out, s, top, o, whole, raw)
         return out
     }
     // Most nodes get a line of their own.
     let room = if top == 0 { s.pool.len() + s.cells.len() * 16 } else { 256 }
     let w = Writer { out: new_sink(room), level: o.indent_level ?? 0, lines: new_lines(o.formatter.indent) }
+    write_xml_declaration(mut w.out, s, top, o)
 
     let i = if whole { top } else { s.cells[top].first }
     while i != NIL {
@@ -190,6 +195,14 @@ priv fn write_nodes(s: Soup, top: u32, o: DecodeOptions, whole: bool, raw: [u32]
     }
     let Writer { out, .. } = move w
     out
+}
+
+/// Writes what comes before a document of XML, or before what is inside it.
+priv fn write_xml_declaration(mut out: Sink, s: Soup, top: u32, o: DecodeOptions) {
+    if !s.xml || !(s.cells[top].kind is .Document) { return }
+    put_str(mut out, "<?xml version=\"1.0\"")
+    if o.encoding is .Some(name) { put_str(mut out, " encoding=\"$name\"") }
+    put_str(mut out, "?>\n")
 }
 
 /// `write_nodes` without the indentation.
@@ -344,7 +357,7 @@ priv fn write_string(mut out: Sink, s: Soup, at: u32, held: Span, f: Formatter, 
     let (opening, closing) = match s.cells[at].kind {
         .CData => ("<![CDATA[", "]]>")
         .Comment => ("<!--", "-->")
-        .ProcessingInstruction => ("<?", ">")
+        .ProcessingInstruction => ("<?", if s.cells[at].state is .XmlInstruction { "?>" } else { ">" })
         .Declaration => ("<?", "?>")
         .Doctype => ("<!DOCTYPE ", ">\n")
         _ => {
@@ -380,7 +393,7 @@ priv const FEW_ATTRS: u64 = 8
 
 priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part) {
     let c = s.cells[at]
-    if prefix_of(c) != NO_NAME {
+    if prefix_of(s, c) != NO_NAME {
         put_str(mut out, if part is .Close { "</" } else { "<" })
         put_str(mut out, s.prefix(Node { at }).to_owned())
         put_byte(mut out, ':')

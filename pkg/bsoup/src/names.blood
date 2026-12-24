@@ -116,6 +116,20 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     add_name(mut s.tag_names, name)
 }
 
+/// Clears and refills the per-name tag lists from the tags in cells `from..to`, which are in
+/// document order, and makes `0..to` the sorted range.
+priv fn rebuild_lookup(mut s: Soup, from: u32, to: u32) {
+    for t in mut s.tags { t.tags.truncate(0) }
+    for i in from..to {
+        if s.cells[i].kind is .Tag {
+            let name = s.cells[i].name.to_u64()
+            s.tags[name].tags.push(i)
+        }
+    }
+    s.gone.truncate(0)
+    s.sorted = to
+}
+
 /// Adds `<name></name>` to `Soup.pool`, ready to print, and returns where it is.
 priv fn add_mark(mut s: Soup, name: view str) -> u32 {
     let mark = s.pool.len().to_u32()

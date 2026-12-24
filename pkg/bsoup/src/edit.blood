@@ -113,8 +113,22 @@ priv fn link_last(mut s: Soup, parent: u32, at: u32) {
 }
 
 /// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
+/// While `Soup.sorted` is set, cells `0..sorted` are the document's nodes in document order and
+/// `TagInfo.tags` holds each name's cell numbers in that order. A single new cell at the end of
+/// the document keeps that true when it is appended last to a node with nothing after its subtree.
 priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
-    s.sorted = 0
+    let keeps_sorted = s.sorted != 0 && before == NIL && s.gone.is_empty()
+        && at == s.sorted && s.cells.len().to_u32() == s.sorted + 1
+        && s.cells[at].first == NIL && next_after(s, parent, NIL) == NIL
+    if !keeps_sorted {
+        s.sorted = 0
+    } else {
+        if s.cells[at].kind is .Tag {
+            let name = s.cells[at].name.to_u64()
+            s.tags[name].tags.push(at)
+        }
+        s.sorted += 1
+    }
     if before == NIL {
         link_last(mut s, parent, at)
         return
@@ -191,15 +205,33 @@ pub fn Soup.insert(mut s: Soup, parent: Node, index: u64, child: Node) fails { E
 priv fn move_before(mut s: Soup, parent: u32, before: u32, at: u32) {
     if before == at { return }
     if s.cells[at].kind is .Document {
+        let fresh = s.sorted == 0 && s.gone.is_empty() && parent == 0 && before == NIL && s.cells[parent].first == NIL
         while s.cells[at].first != NIL {
             let child = s.cells[at].first
             detach(mut s, child)
             link_before(mut s, parent, before, child)
         }
+        if fresh && at + 1 == s.cells.len().to_u32() && s.cells[at].first == NIL && all_linked(s, 1, at) {
+            rebuild_lookup(mut s, 1, at)
+        }
         return
     }
+    let fresh = s.sorted == 0 && s.gone.is_empty() && parent == 0 && before == NIL
+        && s.cells[parent].first == NIL && at == 1
     detach(mut s, at)
     link_before(mut s, parent, before, at)
+    if fresh && s.cells[0].first == at && all_linked(s, 1, s.cells.len().to_u32()) {
+        rebuild_lookup(mut s, 1, s.cells.len().to_u32())
+    }
+}
+
+/// Whether every cell in `from..to` still has a parent in the tree.
+priv fn all_linked(s: Soup, from: u32, to: u32) -> bool {
+    for i in from..to {
+        let c = s.cells[i]
+        if c.parent == NIL || c.state is .Dead { return false }
+    }
+    true
 }
 
 /// Adds `child` as the last child of `parent`.
@@ -251,6 +283,8 @@ pub fn Soup.insert_after(mut s: Soup, n: Node, nodes: Vec<Node>) fails { EditErr
 
 /// Forgets a node that only held a place, which has to be the newest one.
 priv fn drop_mark(mut s: Soup, mark: u32) {
+    // A mark that kept the sorted range is its last cell, so leaving it out leaves the rest sorted.
+    if s.sorted == mark + 1 { s.sorted = mark }
     detach(mut s, mark)
     let _ = s.cells.pop() ?? Cell { kind: .Text }
 }
@@ -339,6 +373,8 @@ pub fn Soup.copy_tree(mut s: Soup, n: Node) -> Node {
 
 /// Copies `n` and everything inside it from another document, outside this one's tree.
 pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
+    let empty = s.cells.len() == 1 && s.gone.is_empty() && s.cells[0].first == NIL
+    let document = other.cells[n.at].kind is .Document
     let cells = lift(other, n.at, s.cells.len().to_u32())
     // What the numbers of `other`'s names are here, or `NIL` until one comes up.
     let tags = Vec.filled(other.tag_names.texts.len(), NIL)
@@ -368,7 +404,36 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
         }
         at += 1
     }
+    if empty && document { return Node { at: move_document_copy_last(mut s, top.at) } }
     top
+}
+
+/// Moves a copied document after its contents, so that appending it to an empty document leaves
+/// the empty document cell last, just outside the sorted range.
+priv fn move_document_copy_last(mut s: Soup, base: u32) -> u32 {
+    let last = s.cells.len().to_u32() - 1
+    let top = s.cells[base]
+    for i in base..last { s.cells[i] = s.cells[i + 1] }
+    s.cells[last] = top
+    for i in base..s.cells.len().to_u32() {
+        let c = s.cells[i]
+        s.cells[i] = Cell {
+            parent: rotate_link(c.parent, base, last)
+            prev: rotate_link(c.prev, base, last)
+            next: rotate_link(c.next, base, last)
+            first: rotate_link(c.first, base, last)
+            ..c
+        }
+    }
+    last
+}
+
+@inline
+priv fn rotate_link(link: u32, base: u32, last: u32) -> u32 {
+    if link == NIL { NIL }
+    else if link == base { last }
+    else if link > base && link <= last { link - 1 }
+    else { link }
 }
 
 priv fn adopt_tag_name(mut s: Soup, mut ids: Vec<u32>, other: Soup, id: u32) -> u32 {

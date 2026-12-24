@@ -791,3 +791,52 @@ test "a selector can't name the document as a parent" {
     let s = Soup.parse("${"<p>a</p>".repeat(400)}<div><p>b</p></div>")?
     assert s.query("\\[document\\] > p")?.is_empty() && s.query("\\[document\\] p")?.is_empty()
 }
+
+test "copying an edited document rebuilds the fast lookup" {
+    let page = ""
+    for i in 0..40u64 { page.push("<p class=\"item\" id=\"p$i\">t$i</p>") }
+    let s = Soup.parse(page)?
+    let first = got(s.find_tag(s.root(), "p"))?
+    s.set_string(first, "changed")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    assert fresh.find_all_tags(fresh.root(), "p").is_empty() && fresh.text(fresh.root()) == ""
+    fresh.append(fresh.root(), kept)?
+    assert fresh.to_html(fresh.root()) == s.to_html(s.root())
+    assert fresh.to_html(fresh.copy_tree(fresh.root())) == fresh.to_html(fresh.root())
+    let root = fresh.root()
+    let found = fresh.find_all_tags(root, "p")
+    assert found.len() == 40
+    assert ids(fresh, found) == "p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39"
+    assert fresh.text(found[0]) == "changed" && fresh.text(found[39]) == "t39"
+    assert fresh.select(root, "p.item")?.len() == 40
+    assert fresh.find_all(root, Filter.tag("p").with_class("item")).len() == 40
+    assert fresh.attr(found[39], "id") == .Some("p39")
+    let part = Soup.new()
+    let piece = part.adopt(s, first)
+    assert part.find_all_tags(part.root(), "p").is_empty()
+    part.append(part.root(), piece)?
+    assert part.find_all_tags(part.root(), "p") == [piece] && part.text(piece) == "changed"
+}
+
+test "an extract in a copied document keeps the fast lookup right" {
+    let page = ""
+    for i in 0..40u64 { page.push("<i id=\"i$i\">$i</i>") }
+    let s = Soup.parse(page)?
+    s.set_string(got(s.find_tag(s.root(), "i"))?, "x")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    fresh.append(fresh.root(), kept)?
+    let root = fresh.root()
+    let all = fresh.find_all_tags(root, "i")
+    assert all.len() == 40
+    fresh.extract(all[10])
+    let left = fresh.find_all_tags(root, "i")
+    assert left.len() == 39 && !left.contains(all[10])
+    assert ids(fresh, left) == "i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i11 i12 i13 i14 i15 i16 i17 i18 i19 i20 i21 i22 i23 i24 i25 i26 i27 i28 i29 i30 i31 i32 i33 i34 i35 i36 i37 i38 i39"
+    assert fresh.select(root, "i")?.len() == 39
+    fresh.extract(all[0])
+    fresh.extract(all[39])
+    assert fresh.find_all_tags(root, "i").len() == 37 && fresh.select(root, "i")?.len() == 37
+    assert fresh.find_all(root, Filter.tag("i").with_attr("id", "i20")).len() == 1
+}

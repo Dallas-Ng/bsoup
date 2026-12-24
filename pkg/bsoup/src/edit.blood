@@ -56,8 +56,8 @@ priv fn detach(mut s: Soup, at: u32) {
     s.cells[at].next = NIL
 }
 
-/// How far up `mark_gone` looks for what follows a node, so that taking a deep page apart from the
-/// inside stays fast.
+/// How far up `mark_gone` and `subtree_last` look from one node towards its ancestors, so that
+/// taking a deep page apart from the inside stays fast.
 priv const MAX_CLIMB: u64 = 64
 
 /// Notes that the node at `at` is about to leave the tree, so that searches can still go by number.
@@ -112,6 +112,24 @@ priv fn link_last(mut s: Soup, parent: u32, at: u32) {
     s.cells[first].prev = at
 }
 
+/// Whether nothing in the document follows `parent`'s subtree. While `Soup.sorted` is set, the last
+/// cell of the sorted range is the last node in document order, so this asks whether that node is
+/// `parent` itself or inside it. Nothing follows the document, and the look upwards is bounded, so
+/// that a page nested deeply stays fast to edit; past the bound the answer is no.
+priv fn subtree_last(s: Soup, parent: u32) -> bool {
+    if parent == 0 { return true }
+    if s.sorted == 0 { return false }
+    let i = s.sorted - 1
+    let left = MAX_CLIMB
+    while i != NIL {
+        if i == parent { return true }
+        i = s.cells[i].parent
+        left -= 1
+        if left == 0 { return false }
+    }
+    false
+}
+
 /// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
 /// While `Soup.sorted` is set, cells `0..sorted` are the document's nodes in document order and
 /// `TagInfo.tags` holds each name's cell numbers in that order. A single new cell at the end of
@@ -119,7 +137,7 @@ priv fn link_last(mut s: Soup, parent: u32, at: u32) {
 priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
     let keeps_sorted = s.sorted != 0 && before == NIL && s.gone.is_empty()
         && at == s.sorted && s.cells.len().to_u32() == s.sorted + 1
-        && s.cells[at].first == NIL && next_after(s, parent, NIL) == NIL
+        && s.cells[at].first == NIL && subtree_last(s, parent)
     if !keeps_sorted {
         s.sorted = 0
     } else {

@@ -15,8 +15,8 @@ another project, read [skills/bsoup/SKILL.md](skills/bsoup/SKILL.md) instead.
 - **No symbolic links.** Blood won't install a package that has one.
 - **Don't edit `*_data.blood`.** `tools/gen_tables.py` writes them.
 - **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there.
-- **Don't index a const `[str; N]` in a loop.** Blood 0.0.19 copies the whole array for each read. Use
-  one `str` and offsets, as the tables do.
+- **Don't index a const `[str; N]` in a loop.** Blood 0.0.19, which bsoup still works with, can copy the
+  whole array for each read. Use one `str` and offsets, as the tables do.
 
 ## Where things are
 

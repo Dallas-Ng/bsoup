@@ -25,7 +25,7 @@ each kind of change. They are the same for people and for agents.
 
 ## Set up
 
-You need Blood 0.0.19. The scripts that compare with Python also need Python 3.12.5 and these:
+You need Blood 0.0.21. The scripts that compare with Python also need Python 3.12.5 and these:
 
 ```sh
 python3 -m venv .venv

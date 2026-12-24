@@ -27,8 +27,8 @@ def array(name, ty, items, doc, per=8):
 
 
 def texts(name, items, doc):
-    """Strings as one run and the offset where each starts. Reading one element of a const array of
-    `str` copies the whole array, which made each entity take 30 microseconds."""
+    """Strings as one run and the offset where each starts. On Blood 0.0.19, reading one element of
+    a const array of `str` could copy the whole array, which made each entity take 30 microseconds."""
     starts = [0]
     for x in items:
         starts.append(starts[-1] + len(x.encode()))

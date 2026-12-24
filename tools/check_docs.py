@@ -8,6 +8,7 @@ It takes the package from the last commit, so commit first. Needs `blood` and `g
 """
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -19,6 +20,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ["docs/getting-started.md", "docs/guide.md", "skills/bsoup/SKILL.md"]
 FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
+
+
+# A new project takes the default Blood of the machine. These should have the one bsoup is made with.
+os.environ.setdefault("BLOOD_TOOLCHAIN", re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1])
 
 
 def blood(*args, cwd):

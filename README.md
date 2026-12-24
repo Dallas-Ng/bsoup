@@ -13,7 +13,7 @@ Try it in your browser on the [landing page](https://dallas-ng.github.io/bsoup/)
 
 ## Install
 
-You need Blood 0.0.19. In a project (`blood new app` makes one):
+You need Blood 0.0.21. In a project (`blood new app` makes one):
 
 ```sh
 blood pkg add github:Dallas-Ng/bsoup@v0.1.0

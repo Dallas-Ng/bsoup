@@ -187,6 +187,9 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
 @media (max-width: 960px) {
   .row { grid-template-columns: minmax(0, 1fr) }
   .about { max-width: 62ch }
+  /* The links go below what they are about. The script then moves them there, for the Tab key. */
+  .row:has(.go) { row-gap: 16px } .row > .about:has(> .go) { display: contents } .about > :not(.go) { max-width: 62ch }
+  .row .go { order: 1 } .row:has(.go) > .about + * { margin-top: 16px }
 }
 @media (min-width: 961px) { .stay { position: sticky; top: 32px } }
 @media (max-width: 680px) {
@@ -1076,6 +1079,13 @@ $('file').onchange = () => {
   $('file').value = ''
 }
 press()
+
+// On a narrow screen each section's links come after what they are about, as they look.
+const narrow = matchMedia('(max-width: 960px)')
+const links = [...document.querySelectorAll('.about > .go')].map(go => [go, go.parentElement])
+const settleLinks = () => { for (const [go, about] of links) (narrow.matches ? about.parentElement : about).append(go) }
+narrow.onchange = settleLinks
+settleLinks()
 
 // The race starts when someone can see it.
 const charts = document.querySelectorAll('.chart')

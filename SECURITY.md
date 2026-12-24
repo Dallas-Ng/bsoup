@@ -3,7 +3,7 @@
 ## Report a problem
 
 Report it privately through
-[GitHub's security advisories](https://github.com/Dallas-Ng/bsoup/security/advisories/new), with the
+[GitHub's security advisories](https://github.com/dallas-ng/bsoup/security/advisories/new), with the
 smallest page or selector that shows it. Please don't open a public issue. Only the latest release gets
 fixes.
 

@@ -9,7 +9,7 @@ back a tree you can search, edit and print.
 - **Fast.** It reads a page [over 100 times faster](#speed) than Beautiful Soup.
 - **No capabilities.** It is written only in Blood, and can't touch your files or the network.
 
-Try it in your browser on the [landing page](https://dallas-ng.github.io/bsoup/).
+Try it in your browser on the [landing page](https://bsoup.dallasng.me/).
 
 ## Speed
 
@@ -30,13 +30,13 @@ doesn't show.
 You need Blood 0.0.21. In a project (`blood new app` makes one):
 
 ```sh
-blood pkg add github:Dallas-Ng/bsoup@v0.1.0
+blood pkg add github:dallas-ng/bsoup@v0.1.0
 ```
 
 Or paste this into your coding agent:
 
 ```text
-Add bsoup from https://github.com/Dallas-Ng/bsoup and read its skill.
+Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.
 ```
 
 ## Use

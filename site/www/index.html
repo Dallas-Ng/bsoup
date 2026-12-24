@@ -59,7 +59,8 @@ nav .star:hover { text-decoration: none } nav .star:active { transform: scale(.9
 .row { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px 64px; align-items: start }
 .row > * { min-width: 0 }
 .about { display: grid; gap: 16px; color: var(--soft) } .about h2 { color: var(--ink) }
-section { border-top: 1px solid var(--line); padding: clamp(64px, 7.5vw, 112px) 0 }
+/* A link to a section hides the one before it, and its line: this undoes html's scroll-padding. */
+section { border-top: 1px solid var(--line); padding: clamp(64px, 7.5vw, 112px) 0; scroll-margin-top: -25px }
 .hero { padding: clamp(28px, 4vw, 56px) 0 clamp(40px, 4.4vw, 64px); display: grid; gap: clamp(28px, 3.4vw, 48px) }
 .lead { font-size: 19px; line-height: 1.5; color: var(--soft) }
 

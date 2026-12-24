@@ -20,7 +20,7 @@ pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
     let from = s.attrs.len()
     let n = Node { at: add_tag(mut s, id, from) }
     for a in attrs { s.set_attr(n, a.0, a.1) }
-    type_attrs(mut s, "", id, from)
+    let _ = type_attrs(mut s, "", id, from, 0, 0)
     n
 }
 
@@ -45,6 +45,7 @@ priv fn detach(mut s: Soup, at: u32) {
     let parent = s.cells[at].parent
     if parent == NIL { return }
     mark_gone(mut s, at)
+    print_anew(mut s, at, JOINED)
     let prev = s.cells[at].prev
     let next = s.cells[at].next
     let first = s.cells[parent].first
@@ -162,7 +163,7 @@ priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
 /// Refuses to put `child` into `parent` when that can't work.
 priv fn check_insert(s: Soup, parent: u32, child: u32) fails { EditError } {
     if !s.cells[parent].kind.is_tag() { fail .NotATag }
-    if s.cells[parent].state is .Dead || s.cells[child].state is .Dead { fail .Decomposed }
+    if (s.cells[parent].state | s.cells[child].state) & DEAD != 0 { fail .Decomposed }
     // Looks up from `parent` and through `child` in turn, and stops when either is done. A small tree is
     // quick to put into a deep one, and so is a large one into a shallow one.
     let up = parent
@@ -188,13 +189,13 @@ pub fn Soup.decompose(mut s: Soup, n: Node) {
     while i != n.at {
         let next = s.cells[i].next
         let up = s.cells[i].parent
-        s.cells[i] = Cell { kind: s.cells[i].kind, state: .Dead }
+        s.cells[i] = Cell { kind: s.cells[i].kind, state: DEAD }
         i = if next == NIL { up } else { first_leaf(s, next) }
     }
     s.cells[n.at] = if n.at == 0 {
         Cell { kind: .Document, name: DOCUMENT_NAME }
     } else {
-        Cell { kind: s.cells[n.at].kind, state: .Dead }
+        Cell { kind: s.cells[n.at].kind, state: DEAD }
     }
 }
 
@@ -379,6 +380,7 @@ pub fn Soup.smooth(mut s: Soup, n: Node) {
             s.cells[i].at = held.at
             s.cells[i].rest = held.len
             s.cells[i].kind = .Text
+            print_anew(mut s, i, PLAIN | JOINED)
         }
         i = next_in(s, i, n.at)
     }
@@ -415,6 +417,7 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
         if c.kind is .Tag {
             // Its place in the markup means nothing here.
             s.cells[at].rest = 0
+            print_anew(mut s, at, NAMED | PLAIN)
             if prefix_of(c) != NO_NAME { s.cells[at].rest = PREFIXED + adopt_tag_name(mut s, mut tags, other, prefix_of(c)) }
             let from = s.attrs.len().to_u32()
             let held = attrs_of(other, c)
@@ -528,6 +531,8 @@ priv fn lift(s: Soup, top: u32, base: u32) -> Vec<Cell> {
 priv fn plant(mut s: Soup, cells: Vec<Cell>) -> Node {
     let at = s.cells.len().to_u32()
     s.cells.append_copy(cells)
+    // What `lift` left out can have been in between.
+    for i in at..s.cells.len().to_u32() { print_anew(mut s, i, JOINED) }
     Node { at }
 }
 

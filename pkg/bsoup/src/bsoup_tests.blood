@@ -1068,6 +1068,130 @@ test "a selector may have more parts than a matcher has room for" {
     }
 }
 
+/// `top` printed in every way there is.
+priv fn prints(s: Soup, top: Node) -> str {
+    let out = s.inner_html(top)
+    for k in 0..7u64 {
+        for pretty in [false, true] {
+            let indent_level: Option<u64> = if pretty { .Some(0) } else { .None }
+            let formatter = match k {
+                0 => Formatter.minimal()
+                1 => Formatter.html()
+                2 => Formatter.html5()
+                3 => Formatter.raw()
+                4 => Formatter { close_void: false }
+                5 => Formatter { empty_attrs_as_names: true }
+                _ => Formatter { raw_text_tags: ["p"] }
+            }
+            out.push("|")
+            out.push(s.decode(top, DecodeOptions { formatter: move formatter, indent_level }))
+        }
+    }
+    out
+}
+
+test "what prints as it is written prints the same without knowing that, after any edits" {
+    let bits = [
+        "<p>", "<p class=\"a\">", "<p class=\"a\" id=\"b\">", "<p id=\"b\" class=\"a\">", "<P id=\"b\">", "<p id=\"b\" >",
+        "<p  id=\"b\">", "<p id='b' title='\"'>", "<p id='\"&amp;'>", "<p class=\"a  b\" x=\"1\" x=\"2\">", "<p a=\"\" b=\">\">",
+        "<p data-abcde=\"1\" data-abcdd=\"2\">", "</p>", "</p >", "</P>", "<i>", "<i/>", "<i></i>", "<i a=1></i>", "</i>", "</b>",
+        "<br>", "<br/>", "<br />", "<br id=\"a\"/>", "<br id=\"b\" class=\"a\"/>", "<BR/>", "x", "x > y", "x", "&amp;", "&eacute;",
+        "é", " ", "\n  ", "\t", "<!--c-->", "<!-- -->", "<script>a</script>", "<pre> x </pre>", "<meta charset=\"x\">"
+    ]
+    let seed: u64 = 3
+    let made: u64 = 0
+    let joined: u64 = 0
+    for round in 0..400u64 {
+        let page = ""
+        for _ in 0..roll(mut seed, 40) { page.push(bits[roll(mut seed, bits.len())]) }
+        let only: Option<Filter> = if round % 8 == 0 { .Some(Filter.tag("p")) } else { .None }
+        let s = Soup.parse_with(page, ParseOptions { only: move only })?
+        let nodes: Vec<Node> = [s.root()]
+        for n in s.descendants(s.root()) { nodes.push(n) }
+        for _ in 0..6u64 {
+            let top = nodes[roll(mut seed, nodes.len())]
+            for n in [s.root(), top] {
+                let quick = prints(s, n)
+                let states = [c.state for c in s.cells]
+                for i in 0..states.len() {
+                    if states[i] & JOINED != 0 { joined += 1 }
+                    print_anew(mut s, i.to_u32(), NAMED | PLAIN | JOINED)
+                }
+                assert prints(s, n) == quick
+                for i in 0..states.len() { s.cells[i].state = states[i] }
+            }
+            match roll(mut seed, 8) {
+                0 => s.set_attr(top, "id", "<")
+                1 => { let _ = s.remove_attr(top, "id") }
+                2 => s.set_name(top, "u")
+                3 => s.smooth(top)
+                4 => s.extract(top)
+                _ => {
+                    made += change(mut s, mut nodes, mut seed) catch {
+                        EditError.NoParent | EditError.NotATag | EditError.Cycle | EditError.Decomposed => 0
+                    }
+                }
+            }
+        }
+    }
+    assert made > 500 && joined > 5000
+}
+
+test "text ends at the first & or <, wherever that is and whatever comes before it" {
+    let seed: u64 = 5
+    let greater: u64 = 0
+    for round in 0..3000u64 {
+        let text = ""
+        // Some have few marks, so that they get past what is looked at in one go.
+        let few = if round % 2 == 0 { 12 } else { 400 }
+        for _ in 0..roll(mut seed, 400) {
+            text.push(match roll(mut seed, few) { 0 => "<", 1 => "&", 2 | 3 | 4 => ">", _ => "a" })
+        }
+        let d: [u8] = text
+        let from = roll(mut seed, d.len() + 1)
+        let to = from
+        let plain = true
+        while to < d.len() && d[to] != '<' && d[to] != '&' {
+            if d[to] == '>' { plain = false }
+            to += 1
+        }
+        if !plain { greater += 1 }
+        assert text_end(d, from) == (to, plain)
+    }
+    assert greater > 500
+}
+
+test "text of any length prints whole, and so does what comes at the very end" {
+    for n in [1u64, 31, 32, 33, 63, 64, 65, 1000, CHUNK / 2, CHUNK, CHUNK * 3] {
+        for bit in ["a", "é", "a é"] {
+            let text = bit.repeat(n)
+            for end in ["", "&gt;", "&gt;&amp;x", "é&lt;"] {
+                let page = "<p>$text</p><i title=\"$text$end\">$text$end</i><b>$text$end</b>"
+                let s = Soup.parse(page)?
+                assert s.to_html(s.root()) == page
+                assert std.text.from_utf8(s.encode(s.root(), "utf-8", DecodeOptions {})?)? == page
+                let i = got(s.query_one("i")?)?
+                assert s.prettify(i) == "<i title=\"$text$end\">\n $text$end\n</i>\n"
+                assert s.inner_html(i) == "$text$end"
+            }
+        }
+    }
+}
+
+test "a copy, and a tree that was taken out and put back, don't print from the markup in between" {
+    let s = Soup.parse("<i>a</i><p>b</p>")?
+    let p = got(s.query_one("p")?)?
+    let again = s.copy_tree(got(s.first_child(p))?)
+    s.append(p, again)?
+    assert s.sorted != 0 && s.to_html(s.root()) == "<i>a</i><p>bb</p>"
+    let t = Soup.parse("<p><i>a</i>b</p>")?
+    let all = got(t.query_one("p")?)?
+    t.set_name(got(t.query_one("i")?)?, "u")
+    t.extract(all)
+    t.append(t.root(), all)?
+    assert t.sorted != 0 && t.to_html(t.root()) == "<p><u>a</u>b</p>"
+}
+
 test "putting a tree in and taking it out doesn't walk it each time" {
     let n = 100000u64
     let s = Soup.new()

@@ -78,15 +78,20 @@ priv struct Span {
     len: u32 = 0
 }
 
-/// What else there is to know about a node.
-@derive(Copy)
-priv enum State {
-    Usual
-    // A tag that prints as `<br/>` when it is empty.
-    Void
-    // `decompose` destroyed it.
-    Dead
-}
+// What else there is to know about a node, in `Cell.state`.
+
+/// A tag that prints as `<br/>` when it is empty.
+priv const VOID: u8 = 1
+/// `decompose` destroyed it.
+priv const DEAD: u8 = 2
+/// The markup at a tag's place there reads `<name`, the way it prints.
+priv const NAMED: u8 = 4
+/// The same, and its attributes come next the way they print. For a string: it has nothing to escape.
+priv const PLAIN: u8 = 8
+/// In the markup, this node starts where the one numbered before it leads if both print as written: after
+/// the text of a string or the last attribute of a tag, that tag's `>`, and every end tag that comes before
+/// this node. Good while `Soup.sorted` is.
+priv const JOINED: u8 = 16
 
 /// One node. A page has a great many, so this holds only numbers, and exactly 32 bytes of them: two
 /// fit in a cache line. Strings and tags use `at` and `rest` for different things.
@@ -95,7 +100,7 @@ priv struct Cell {
     kind: Kind
     // The text a tag's own `text` collects: `Text` for most, `Script` for `<script>` and so on.
     texts: Kind = .Text
-    state: State = .Usual
+    state: u8 = 0
     // How many attributes a tag has, or `MANY`. Use `attrs_of`.
     many: u8 = 0
     // A place in `Soup.tag_names`.
@@ -125,8 +130,8 @@ priv struct AttrCell {
     name: u32
     // One of the five below.
     form: u8
-    // If the markup around the value is ` name="value"`, the way it would print, and has nothing that
-    // `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
+    // If the markup around the value is ` name="value"`, or that with single quotes, the way it would print,
+    // and has nothing that `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
     // The value. A list has one space between its items.
     text: Span
@@ -248,6 +253,9 @@ priv fn prev_of(s: Soup, at: u32) -> u32 {
     if prev == NIL || s.cells[prev].next == NIL { NIL } else { prev }
 }
 
+/// Notes that the node at `at` doesn't print as the markup has it any more.
+priv fn print_anew(mut s: Soup, at: u32, marks: u8) { s.cells[at].state = s.cells[at].state & ~marks }
+
 /// Keeps `text` in the pool.
 priv fn keep(mut s: Soup, text: str) -> Span {
     let at = s.pool.len()
@@ -302,6 +310,7 @@ priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].na
 pub fn Soup.set_name(mut s: Soup, n: Node, name: str) {
     if !(s.cells[n.at].kind is .Tag) { return }
     s.cells[n.at].name = tag_name_id(mut s, name)
+    print_anew(mut s, n.at, NAMED | PLAIN)
     s.sorted = 0
 }
 
@@ -357,7 +366,7 @@ priv fn step_over(p: Position, passed: str) -> Position {
 }
 
 /// Whether `decompose` destroyed `n`.
-pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state is .Dead }
+pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state & DEAD != 0 }
 
 // Navigation
 
@@ -616,6 +625,7 @@ pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
 pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
     let i = find_attr(s, n.at, name)
     if i == NOWHERE { return false }
+    print_anew(mut s, n.at, PLAIN)
     let held = attrs_of(s, s.cells[n.at])
     let last = bounds(held).1 - 1
     while i < last {
@@ -628,6 +638,7 @@ pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
 
 /// Sets an attribute of the tag at `at`.
 priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
+    print_anew(mut s, at, PLAIN)
     let i = find_attr(s, at, name)
     if i != NOWHERE {
         s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
@@ -804,7 +815,7 @@ priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool
                 }
                 first = false
             }
-            held = put_text(mut out, mut batch, held, d, from, to)
+            held = gather(mut out, mut batch, held, d, from, to)
         }
     }
     flush(mut out, batch[0..held])
@@ -826,7 +837,7 @@ priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? (
 /// room. Returns how many bytes `batch` has then.
 @inline(always)
 @overflow(wrap)
-priv fn put_text(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+priv fn gather(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
     // Most are short enough for two steps.
     if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
         std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
@@ -938,15 +949,23 @@ priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
 
 /// Settles the attributes that `s.attrs` has from `from` on, which are for a tag called `tag`: splits
 /// the lists, and marks the `<meta>` values that name an encoding. `page` is what the pool starts with, or
-/// nothing.
+/// nothing. Returns whether they print as they are in the markup from `at` to `end`.
 @inline(never)
-priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64) {
+priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64, at: u64, end: u64) -> bool {
     let content_type = false
     let charset = false
+    let to = at
+    let last: u64 = 0
+    // Any bit set means that they don't.
+    let off: u64 = 0
     let is_meta = s.tag_names.texts[tag.to_u64()] == "meta"
     for i in from..s.attrs.len() {
         let a = s.attrs[i]
-        let lists = s.attr_info[a.name.to_u64()].lists
+        let AttrInfo { lists, key, .. } = s.attr_info[a.name.to_u64()]
+        // They print in the order of their names. For some long ones the key can't tell, which is no harm.
+        off = off | (a.text.at.to_u64() ^ (to + a.written.to_u64())) | (if key > last { 0 } else { 1 })
+        last = key
+        to = bounds(a.text).1 + 1
         if is_meta {
             let name: view str = s.attr_names.texts[a.name.to_u64()]
             if name == "charset" { charset = true }
@@ -954,14 +973,15 @@ priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64) {
         }
         if lists & s.tags[tag.to_u64()].lists == 0 { continue }
         s.attrs[i].form = LIST
-        let (at, to) = bounds(a.text)
-        if !(if to <= page.len() { is_tidy(page[at..to]) } else { is_tidy(text_at(s, a.text)) }) {
+        let (first, past) = bounds(a.text)
+        if !(if past <= page.len() { is_tidy(page[first..past]) } else { is_tidy(text_at(s, a.text)) }) {
             let tidy = std.text.join(words(text_at(s, a.text)), " ")
             s.attrs[i].text = keep(mut s, tidy)
             s.attrs[i].written = 0
+            off = 1
         }
     }
-    if !is_meta { return }
+    if !is_meta { return off | (to ^ end) == 0 }
     for i in from..s.attrs.len() {
         if s.attrs[i].form != ONE { continue }
         let name: view str = s.attr_names.texts[s.attrs[i].name.to_u64()]
@@ -971,6 +991,7 @@ priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64) {
             s.attrs[i].form = CONTENT_TYPE
         }
     }
+    false
 }
 
 /// Whether the only whitespace in `text` is one space between words.
@@ -1008,8 +1029,8 @@ priv fn is_tidy(text: str) -> bool {
 priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
     let k = name.to_u64()
     let many = s.attrs.len() - from
-    if many > 0 { type_attrs(mut s, "", name, from) }
-    s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { .Void } else { .Usual } })
+    if many > 0 { let _ = type_attrs(mut s, "", name, from, 0, 0) }
+    s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { VOID } else { 0 } })
     let at = s.cells.len().to_u32() - 1
     hold_attrs(mut s, at, Span { at: from.to_u32(), len: many.to_u32() })
     at

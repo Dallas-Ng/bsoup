@@ -68,6 +68,17 @@ priv struct Open {
     last: u32 = NIL
 }
 
+/// Where a start tag is in the markup.
+@derive(Copy)
+priv struct Written {
+    start: u64
+    name_to: u64
+    // Where its `>` or `/>` is.
+    end: u64
+    // Whether the name is written the way it prints.
+    named: bool
+}
+
 /// What the builder knows and counts for one tag name. The facts are those of `TagInfo`, side by side.
 @derive(Copy)
 priv struct Tally {
@@ -105,12 +116,18 @@ priv struct Builder {
     mixed: bool
     text: str
     pending: bool
+    // Whether that text is one piece of the markup and has nothing to escape.
+    plain: bool
+    // Where in the markup a node has to start to be `JOINED`.
+    joint: u64
     // How many `<pre>` and `<textarea>` are open.
     preserving: u64
     // The kinds of the open tags that hold special text, innermost last.
     containers: Vec<Kind>
-    // Whether the attributes of the tag being read still need `type_attrs`.
+    // Whether the attributes of the tag being read still need `type_attrs`. If not, whether they print as
+    // they are in the markup.
     untyped: bool
+    as_written: bool
 }
 
 priv fn Builder.new(move options: ParseOptions) -> Builder {
@@ -124,9 +141,12 @@ priv fn Builder.new(move options: ParseOptions) -> Builder {
         mixed: false,
         text: "",
         pending: false,
+        plain: false,
+        joint: NOWHERE,
         preserving: 0,
         containers: [],
         untyped: false,
+        as_written: false,
     }
 }
 
@@ -158,6 +178,7 @@ priv fn Builder.tallied(mut b: Builder, name: view str) -> u32 {
 /// Adds the markup from `from` to `to` as text.
 @inline
 priv fn Builder.push_markup(mut b: Builder, page: str, from: u64, to: u64) {
+    b.plain = false
     if !b.pending {
         b.pending = true
         b.from = from
@@ -183,6 +204,7 @@ priv fn Builder.push_text(mut b: Builder, page: str, text: str) {
 
 /// Gets `text` ready to be added to.
 priv fn Builder.mix(mut b: Builder, page: str) {
+    b.plain = false
     if b.pending && !b.mixed { b.text.push(page[b.from..b.to]) }
     b.pending = true
     b.mixed = true
@@ -203,7 +225,9 @@ priv fn Builder.flush(mut b: Builder, page: str) {
         return
     }
     b.pending = false
-    let _ = b.add_node(Cell { kind: .Text, at: from.to_u32(), rest: (to - from).to_u32() })
+    let state = b.joined_at(from) | (if b.plain { PLAIN } else { 0 })
+    let _ = b.add_node(Cell { kind: .Text, state, at: from.to_u32(), rest: (to - from).to_u32() })
+    b.joint = to
 }
 
 /// Adds the pending text as a node of kind `kind`. Blank text shrinks to one newline or space outside
@@ -225,8 +249,16 @@ priv fn Builder.add_pending(mut b: Builder, kind: Kind) {
     }
     let real = kind
     if kind is .Text && !b.containers.is_empty() { real = b.containers[b.containers.len() - 1] }
-    let _ = b.add_node(Cell { kind: real, at: held.at, rest: held.len })
+    // Printing puts marks around a comment, which are not in its text.
+    let whole = kind is .Text
+    let state = if whole { b.joined_at(held.at.to_u64()) | (if b.plain { PLAIN } else { 0 }) } else { 0 }
+    let _ = b.add_node(Cell { kind: real, state, at: held.at, rest: held.len })
+    b.joint = if whole { bounds(held).1 } else { NOWHERE }
 }
+
+/// `JOINED` if a node that starts at `at` is.
+@inline
+priv fn Builder.joined_at(b: Builder, at: u64) -> u8 { if b.joint == at { JOINED } else { 0 } }
 
 /// Adds a node as the last child of the innermost open tag.
 @inline(always)
@@ -284,21 +316,29 @@ priv fn Builder.special(mut b: Builder, page: str, kind: Kind, from: u64, to: u6
 /// Adds a tag, with the attributes that `soup.attrs` has from `from` on, and returns whether it was kept.
 /// If it `stays` open, what follows goes inside it.
 @inline(always)
-priv fn Builder.open_tag(mut b: Builder, page: str, name: u32, from: u64, start: u64, stays: bool) -> bool {
+priv fn Builder.open_tag(mut b: Builder, page: str, name: u32, from: u64, w: Written, stays: bool) -> bool {
     b.flush(page)
     let k = name.to_u64()
     if b.stack.len() == 1 && b.options.only is .Some(_) && !b.admits(k, from) { return false }
     let tally = b.tallies[k]
     let many = b.soup.attrs.len() - from
-    if many > 0 && (b.untyped || tally.is_meta) { type_attrs(mut b.soup, page, name, from) }
+    let plain = if many == 0 {
+        w.name_to == w.end
+    } else if b.untyped || tally.is_meta {
+        type_attrs(mut b.soup, page, name, from, w.name_to, w.end)
+    } else {
+        b.as_written
+    }
+    let state = b.joined_at(w.start) | (if tally.is_void { VOID } else { 0 })
+    if w.named { state = state | (if plain { NAMED | PLAIN } else { NAMED }) }
     let at = b.add_node(Cell {
         kind: .Tag,
         name,
         texts: tally.texts,
-        state: if tally.is_void { .Void } else { .Usual },
+        state,
         at: from.to_u32(),
         many: std.num.min(many, MANY).to_u8(),
-        rest: start.to_u32() + 1,
+        rest: w.start.to_u32() + 1,
     })
     if many >= MANY { b.soup.crowds.insert(from.to_u32(), many.to_u32()) }
     b.soup.tags[k].tags.push(at)
@@ -353,13 +393,15 @@ priv fn Builder.closes_last(mut b: Builder, page: str, i: u64) -> Option<u64> {
         if d[(i + 2)..(end - 1)] != want { return .None }
     }
     if tally.closed_void > 0 { return .None }
+    b.flush(page)
+    let joint = if b.joint == i { end } else { NOWHERE }
     if tally.is_plain {
-        b.flush(page)
         let _ = b.pop_open()
         b.tallies[name.to_u64()].open -= 1
     } else {
         b.close_tag(page, name)
     }
+    b.joint = joint
     .Some(end)
 }
 
@@ -368,6 +410,7 @@ priv fn Builder.closes_last(mut b: Builder, page: str, i: u64) -> Option<u64> {
 priv fn Builder.close_tag(mut b: Builder, page: str, name: u32) {
     b.flush(page)
     if b.tallies[name.to_u64()].open == 0 { return }
+    b.joint = NOWHERE
     loop {
         let closed = b.pop_open()
         let k = closed.to_u64()
@@ -475,8 +518,12 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
             if i < close { p.build.push_markup(src, i, close) }
             i = close
         } else if d[i] != '<' && d[i] != '&' {
-            let end = text_end(d, i)
-            if i < end { p.build.push_markup(src, i, end) }
+            let (end, plain) = text_end(d, i)
+            if i < end {
+                let first = !p.build.pending
+                p.build.push_markup(src, i, end)
+                p.build.plain = first && plain
+            }
             i = end
             if i == n { break }
         }
@@ -559,18 +606,28 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
     i
 }
 
-/// The first `&` or `<` at or after `from`, or the end.
+/// The first `&` or `<` at or after `from`, or the end, and whether there is no `>` before it.
 @inline
-priv fn text_end(d: [u8], from: u64) -> u64 {
+priv fn text_end(d: [u8], from: u64) -> (u64, bool) {
     let at = from
+    let plain = true
     // Most text ends within a few lines.
     while at + SPAN <= d.len() && at < from + SPAN * 8 {
         let v = std.simd.u8x32.load(d, at)
-        let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('<')) | (v == std.simd.u8x32.splat('&')))
-        if marks != 0 { return at + marks.trailing_zeros().to_u64() }
+        // `<` and `>` differ in one bit.
+        let angle = (v & std.simd.u8x32.splat(0xfd)) == std.simd.u8x32.splat('<')
+        let marks = std.simd.boolx32.bitmask(angle | (v == std.simd.u8x32.splat('&')))
+        if marks != 0 {
+            let to = at + marks.trailing_zeros().to_u64()
+            if d[to] != '>' { return (to, plain) }
+            plain = false
+            marks = marks & ~std.simd.boolx32.bitmask(v == std.simd.u8x32.splat('>'))
+            if marks != 0 { return (at + marks.trailing_zeros().to_u64(), false) }
+        }
         at += SPAN
     }
-    std.bytes.find_byte2(d, at, d.len(), '&', '<')
+    let to = std.bytes.find_byte2(d, at, d.len(), '&', '<')
+    (to, plain && std.bytes.find_byte(d, at, to, '>') == to)
 }
 
 /// Where the end tag that closes `<name>` starts, or `NOWHERE`.
@@ -744,7 +801,8 @@ priv struct AttrSpan {
     value_to: u64
     // Whether the value has an `&`.
     has_reference: bool
-    // Whether it reads ` name="value"`, with nothing in the name that printing would escape.
+    // Whether it reads ` name="value"`, or ` name='value'` with a `"` in the value, and there is nothing in
+    // the name that printing would escape.
     usual: bool = false
     end: u64
 }
@@ -796,6 +854,9 @@ priv fn Parser.usual_attrs(mut p: Parser, src: str, i: u64, lists: u16) -> u64 {
     if !p.dead.is_empty() { return i }
     let d: [u8] = src
     let k = i
+    // Whether all of them so far print as they are, which is in the order of their names.
+    let as_written = true
+    let last_key: u64 = 0
     while k + SPAN * 3 <= d.len() && d[k - 1] == ' ' {
         // Most attributes fit in one look, which finds the `=` and the closing quote together.
         let seen = std.simd.u8x32.load(d, k)
@@ -849,6 +910,7 @@ priv fn Parser.usual_attrs(mut p: Parser, src: str, i: u64, lists: u16) -> u64 {
             close = to_quote
             has_reference = found
             end = close + 1
+            if !found && prints_single(d, from, close) { written = from - k + 1 }
         } else {
             // Without quotes, only a short value of plain characters.
             from = to + 1
@@ -880,10 +942,23 @@ priv fn Parser.usual_attrs(mut p: Parser, src: str, i: u64, lists: u16) -> u64 {
         p.build.soup.attr_info[name.to_u64()].tag = p.tag
         p.build.soup.attr_info[name.to_u64()].at = p.build.soup.attrs.len()
         p.build.soup.attrs.push(AttrCell { name, form, text, written: written.to_u8() })
+        // For some long names the key can't tell the order, which is no harm.
+        as_written = as_written && written != 0 && info.key > last_key
+        last_key = info.key
         k = end
-        if last { break }
+        if last {
+            p.build.as_written = as_written && d[k - 1] != ' '
+            break
+        }
     }
     k
+}
+
+/// Whether printing keeps the single quotes around `d[from..to]`, which has no `&`, and changes nothing in
+/// it. It only uses them for a value with double ones.
+@inline(never)
+priv fn prints_single(d: [u8], from: u64, to: u64) -> bool {
+    std.bytes.find_byte(d, from, to, '"') < to && std.bytes.find_byte2(d, from, to, '<', '>') == to
 }
 
 /// Marks each `"`, `&`, `<` and `>` in `v`.
@@ -925,8 +1000,8 @@ priv fn is_short_list(d: [u8], from: u64, len: u64) -> bool {
     odd & (end - 1) == 0 && gaps & (gaps << 1 | 1) == 0
 }
 
-/// Reads ` name="value"` with any name that prints as it is. For anything else, or near the end of the
-/// page, `end` is 0 and it's up to `attr_at`.
+/// Reads ` name="value"`, or that with single quotes, with any name that prints as it is. For anything
+/// else, or near the end of the page, `end` is 0 and it's up to `attr_at`.
 @inline(never)
 priv fn usual_attr(src: str, i: u64) -> AttrSpan {
     let d: [u8] = src
@@ -935,17 +1010,18 @@ priv fn usual_attr(src: str, i: u64) -> AttrSpan {
     let to = i
     while to < d.len() && is_plain_in_name(d[to]) { to += 1 }
     let from = to + 2
-    if from + SPAN + 2 > d.len() || d[to] != '=' || d[to + 1] != '"' { return other }
+    if from + SPAN + 2 > d.len() || d[to] != '=' || (d[to + 1] != '"' && d[to + 1] != '\'') { return other }
+    let quote = d[to + 1]
     let close = from
     let has_reference = false
     loop {
         let v = std.simd.u8x32.load(d, close)
-        let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat('"')) | (v == std.simd.u8x32.splat('&')))
+        let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat(quote)) | (v == std.simd.u8x32.splat('&')))
         close += if marks != 0 { marks.trailing_zeros().to_u64() } else { SPAN }
         if marks != 0 {
-            if d[close] == '"' { break }
+            if d[close] == quote { break }
             has_reference = true
-            close = std.bytes.find_byte(d, close, d.len(), '"')
+            close = std.bytes.find_byte(d, close, d.len(), quote)
             if close + 2 > d.len() { return other }
             break
         }
@@ -959,7 +1035,9 @@ priv fn usual_attr(src: str, i: u64) -> AttrSpan {
     } else if d[end] != '>' {
         end = skip_filler(src, end)
     }
-    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual: true, end }
+    // Printing only puts single quotes around a value with double ones.
+    let usual = quote == '"' || (!has_reference && std.bytes.find_byte(d, from, close, '"') < close)
+    AttrSpan { name_to: to, value_from: from, value_to: close, has_reference, usual, end }
 }
 
 /// Whether printing leaves `b` as it is in an attribute's name, and it doesn't end one.
@@ -1000,21 +1078,23 @@ priv fn Parser.start_tag(mut p: Parser, src: str, i: u64) -> Option<u64> {
     if ends == 0 { return p.odd_tag(src, i) }
     let id = learnt(mut p.tag_words, name_word(word, ends))
     if id == NIL { return p.odd_tag(src, i) }
-    let k = i + 1 + ends.trailing_zeros() / 8
+    let name_to = i + 1 + ends.trailing_zeros() / 8
+    let k = name_to
     let from = p.build.soup.attrs.len()
     if d[k] == ' ' && d[k + 1] > '>' && d[k + 1] < 128 && i < p.last_gt {
         p.tag += 1
         p.build.untyped = false
+        p.build.as_written = false
         k = p.usual_attrs(src, k + 1, p.build.tallies[id.to_u64()].lists)
-        if d[k] != '>' { return p.odd_attrs(src, i, id, i + 1 + ends.trailing_zeros() / 8, from, k) }
+        if d[k] != '>' { return p.odd_attrs(src, i, id, name_to, from, k) }
     } else if d[k] != '>' {
         // Only `<name/>` and `<name />` are left, besides broken ones.
         if d[k] == ' ' { k += 1 }
         if d[k] != '/' || d[k + 1] != '>' { return p.odd_tag(src, i) }
-        p.odd_opened(src, id, from, i, false)
+        p.odd_opened(src, id, from, Written { start: i, name_to, end: k, named: true }, false)
         return .Some(k + 2)
     }
-    p.opened(src, id, from, i, true)
+    p.opened(src, id, from, Written { start: i, name_to, end: k, named: true }, true)
     .Some(k + 1)
 }
 
@@ -1065,16 +1145,18 @@ priv fn Parser.odd_attrs(mut p: Parser, src: str, i: u64, id: u32, name_to: u64,
     let b = d[k]
     if b == '>' || b == '/' {
         let known = id
+        let w = Written { start: i, name_to, end: k, named: true }
         if known == NIL {
             let written: view str = src[(i + 1)..name_to]
             known = p.build.named(written)
-            if is_ascii_lower(written) { learn(mut p.tag_words, written, known) }
+            w.named = is_ascii_lower(written)
+            if w.named { learn(mut p.tag_words, written, known) }
         }
         if b == '/' {
-            p.odd_opened(src, known, from, i, false)
+            p.odd_opened(src, known, from, w, false)
             return .Some(k + 2)
         }
-        p.odd_opened(src, known, from, i, true)
+        p.odd_opened(src, known, from, w, true)
         return .Some(k + 1)
     }
     if b == '=' || std.text.is_ascii_alpha(b) { return p.unfinished(src, name_to, from) }
@@ -1084,11 +1166,14 @@ priv fn Parser.odd_attrs(mut p: Parser, src: str, i: u64, id: u32, name_to: u64,
     .Some(k)
 }
 
-/// Adds the start tag at `start`, which has been read up to its end. If not `opens`, that was `/>`.
+/// Adds the start tag at `w`, which has been read up to its end. If not `opens`, that was `/>`.
 @inline(always)
-priv fn Parser.opened(mut p: Parser, src: str, id: u32, from: u64, start: u64, opens: bool) {
+priv fn Parser.opened(mut p: Parser, src: str, id: u32, from: u64, w: Written, opens: bool) {
     let tally = p.build.tallies[id.to_u64()]
-    let kept = p.build.open_tag(src, id, from, start, opens && !tally.is_void)
+    let kept = p.build.open_tag(src, id, from, w, opens && !tally.is_void)
+    // An empty tag prints as `<br/>` or `<p></p>`, so only the first can lead to what comes next.
+    p.build.joint = if opens && !tally.is_void { w.end + 1 } else if !opens && tally.is_void { w.end + 2 } else { NOWHERE }
+    if !kept { p.build.joint = NOWHERE }
     if !opens { return }
     if tally.is_void && kept { p.build.tallies[id.to_u64()].closed_void += 1 }
     // Unlike a `<template>`, these hold no tags.
@@ -1097,8 +1182,8 @@ priv fn Parser.opened(mut p: Parser, src: str, id: u32, from: u64, start: u64, o
 
 /// `opened`, for where a call is better than a copy of it.
 @inline(never)
-priv fn Parser.odd_opened(mut p: Parser, src: str, id: u32, from: u64, start: u64, opens: bool) {
-    p.opened(src, id, from, start, opens)
+priv fn Parser.odd_opened(mut p: Parser, src: str, id: u32, from: u64, w: Written, opens: bool) {
+    p.opened(src, id, from, w, opens)
 }
 
 /// The number for a tag name as it is written.

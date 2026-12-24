@@ -7,6 +7,8 @@ namespace bsoup
 priv struct Sink {
     data: std.bytes.Bytes
     len: u64 = 0
+    // What was written before that: see `settle`.
+    done: std.text.Builder = std.text.Builder.new()
 }
 
 /// How much one step copies.
@@ -21,6 +23,51 @@ priv const LANES: [u8; 32] = [
 
 /// A sink with room for about `room` bytes before it has to grow.
 priv fn new_sink(room: u64) -> Sink { Sink { data: std.bytes.Bytes.zeroed(room + STEP) } }
+
+/// How much text `settle` leaves in `Sink.data`. This and what one more node adds should fit in the
+/// fastest cache.
+priv const CHUNK: u64 = 16384
+
+/// A sink for about `room` bytes, whose writer calls `settle`.
+priv fn new_long_sink(room: u64) -> Sink {
+    if room <= CHUNK { return new_sink(room) }
+    Sink { data: std.bytes.Bytes.zeroed(CHUNK + CHUNK / 2), done: std.text.Builder.with_capacity(room) }
+}
+
+/// Moves the text on, if there is enough of it. It has to be whole at this point. Checking that text is
+/// valid is quick while it is still in the cache, and this way nothing has to fill all the room with zeros
+/// first.
+@inline
+priv fn settle(mut o: Sink) {
+    if o.len > CHUNK { move_on(mut o) }
+}
+
+@inline(never)
+priv fn move_on(mut o: Sink) {
+    o.done.push_utf8(o.data.view_range(0, o.len)) ?? ()
+    o.len = 0
+}
+
+/// Adds `text[from..to]`, which has to be whole, as what is there already does.
+@inline
+@overflow(wrap)
+priv fn put_text(mut o: Sink, text: str, from: u64, to: u64) {
+    if to - from <= STEP * 2 && from + STEP * 2 <= text.len() && o.len + STEP * 2 <= o.data.len() {
+        put_pair(mut o, text, from, to - from)
+    } else {
+        put_long_text(mut o, text, from, to)
+    }
+}
+
+@inline(never)
+priv fn put_long_text(mut o: Sink, text: str, from: u64, to: u64) {
+    if to - from <= CHUNK {
+        put(mut o, text, from, to)
+        return
+    }
+    move_on(mut o)
+    o.done.push_str_range(text, from, to - from)
+}
 
 /// Whether whole steps can copy `n` bytes from `from` without leaving `d` or `o`. No length here comes near
 /// what a `u64` holds, so this and the two that use it do without the checks for that.
@@ -110,6 +157,20 @@ priv fn put_escaped(mut o: Sink, d: [u8], from: u64, to: u64) {
     o.len += n
 }
 
+/// Adds `n` bytes of `d` and a double quote, if they are few and have nothing to escape in a value.
+@inline
+@overflow(wrap)
+priv fn put_quoted(mut o: Sink, d: [u8], from: u64, n: u64) -> bool {
+    if n > STEP || !steps_fit(o, d, from, n) { return false }
+    let v = std.simd.u8x32.load(d, from)
+    let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
+    std.simd.u8x32.store(v, mut room, 0)
+    if std.simd.boolx32.any(to_escape(v, n) | (v == std.simd.u8x32.splat('"')) & first_places(n)) { return false }
+    o.data.set(o.len + n, '"')
+    o.len += n + 1
+    true
+}
+
 /// Which of the first `n` bytes of `v` have to be escaped. What follows a text is nearly always a `<`,
 /// so the end matters.
 @inline
@@ -149,18 +210,16 @@ priv fn put_escaped_rest(mut o: Sink, d: [u8], from: u64, to: u64, quotes: bool)
         put_step(mut o, d, at + done, n - done)
         at += n
     }
-    if !quotes {
-        put_escaped_long(mut o, d, at, to)
-        return
-    }
+    // The end of `d`, if that is where this is.
     for i in at..to {
         make_room(mut o, STEP)
-        if d[i] == '"' || d[i] == '&' || d[i] == '<' || d[i] == '>' { put_entity(mut o, d[i]) } else { put_byte(mut o, d[i]) }
+        let b = d[i]
+        if b == '&' || b == '<' || b == '>' || (quotes && b == '"') { put_entity(mut o, b) } else { put_byte(mut o, b) }
     }
 }
 
 /// Adds `n` bytes of `d`, at most `STEP`, where there is room for a whole step.
-@inline
+@inline(always)
 priv fn put_step(mut o: Sink, d: [u8], from: u64, n: u64) {
     let v = std.simd.u8x32.load(d, from)
     let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
@@ -169,7 +228,7 @@ priv fn put_step(mut o: Sink, d: [u8], from: u64, n: u64) {
 }
 
 /// Adds `n` bytes of `d`, at most two steps, where both have room for that much.
-@inline
+@inline(always)
 priv fn put_pair(mut o: Sink, d: [u8], from: u64, n: u64) {
     let room: [u8] = o.data.slice_mut(o.len, o.len + STEP * 2)
     std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut room, 0)
@@ -177,29 +236,26 @@ priv fn put_pair(mut o: Sink, d: [u8], from: u64, n: u64) {
     o.len += n
 }
 
-/// The entities, eight bytes for each.
-priv const ENTITIES: str = "&amp;   &lt;    &gt;    &quot;                                  "
+/// `&quot;`, `&amp;`, `&lt;` and `&gt;` as numbers, the first byte lowest. Bits 1 to 3 of the character say
+/// which.
+priv const ENTITIES: [u64; 8] = [0, 0x3b746f757126, 0, 0x3b706d6126, 0, 0, 0x3b746c26, 0x3b746726]
+/// How long each of those is, in four bits.
+priv const ENTITY_LENGTHS: u64 = 0x44005060
 
 /// Adds the entity for `&`, `<`, `>` or `"`, where there is room for a step.
 @inline
 priv fn put_entity(mut o: Sink, b: u8) {
-    let (from, n): (u64, u64) = if b == '"' { (24, 6) } else if b == '&' { (0, 5) } else if b == '<' { (8, 4) } else { (16, 4) }
-    let all: [u8] = ENTITIES
-    put_step(mut o, all, from, n)
+    let k = (b >> 1).to_u64() & 7
+    o.data.put_u64_le(o.len, ENTITIES[k])
+    o.len += (ENTITY_LENGTHS >> (k * 4)) & 15
 }
 
 @inline(never)
 priv fn put_escaped_long(mut o: Sink, d: [u8], from: u64, to: u64) {
-    let at = from
-    loop {
-        let i = std.bytes.find_byte3(d, at, to, '&', '<', '>')
-        put_long(mut o, d, at, i)
-        if i == to { break }
-        make_room(mut o, STEP)
-        put_entity(mut o, d[i])
-        at = i + 1
-        continue
-    }
+    let at = std.bytes.find_byte3(d, from, to, '&', '<', '>')
+    put_long(mut o, d, from, at)
+    // Where there is one there are often more.
+    if at < to { put_escaped_rest(mut o, d, at, to, false) }
 }
 
 /// Copies `d[from..to]` up to the first `&`, `<`, `>` or byte that isn't ASCII, and returns where that
@@ -309,14 +365,18 @@ priv fn strip_from(mut o: Sink, from: u64) -> bool {
 
 /// What was written, as bytes.
 priv fn finish_bytes(move o: Sink) -> Vec<u8> {
-    let Sink { data, len } = move o
+    if !o.done.is_empty() { move_on(mut o) }
+    let Sink { data, len, done } = move o
+    if !done.is_empty() { return (move done).into_bytes().into_vec() }
     data.truncate(len)
     (move data).into_vec()
 }
 
 /// What was written. Only whole pieces of text go in, so it is always valid.
 priv fn finish(move o: Sink) -> str {
-    let Sink { data, len } = move o
+    if !o.done.is_empty() { move_on(mut o) }
+    let Sink { data, len, done } = move o
+    if !done.is_empty() { return (move done).finish() }
     data.truncate(len)
     (move data).into_str() ?? ""
 }

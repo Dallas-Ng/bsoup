@@ -148,6 +148,8 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
 priv fn rebuild_lookup(mut s: Soup, to: u32) {
     for t in mut s.tags { t.tags.truncate(0) }
     for i in 1..to {
+        // Edits don't keep track of this while there is no order.
+        print_anew(mut s, i, JOINED)
         if s.cells[i].kind is .Tag {
             let name = s.cells[i].name.to_u64()
             s.tags[name].tags.push(i)

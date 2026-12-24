@@ -75,6 +75,14 @@ pre .k { color: var(--red) } pre .s { color: #ecc48d } pre .t { color: #86cbd8 }
 .copy { position: relative } .copy pre { padding-right: 96px; white-space: pre-wrap; overflow-wrap: anywhere }
 .copy button { position: absolute; top: 11px; right: 11px; min-width: 84px } .copy button span { display: inline-block }
 
+/* Several ways to do one thing: their names and one Copy button in a bar, and all as tall as the tallest. */
+.box { display: grid; grid-template-columns: minmax(0, 1fr); align-self: start; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); overflow: hidden }
+.box .head { display: flex; justify-content: space-between; padding-inline: 8px; border-bottom: 1px solid var(--line); background: var(--ground) }
+.box .tabs { flex-wrap: nowrap; gap: 0; margin: 0 } .box .head button { min-height: 46px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 500 14px/1 var(--mono); letter-spacing: 0; text-transform: none; cursor: pointer; transition: color .15s }
+.box .head [aria-selected=true] { color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .box .head button:focus-visible { outline-offset: -3px }
+.box .take { min-width: 84px; text-align: right } .take span { display: inline-block }
+.box [role=tabpanel] { grid-area: 2 / 1; min-width: 0; margin: 0 } .box [role=tabpanel][hidden] { display: block !important; visibility: hidden }
+.box pre { height: 100%; border-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere }
 .button, .copy button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--mark); color: var(--on); font: 650 15px/1 var(--body); cursor: pointer; transition: background .15s, transform .16s var(--out) }
 .button:active, .copy button:active { transform: scale(.97) }
 .button:disabled { background: var(--raised); color: var(--soft); cursor: default }
@@ -171,7 +179,7 @@ thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { bor
 .next em, .go a { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; color: var(--red) }
 .next em::after, .go a::after { content: ""; width: 18px; height: 12px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 6h16M11 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .16s var(--out) }
 /* A tap would leave these on. */
-@media (hover: hover) and (pointer: fine) { .star:hover { background: var(--raised) } .star:hover path { fill: var(--mark); stroke: var(--mark) } .button:hover, .copy button:hover { background: #ff5a6e } .trip button:hover { background: #343841 } .trip .button:hover { background: #ff5a6e } .next a:hover { border-color: var(--mark); background: #1d2025 } .next a:hover em::after, .go a:hover::after { transform: translateX(4px) } }
+@media (hover: hover) and (pointer: fine) { .star:hover { background: var(--raised) } .star:hover path { fill: var(--mark); stroke: var(--mark) } .button:hover, .copy button:hover { background: #ff5a6e } .box .head button:hover { color: var(--ink) } .trip button:hover { background: #343841 } .trip .button:hover { background: #ff5a6e } .next a:hover { border-color: var(--mark); background: #1d2025 } .next a:hover em::after, .go a:hover::after { transform: translateX(4px) } }
 
 /* Goes along while the visitor steps through the matches. */
 .trip { position: fixed; z-index: 4; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: #23262c; box-shadow: 0 12px 40px #000a; transition: opacity .2s, transform .25s var(--out), visibility .2s }
@@ -215,7 +223,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 }  .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
   .fix code { padding-left: 62px } .fix code.before.hit { padding-left: 67px } .fix code::before { margin-left: -62px }
-  .tabs { gap: 0 16px } .tabs button { font-size: 13px; letter-spacing: 0 }
+  .tabs { gap: 0 16px } .tabs button { font-size: 13px; letter-spacing: 0 } .box .head { padding-inline: 6px } .box .head button { padding-inline: 10px; font-size: 13px } .box .take { min-width: 68px }
   thead { display: none } tr { display: grid; grid-template-columns: 1fr auto; padding: 14px 0; border-top: 1px solid var(--line) } tr:last-child { border-bottom: 1px solid var(--line) } th, td, tr:last-child > * { padding: 0; border: 0 } td:nth-child(2) { grid-column: 1 / -1; grid-row: 2 }
   .job td:last-child { width: auto; white-space: nowrap } .job code { font-size: 14px } .steps li { padding-left: 32px } .steps li > .copy { margin-left: -32px } .steps .blood { white-space: pre } .steps pre:has(.blood) { overflow-x: auto }
   .next { grid-template-columns: minmax(0, 1fr) } .next a { min-height: 0 }
@@ -238,7 +246,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .flow.play i::before { transform-origin: 0 50%; animation: grow var(--for) linear var(--at) backwards }
   .flow.play time { animation: show .2s var(--out) calc(var(--at) + var(--for)) backwards }
   .flow.play .zoom { animation: show .2s var(--out) var(--at) backwards }
-  .copy button span { animation: said .2s var(--out) }
+  .copy button span, .take span { animation: said .2s var(--out) }
 }
 @keyframes draw { from { clip-path: inset(-10% 100% -10% -5%) } to { clip-path: inset(-10% -5%) } }
 @keyframes mark { from { background-size: 0 var(--tall, 100%) } }
@@ -279,14 +287,19 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   <h1>Find <em class="hit fresh">anything</em> in any web page</h1>
   <div class="row">
     <p class="lead">bsoup is Python’s <a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a>, for the <a href="https://github.com/anomalyco/blood">Blood</a> language. Give it a web page, even a broken one, and pull out what you need with CSS selectors.</p>
-    <div data-tabs>
-      <div class="tabs" role="tablist" aria-label="How to add bsoup">
-        <button type="button" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true"><span>Agent</span></button>
-        <button type="button" role="tab" id="t-terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1"><span>Terminal</span></button>
+    <div class="box" data-tabs>
+      <div class="head">
+        <div class="tabs" role="tablist" aria-label="How to add bsoup">
+          <button type="button" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="true">Agent</button>
+          <button type="button" role="tab" id="t-terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1">Terminal</button>
+          <button type="button" role="tab" id="t-skill" aria-controls="p-skill" aria-selected="false" tabindex="-1">Skill</button>
+        </div>
+        <button type="button" class="take">Copy</button>
       </div>
-      <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.</code></pre><button type="button">Copy</button></div>
-      <div class="copy" role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code class="sh">blood new app &amp;&amp; cd app
-blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup</code></pre><button type="button">Copy</button></div>
+      <div role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.</code></pre></div>
+      <div role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code class="sh">blood new app &amp;&amp; cd app
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup</code></pre></div>
+      <div role="tabpanel" id="p-skill" aria-labelledby="t-skill" hidden><pre tabindex="0"><code class="sh">npx skills add dallas-ng/bsoup</code></pre></div>
     </div>
   </div>
 </div>
@@ -654,8 +667,9 @@ pub fn main() needs { std.sys.Stdio } fails {
   </div>
 </footer>
 <script type="module">
-for (const button of document.querySelectorAll('.copy button')) {
+for (const button of document.querySelectorAll('.copy button, .take')) {
   let saying
+  const what = () => button.closest('.box')?.querySelector('[role=tabpanel]:not([hidden]) pre') ?? button.previousElementSibling
   const say = word => {
     const span = document.createElement('span')
     span.textContent = word
@@ -664,9 +678,9 @@ for (const button of document.querySelectorAll('.copy button')) {
   button.onclick = async () => {
     let word = 'Copied'
     try {
-      await navigator.clipboard.writeText(button.previousElementSibling.textContent)
+      await navigator.clipboard.writeText(what().textContent)
     } catch {
-      getSelection().selectAllChildren(button.previousElementSibling)
+      getSelection().selectAllChildren(what())
       word = 'Selected'
     }
     say(word)

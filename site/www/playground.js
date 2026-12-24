@@ -2,7 +2,7 @@
 // work happens in live.js, in a worker.
 import { timing } from './measure.js'
 import { attribute, program } from './program.js'
-import { count, ms, number, scraper } from './worker.js'
+import { ms, number, scraper } from './worker.js'
 
 const $ = id => document.getElementById(id)
 const source = $('source'), settings = $('settings'), form = settings.elements
@@ -38,44 +38,56 @@ const OWN = {
 }
 // What each one is best searched for.
 const BEST = { menu: 'li > a', broken: 'a, b', table: 'td' }
+// The one that is in the box for that reason, until the visitor types there.
+let lent
 
 // What is open: its HTML, where it came from, and how it got here.
 let page
 // Each search has a number, so that a slow answer to an old one is left out.
 let turn = 0, busy = false
-const say = text => { $('told').textContent = text }
+/** Says how the page is doing, over its HTML. */
+function say(text, wrong = false) {
+  $('told').textContent = text
+  $('told').classList.toggle('wrong', wrong)
+}
 
-// The page starts out as loading. After that, only what takes a while says so, and then for long enough to read.
-const SOON = 200, LEAST = 400
-let starting, ending, shown = -LEAST
+// The first page has grey rows until it is here. After that what is on show stays until there is something to
+// take its place, and only what takes a while says so.
+const SOON = 200
+let starting, doing
 function loading(text) {
-  $('doing').textContent = text
-  clearTimeout(ending)
-  if ($('out').classList.contains('loading')) return
+  doing = text
+  if (/first|waiting/.test($('bench').className)) return say(text)
   starting ??= setTimeout(() => {
-    shown = performance.now()
-    for (const id of ['p-found', 'p-times']) $(id).scrollTop = 0
-    $('out').classList.add('loading')
+    $('bench').classList.add('waiting')
+    say(doing)
   }, SOON)
 }
 function loaded() {
   clearTimeout(starting)
-  clearTimeout(ending)
   starting = undefined
-  const end = () => $('out').classList.remove('loading')
-  const left = shown + LEAST - performance.now()
-  left > 0 ? ending = setTimeout(end, left) : end()
+  $('bench').classList.remove('first', 'waiting')
 }
+
+const SHOWN = 20000
+/** The start of the page's HTML, on the left. Its own box has the visitor's. */
+function display() {
+  if (!$('own').hidden || !page || page.onShow) return
+  $('shown').replaceChildren(...markup(page.html.slice(0, SHOWN)))
+  $('shown').scrollTop = 0
+  page.onShow = true
+}
+const settled = () => say(`${size(page.bytes)} of HTML${page.html.length > SHOWN ? `, the first ${number(SHOWN)} characters below` : ''}`)
 
 let complaining
 /** Says what is wrong with a selector, once the typing has stopped: most are wrong until they are whole. */
 function complain(got) {
   clearTimeout(complaining)
-  const tell = () => {
-    $('wrong-find').textContent = got.about === 'find' ? got.problem : ''
-    $('wrong-without').textContent = got.about === 'without' ? got.problem : ''
-  }
-  got.about ? complaining = setTimeout(tell, 600) : tell()
+  if (!got.about) return $('got').classList.remove('wrong')
+  complaining = setTimeout(() => {
+    $('got').textContent = got.problem
+    $('got').classList.add('wrong')
+  }, 600)
 }
 
 /** What the visitor chose, as program.js takes it. */
@@ -104,18 +116,18 @@ function arrange() {
   for (const part of source.querySelectorAll('[data-from-is]')) part.hidden = part.dataset.fromIs !== kind
   for (const part of settings.querySelectorAll('[data-by-is]')) part.hidden = part.dataset.byIs !== form.by.value
   for (const part of settings.querySelectorAll('[data-give-is]')) part.hidden = !part.dataset.giveIs.split(' ').includes(form.give.value)
-  for (const b of settings.querySelectorAll('[data-css]')) b.setAttribute('aria-pressed', b.dataset.css === form.css.value.trim())
-  for (const b of settings.querySelectorAll('[data-without]')) b.setAttribute('aria-pressed', b.dataset.without === form.without.value.trim())
   $('cards').textContent = `${$('size').value} MB of cards`
+  $('own').hidden = kind !== 'own'
+  $('shown').hidden = kind === 'own'
 }
 
 /** Shows one part, on a screen too narrow for them all. Elsewhere it changes nothing to look at. */
 function turnTo(part) {
   const choice = document.querySelector(`[name=pane][value=${part}]`)
-  const leaving = document.activeElement.closest('#source, #settings, #out')
+  const leaving = document.activeElement
   choice.checked = true
   // What had the focus may be gone, which would send the Tab key back to the top of the page.
-  if (leaving && leaving.id !== part && !leaving.offsetParent) choice.focus({ preventScroll: true })
+  if (leaving !== document.body && !leaving.offsetParent && choice.offsetParent) choice.focus({ preventScroll: true })
 }
 
 // Getting a page.
@@ -131,35 +143,42 @@ source.addEventListener('click', event => {
   event.stopPropagation()
 }, true)
 
+// Stops the page on its way, for when the visitor has turned to something else.
+let coming
 /** Opens the page that `get` gives. `get` can end a step early by naming it; the last one is called `last`. */
 async function open(get, last, from) {
   if (busy) return
   hold(true)
-  turnTo('out')
   const pressed = now(), steps = []
   const step = name => steps.push({ name, to: now() })
+  const mine = coming = new AbortController()
+  let problem
   try {
     const html = await get(step)
+    if (mine.signal.aborted) return
     step(last)
     page = { html, from, pressed, steps }
-    say('')
+    // What suits one of our own bits of HTML finds nothing in most pages. One that was typed stays.
+    if (form.css.value === lent) form.css.value = 'h2'
+    lent = undefined
   } catch (error) {
-    say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
-    // What was on show belongs to an earlier page.
-    turn++
-    page = times = undefined
-    $('sum').textContent = 'There is no page to read yet'
-    $('results').replaceChildren()
-    $('got').textContent = $('many').textContent = ''
-    $('json').hidden = $('way').hidden = true
-    $('out').classList.remove('old')
-    show()
-    loaded()
-    return
+    if (mine.signal.aborted) return
+    problem = error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message
   } finally {
-    hold(false)
+    if (mine === coming) hold(false)
+  }
+  if (problem) {
+    // The page before stays as it was. Without one there is still something to search.
+    if (page) loaded()
+    else {
+      page = { html: OWN.menu, from: { html: OWN.menu } }
+      form.css.value = lent = BEST.menu
+      await search()
+    }
+    return say(problem, true)
   }
   await search()
+  turnTo('side')
 }
 
 /** The encoding of a page: what the site says, then what the page says, and UTF-8 if neither does. */
@@ -186,10 +205,10 @@ async function download(where, step) {
   loading('Asking for the page')
   let answer
   try {
-    answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000) })
+    answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([coming.signal, AbortSignal.timeout(60000)]) })
   } catch (error) {
     if (error.name === 'TimeoutError') throw error
-    throw new Error('That site can’t be reached, or doesn’t let other pages read it, as most don’t. Save the page and open the file, or run the program under Code: it has no such limit.')
+    throw new Error('That site can’t be reached, or doesn’t let other pages read it, as most don’t. Save the page and open the file, or run what is under Code.')
   }
   if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
   if (answer.status === 429) throw new Error('The site says that it gets too many requests. Try again in a minute.')
@@ -236,6 +255,8 @@ const web = () => {
   return open(step => download(where, step), 'Download it', { page: where })
 }
 const own = () => {
+  coming?.abort()
+  hold(false)
   // It is all here, so there is no way to show.
   page = { html: $('own').value, from: { html: $('own').value } }
   return search()
@@ -264,13 +285,18 @@ async function search() {
   // Another page took its place in the worker, or the worker had to start again.
   if (got.lost && from.sent && mine === turn) got = await ask({ playing: { html: from.html, s: asked(s) } })
   from.sent = !got.lost
+  const fresh = !from.bytes
   if (got.parsed) Object.assign(from, { parsed: got.parsed, bytes: got.bytes, nodes: got.nodes })
   if (mine !== turn || from !== page) {
     if (from !== page) from.sent = false
     return
   }
   // Unless another page is on its way by now.
-  if (!busy) loaded()
+  if (!busy) {
+    loaded()
+    display()
+    if (fresh && page.bytes) settled()
+  }
   complain(got)
   $('json').hidden = !got.values?.length
   if (got.about && page.found) {
@@ -282,9 +308,9 @@ async function search() {
   }
   $('out').classList.remove('old')
   if (got.problem) {
-    if (got.about) $('sum').textContent = 'Nothing to show until the selector is right'
+    if (got.about) $('sum').textContent = 'Nothing to show yet'
     else {
-      say(got.problem)
+      say(got.problem, true)
       $('sum').textContent = 'bsoup can’t read this page'
     }
     $('many').textContent = ''
@@ -294,10 +320,9 @@ async function search() {
     show()
     return
   }
-  say('')
   page.found = got
   const whole = took(page.parsed) + took(got.searched)
-  $('sum').replaceChildren('bsoup read ', size(page.bytes), ` and found ${number(got.count)} in `, make('b', { textContent: ms(whole) }))
+  $('sum').replaceChildren(`Found ${number(got.count)} in `, make('b', { textContent: ms(whole) }))
   list(got, s)
   if (page.steps && !page.flow) way(got)
   $('way').hidden = !page.flow
@@ -313,7 +338,7 @@ function list(got, s) {
   $('many').textContent = number(got.count)
   const some = got.values.length < got.count
   const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
-  $('got').replaceChildren(make('b', { textContent: count(got.count) }), ` for ${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`)
+  $('got').textContent = `${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`
 }
 
 /** HTML with its names, attributes and values coloured. It stays text. */
@@ -413,12 +438,13 @@ async function measure() {
 
 /** The same jobs with the browser's own parser, on this thread, since a worker has none. */
 async function race() {
-  if (racing || !page?.found) return
-  if (!times) await measure()
-  if (!times) return
+  if ($('race').hasAttribute('aria-disabled') || !page?.found) return
+  $('race').setAttribute('aria-disabled', true)
+  if (!times) measure()
+  while (racing) await idle()
+  if (!times) return $('race').removeAttribute('aria-disabled')
   const mine = turn, s = chosen(), html = page.html, big = html.length > 2e6
   racing = true
-  $('race').setAttribute('aria-disabled', true)
   $('fine').textContent = 'Timing your browser. The page may stop for a moment'
   const run = async (job, budget) => {
     const all = []
@@ -560,6 +586,7 @@ function follow() {
   if (!location.hash.startsWith('#playground?')) return false
   const has = new URLSearchParams(location.hash.slice('#playground?'.length))
   $('playground').scrollIntoView()
+  lent = undefined
   for (const [name, plain] of Object.entries(PLAIN)) {
     const value = has.get(name) ?? plain
     // A choice that there isn't leaves none, so it becomes the plain one.
@@ -586,7 +613,7 @@ function follow() {
     else {
       $('sum').textContent = 'This link has a page to get'
       loaded()
-      turnTo('source')
+      turnTo('html')
       say('Press “Get the page” to have your browser download it.')
     }
   } else {
@@ -608,19 +635,31 @@ source.addEventListener('change', event => {
   if (event.target.value === 'own') {
     if (!$('own').value) {
       $('own').value = OWN.menu
-      form.css.value = BEST.menu
+      form.css.value = lent = BEST.menu
     }
     own()
   }
 })
-for (const b of source.querySelectorAll('[data-page]')) b.onclick = () => {
-  $('from').value = b.dataset.page
+/** A list of examples. It goes back to its name, so that the same one can be had again. */
+const picks = (id, job) => $(id).addEventListener('change', event => {
+  const { value } = event.target
+  event.target.value = ''
+  if (value) job(value)
+})
+picks('pages', value => {
+  // A select has no `aria-disabled` to stop it by.
+  if (busy) return
+  $('from').value = value
   web()
-}
+})
+picks('picks', value => {
+  form.css.value = value
+  search()
+})
 for (const b of source.querySelectorAll('[data-own]')) b.onclick = () => {
   $('own').value = OWN[b.dataset.own]
   form.by.value = 'css'
-  form.css.value = BEST[b.dataset.own]
+  form.css.value = lent = BEST[b.dataset.own]
   own()
 }
 /** Runs `job` once the typing stops. */
@@ -631,7 +670,8 @@ function pause(job) {
     waiting = setTimeout(job, 150)
   }
 }
-$('own').oninput = pause(own)
+// Not if another page was asked for since the last key.
+$('own').oninput = pause(() => $('own').hidden || own())
 $('from').oninput = write
 $('size').oninput = arrange
 $('make').onclick = made
@@ -648,21 +688,14 @@ $('file').onchange = () => {
 
 settings.onsubmit = event => {
   event.preventDefault()
-  turnTo('out')
   search()
 }
 const typed = pause(search)
-settings.addEventListener('input', event => event.target.type === 'text' ? typed() : search())
-for (const b of settings.querySelectorAll('[data-css]')) b.onclick = () => {
-  form.css.value = b.dataset.css
-  search()
-}
-for (const b of settings.querySelectorAll('[data-without]')) b.onclick = () => {
-  // A second press puts it back.
-  form.without.value = form.without.value.trim() === b.dataset.without ? '' : b.dataset.without
-  search()
-}
-
+settings.addEventListener('input', event => {
+  if (event.target.id === 'picks') return
+  if (event.target.name === 'css') lent = undefined
+  event.target.type === 'text' ? typed() : search()
+})
 $('p-program').addEventListener('change', write)
 $('p-times').addEventListener('change', () => {
   times = undefined

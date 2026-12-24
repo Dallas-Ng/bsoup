@@ -61,11 +61,13 @@ guides, the skill and the landing page. It also checks each repair that the land
 
 | When | What runs |
 | --- | --- |
-| A pull request, or a push to `main` | Everything on this page, on Linux, and the tests in Blood on macOS too |
-| A release, or a new version of Blood | The same, on what is about to change |
+| A pull request, or a push to `main` | The same checks as a release, but only those its files can affect |
+| A release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
 | Every Monday | The same, but the comparison makes a million new cases for each suite |
 
-A change to nothing but text that no check reads, such as this page, doesn't start a run.
+A pull request, or a push to `main`, runs only the checks that its files can affect. A change to a guide
+or the landing page skips the library's tests, and a change to nothing but text that no check reads, such
+as this page, skips them all. The `changes` job in `ci.yml` has the list.
 
 ## What this can't show
 

@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs all of this on the version it is about to publish.
+  workflow_call:
+    inputs:
+      bump:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -13,10 +19,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12.5"
       - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34 # v0.0.19
+      - run: python tools/release.py --check
+      - name: Take the next version
+        if: inputs.bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          python tools/release.py "$BUMP"
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "Check a release"
       - run: blood check
       - run: blood lint
       - run: blood test

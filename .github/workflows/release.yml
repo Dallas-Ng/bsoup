@@ -1,0 +1,48 @@
+# Publishes the next version. CONTRIBUTING.md says which kind to choose.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: What kind of release
+        type: choice
+        options: [patch, minor, major, first]
+        required: true
+      only_check:
+        description: Only check, and publish nothing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    with:
+      bump: ${{ inputs.bump }}
+  publish:
+    needs: check
+    if: ${{ !inputs.only_check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # The commit that was checked. If main has moved on since, the push below is refused.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Commit, tag and publish
+        env:
+          BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 tools/release.py "$BUMP")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Release $version"
+          git tag -a "v$version" -m "bsoup $version"
+          git push --atomic origin HEAD:refs/heads/main "v$version"
+          python3 tools/release.py --notes > "$RUNNER_TEMP/notes.md"
+          gh release create "v$version" --verify-tag --title "bsoup $version" --notes-file "$RUNNER_TEMP/notes.md"

@@ -12,7 +12,7 @@ without downloading it again:
 
 ```sh
 blood new app && cd app
-blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
+blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup
 curl --fail --create-dirs --output testdata/books.html https://books.toscrape.com/
 ```
 

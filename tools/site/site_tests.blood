@@ -176,6 +176,12 @@ test "a page's first use of a term is linked or explained" {
     let again = bsoup.Soup.parse("<p>Beautiful Soup <a href=\"https://soup.example/\">here</a></p>")?
     mark_terms(mut again, mut terms)?
     assert again.query("a")?.len() == 1
+
+    // Only a name in backticks explains code.
+    let coded = read_terms("[[term]]\nnames = [\"`Vec`\", \"list\"]\nmeaning = \"Many.\"")?
+    let c = bsoup.Soup.parse("<p>Vec <code>list</code> <code>Vec</code> <code>Vec</code></p>")?
+    mark_terms(mut c, mut coded)?
+    assert c.to_html(c.root()) == "<p>Vec <code>list</code> <dfn title=\"Many.\"><code>Vec</code></dfn> <code>Vec</code></p>"
 }
 
 test "links that leave the site open a new tab" {

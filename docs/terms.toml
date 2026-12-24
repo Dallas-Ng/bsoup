@@ -5,6 +5,7 @@
 #   link      where to read about it. Left out on a page that links there already
 #   meaning   what it means, in a sentence or two, shown when you point at the word
 #
+# A name in backticks, such as "`Vec`", is only that word as code. A link's other names match code too.
 # Code blocks, headings and links are never marked. The build stops if no page uses a term.
 
 [[term]]
@@ -38,6 +39,42 @@ link = "https://curl.se/"
 [[term]]
 names = ["robots.txt"]
 link = "https://www.robotstxt.org/"
+
+[[term]]
+names = ["goquery"]
+link = "https://github.com/PuerkitoBio/goquery"
+
+[[term]]
+names = ["jsoup"]
+link = "https://jsoup.org/"
+
+[[term]]
+names = ["selectolax"]
+link = "https://github.com/rushter/selectolax"
+
+[[term]]
+names = ["cheerio"]
+link = "https://cheerio.js.org/"
+
+[[term]]
+names = ["parse5"]
+link = "https://github.com/inikulin/parse5"
+
+[[term]]
+names = ["UnicodeDammit"]
+link = "https://www.crummy.com/software/BeautifulSoup/bs4/doc/#unicode-dammit"
+
+[[term]]
+names = ["JSON-LD"]
+link = "https://json-ld.org/"
+
+[[term]]
+names = ["Node.js"]
+link = "https://nodejs.org/"
+
+[[term]]
+names = ["GitHub Actions"]
+link = "https://docs.github.com/en/actions"
 
 [[term]]
 names = ["capabilities", "capability"]
@@ -106,3 +143,59 @@ meaning = "A tool that takes what is dangerous out of a stranger's HTML, so that
 [[term]]
 names = ["TLS"]
 meaning = "The encryption behind https."
+
+[[term]]
+names = ["`Option`"]
+meaning = "A value that may be missing: .Some with the value in it, or .None. The compiler makes you check which."
+
+[[term]]
+names = ["`Vec`"]
+meaning = "Blood's list, which holds any number of values of one type."
+
+[[term]]
+names = ["regular expression", "regular expressions", "Regular expressions"]
+meaning = "A pattern that describes text, such as ^h[1-6]$ for h1 to h6."
+
+[[term]]
+names = ["byte offset"]
+meaning = "How many bytes come before a place in the text. The first byte is at 0."
+
+[[term]]
+names = ["character reference", "numeric references"]
+meaning = "A character written as its number or name, such as &#8364; or &euro; for €."
+
+[[term]]
+names = ["curly quotes"]
+meaning = "Quotation marks that differ at each end, “ and ”, unlike the straight one on a keyboard."
+
+[[term]]
+names = ["U+FFFD"]
+meaning = "The replacement character, �, which stands for something that could not be read."
+
+[[term]]
+names = ["UTF-7"]
+meaning = "An old way to write Unicode using only ASCII, once used in email."
+
+[[term]]
+names = ["inspector"]
+meaning = "The browser's developer tool that shows the page's tags as they are now, after scripts and repairs."
+
+[[term]]
+names = ["lazy loading"]
+meaning = "Fetching an image only when the reader scrolls near it."
+
+[[term]]
+names = ["scheme"]
+meaning = "The start of a web address, before the colon, such as https."
+
+[[term]]
+names = ["`cron`"]
+meaning = "A program on Linux and macOS that runs commands at set times."
+
+[[term]]
+names = ["fuzzers"]
+meaning = "Programs that feed random or damaged input to another program, to find what crashes it."
+
+[[term]]
+names = ["median"]
+meaning = "The middle value once all of them are sorted, so a few extreme ones hardly move it."

@@ -85,8 +85,12 @@ pub fn mark_terms(mut s: bsoup.Soup, mut terms: Vec<Term>) fails { bsoup.EditErr
 priv fn mark_first(mut s: bsoup.Soup, term: Term) -> bool fails { bsoup.EditError } {
     for n in s.descendants(s.root()) {
         if s.is_tag(n) {
-            // The name of a program is often in code. A word with a meaning would be the name of a call there.
-            if !term.link.is_empty() && s.name(n) == "code" && term.names.contains(plain(s, n)) && is_plain(s, n) {
+            // The name of a program is often in code. A word with a meaning would be the name of a call there,
+            // unless its name has backticks.
+            if s.name(n) != "code" { continue }
+            let code = plain(s, n)
+            let named = term.names.contains("`$code`") || (!term.link.is_empty() && term.names.contains(code))
+            if named && is_plain(s, n) {
                 let around = mark(mut s, term)
                 s.wrap(n, around)?
                 return true

@@ -117,7 +117,8 @@ addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Dialogs: the menu on a narrow screen, what is on this page, and search.
+  // Dialogs: the menu on a narrow screen, what is on this page, and search. On a wide screen, what is on
+  // this page drops down from its button and leaves the rest of the page in use.
   const menu = $('#Menu')
   const contents = $('#Contents')
   const search = $('#Search')
@@ -128,12 +129,31 @@ addEventListener('DOMContentLoaded', () => {
       if (event.target === dialog || event.target.closest('.close, a')) dialog.close()
     })
   }
-  $('.open-menu').onclick = () => menu.showModal()
-  matchMedia('(min-width: 961px)').addEventListener('change', wide => wide.matches && menu.close())
-  $('.open-contents').onclick = () => {
-    contents.showModal()
-    $('[aria-current]', contents)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  const wide = matchMedia('(min-width: 961px)')
+  const reveal = dialog => $('[aria-current]', dialog)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  $('.open-menu').onclick = () => {
+    menu.showModal()
+    reveal(menu)
   }
+  wide.addEventListener('change', () => {
+    menu.close()
+    contents.close()
+  })
+  const toggle = $('.open-contents')
+  toggle.onclick = () => {
+    if (contents.open) return contents.close()
+    wide.matches ? contents.show() : contents.showModal()
+    toggle.setAttribute('aria-expanded', 'true')
+    reveal(contents)
+  }
+  contents.addEventListener('close', () => toggle.setAttribute('aria-expanded', 'false'))
+  // A drawer does this by itself.
+  const outside = target => target && contents.open && !contents.contains(target) && !toggle.contains(target)
+  addEventListener('pointerdown', event => outside(event.target) && contents.close())
+  contents.addEventListener('focusout', event => outside(event.relatedTarget) && contents.close())
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && contents.open && !search.open) contents.close()
+  })
 
   // The section that is being read: the last heading above a line a quarter of the way down.
   const links = new Map($$('a', contents).map(a => [decodeURIComponent(a.hash.slice(1)), a]))

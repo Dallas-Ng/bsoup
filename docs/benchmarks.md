@@ -66,7 +66,7 @@ Against other libraries:
 
 #### Every attempt
 
-![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](benchmark-real.svg)
+![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-real.svg)
 
 <details>
 <summary>The fastest, average and slowest attempt of every step</summary>
@@ -177,7 +177,7 @@ Against other libraries:
 
 #### Every attempt
 
-![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](benchmark-generated.svg)
+![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-generated.svg)
 
 <details>
 <summary>The fastest, average and slowest attempt of every step</summary>

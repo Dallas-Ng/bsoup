@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Puts the figures from tools/bench.py into the README, docs/benchmarks.md and the landing page.
-It also draws the plots in docs and the README's chart, and keeps every attempt in tools/bench/results.json.
+It also draws the plots in docs/images and the README's chart, and keeps every attempt in tools/bench/results.json.
 
 usage: python3 tools/publish_bench.py RESULTS.json [--machine TEXT]
 
@@ -197,7 +197,7 @@ def readme(real):
     middle, _ = summary(real)
     ours, theirs = (ms(middle[e]["parse"]).removesuffix(".0") for e in ("bsoup", "html.parser"))
     return (f"Time to read {title(real)}. Shorter is better.\n\n"
-            f"[![A bar for each library. bsoup takes {ours} ms and Beautiful Soup takes {theirs} ms.](docs/benchmark-parse.svg)](docs/benchmarks.md#results)\n\n"
+            f"[![A bar for each library. bsoup takes {ours} ms and Beautiful Soup takes {theirs} ms.](docs/images/benchmark-parse.svg)](docs/benchmarks.md#results)\n\n"
             f"Each bar is the median of {len(real['ns']['bsoup'])} runs. bsoup and Beautiful Soup give exactly the same output. Most of the others\n"
             "build the tree a browser would, which is more work.\n")
 
@@ -238,13 +238,13 @@ def main():
     made = next(r for r in data["results"] if r["page"] == MADE)
     real = next(r for r in data["results"] if r["page"] != MADE)
     text = machine_table(data) + "\nEverything below is in milliseconds. " + STAR
-    for r, picture in [(real, "benchmark-real.svg"), (made, "benchmark-generated.svg")]:
+    for r, picture in [(real, "images/benchmark-real.svg"), (made, "images/benchmark-generated.svg")]:
         (ROOT / "docs" / picture).write_text(plot(r))
         text += (f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}\n"
                  f"#### Every attempt\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
                  f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
     put("docs/benchmarks.md", text)
-    (ROOT / "docs/benchmark-parse.svg").write_text(bars(real))
+    (ROOT / "docs/images/benchmark-parse.svg").write_text(bars(real))
     put("README.md", readme(real))
     put("site/www/index.html", page(real))
 

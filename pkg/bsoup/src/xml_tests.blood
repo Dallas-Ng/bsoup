@@ -174,3 +174,81 @@ test "searches in XML agree with and without the lookup" {
         other.sorted = sorted
     }
 }
+
+test "a selector goes by namespace and case in XML" {
+    let s = Soup.parse_xml(FEED)?
+    let root = s.root()
+    assert names(s, s.select(root, "dc|creator")?) == "Ann"
+    assert names(s, s.select(root, "creator")?) == "Ann Bob"
+    assert names(s, s.select(root, "item > pubDate")?) == "Mon " && s.select(root, "pubdate")?.is_empty()
+    // Without the prefixes of a document, a selector needs its own.
+    let spaces: Map<str, str> = Map.new()
+    spaces.insert("x", "http://purl.org/dc/elements/1.1/")
+    let own = Selector.compile_with("x|creator", spaces)?
+    assert names(s, own.select(s, root)) == "Ann" && Selector.compile("dc|creator")?.select(s, root).is_empty()
+    let svg = Soup.parse_xml("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><a xlink:href='/1'/><a href='/2'/><input checked=''/></svg>")?
+    assert svg.select(svg.root(), "[xlink|href]")?.len() == 1 && svg.select(svg.root(), "[href]")?.len() == 1
+    assert svg.select(svg.root(), "[*|href]")?.len() == 2
+    // Only a tag of HTML can be checked.
+    assert svg.select(svg.root(), ":checked")?.is_empty()
+    let page = Soup.parse_xml("<html xmlns='http://www.w3.org/1999/xhtml'><input type='checkbox' checked=''/></html>")?
+    assert page.select(page.root(), ":checked")?.len() == 1
+}
+
+test "a tag and an attribute can be made in a namespace" {
+    let s = Soup.parse_xml("<feed xmlns:m='urn:m' xmlns:l='urn:l'/>")?
+    let .Some(feed) = s.find_tag(s.root(), "feed") else { assert false; return }
+    let tag = s.new_tag_in_namespace("urn:m", "m", "thumb", [("w", "1")])
+    s.append(feed, tag)?
+    s.set_attr_in_namespace(tag, "l:href", "urn:l", "/x")
+    assert s.to_html(tag) == "<m:thumb l:href=\"/x\" w=\"1\"/>"
+    assert s.namespace(tag) == "urn:m" && s.attr_namespace(tag, "l:href") == "urn:l" && s.attr_namespace(tag, "w") == ""
+    assert s.select(feed, "m|thumb[l|href]")?.len() == 1
+    // It is what reading it again gives.
+    let again = Soup.parse_xml(s.to_html(s.root()))?
+    assert again.select(again.root(), "m|thumb[l|href]")?.len() == 1
+}
+
+test "a DOCTYPE says how to read some attributes" {
+    let list = "<!DOCTYPE a [<!ATTLIST a k NMTOKENS 'v' j CDATA #IMPLIED xmlns CDATA 'u' xmlns:p CDATA #FIXED 'w'><!ATTLIST a k CDATA #IMPLIED xmlns CDATA 'z'>]>"
+    let s = Soup.parse_xml("$list<a k=' x  y ' j=' x  y '><p:b/><a xmlns='own'/></a>")?
+    assert without_declaration(s) == "<!DOCTYPE a>\n<a j=\" x  y \" k=\"x y\" xmlns=\"u\" xmlns:p=\"w\"><p:b/><a xmlns=\"own\" xmlns:p=\"w\"/></a>"
+    assert [s.namespace(n).to_owned() for n in s.descendants(s.root())] == ["", "u", "w", "own"]
+}
+
+priv fn repaired(markup: str) -> str fails { ParseError } {
+    without_declaration(Soup.parse_with(markup, ParseOptions { xml: true, repair: true })?)
+}
+
+test "XML can be repaired" {
+    let cases: Vec<(str, str)> = [
+        // As lxml does it.
+        ("<r><p>x<b>y</p>z</r>", "<r><p>x<b>y</b>z</p></r>"), ("<r><a>x", "<r><a>x</a></r>"), ("<r>a &nbsp; b & c</r>", "<r>a  b  c</r>"),
+        ("<r a='1' a='2' b>x</r>", "<r a=\"2\">x</r>"), ("<r a='1 < 2'/>", "<r a=\"1 &lt; 2\"/>"), ("<r><a b=1>x</a>y</r>", "<r><a>1&gt;x</a></r>"),
+        ("<r>x\x01y</r>", "<r>xy</r>"), ("<r>&#0;&#x110000;</r>", "<r>\u{fffd}</r>"), ("<r a='&#0;' b='\x01'/>", "<r/>"), ("<r><!-- a -- b --></r>", "<r><!-- a -- b --></r>"),
+        ("<r><!-- x</r>", "<r/>"), ("<r>a < b</r>", "<r>a </r>"), ("<r/><r/>", "<r/>"), ("x<r/>", ""), ("<?xml version='1.0'><r/>", "<r/>"), ("<!DOCTYPE r PUBLIC 'x'><r/>", "<!DOCTYPE r PUBLIC \"x\">\n<r/>"),
+        // Where lxml would lose something.
+        ("<r><a>x &amp; y</b> &lt;</r>", "<r><a>x &amp; y</a> &lt;</r>"), ("<r>a]]>b</r>", "<r>a]]&gt;b</r>"), ("<r><!-- a ---></r>", "<r><!-- a ---></r>"),
+        ("<!DOCTYPE r [<!ENTITY e 'x'> junk <!ATTLIST r k>]><r>&e;</r>", "<!DOCTYPE r>\n<r/>"),
+    ]
+    for (markup, want) in cases { assert "$markup ${repaired(markup)?}" == "$markup $want" }
+    // What needs none is the same with and without it.
+    assert repaired(FEED)? == xml_text(FEED)?
+}
+
+test "large and hostile XML to repair" {
+    let n = 200000u64
+    let size = 0u64
+    for piece in ["<a ", "<a b='", "<a b='&#0;", "<a b='1'c=\"&#0;", "<!--", "<!--\x01", "<a><!--\x01", "<a><!-- -- ", "<a>&", "<a>&x", "<a><![CDATA[", "<a><![CDATA[\x01", "<a><?p ", "<a><?p \x01", "<a><?", "<a>]]>\x01",
+        "<a b=1>", "<a><a b=1></a>", "<a></b>", "<a><b c></a>", "</a>", "<a>\x01", "<!DOCTYPE a [", "<!DOCTYPE a [<!ATTLIST a b (", "<a xmlns:b='u' c=1><b:a>"] {
+        size += Soup.parse_with(piece.repeat(n), ParseOptions { xml: true, repair: true })?.cells.len()
+        size += Soup.parse_with("<a>${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
+        size += Soup.parse_with("<!DOCTYPE a [${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
+    }
+    assert size > n
+    // A DOCTYPE that wants much for each tag.
+    let list = "<!DOCTYPE a [<!ATTLIST a "
+    for i in 0..n { list.push("xmlns:p$i CDATA 'u$i' ") }
+    let s = Soup.parse_xml("$list>]><r>${"<a/>".repeat(n)}</r>")?
+    assert s.attrs.len() == n * MAX_DECLARES
+}

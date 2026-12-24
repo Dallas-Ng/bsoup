@@ -16,7 +16,7 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
     if options.xml {
-        let x = XmlParser { build: Builder.new(move options) }
+        let x = XmlParser { repair: options.repair, build: Builder.new(move options) }
         read_xml(mut x, markup)?
         let Builder { soup, .. } = move x.build
         return soup
@@ -69,6 +69,9 @@ pub struct ParseOptions {
     pub duplicate_attr: DuplicateAttr = .Replace
     /// Read the markup as XML, as `Soup.parse_xml` does.
     pub xml: bool = false
+    /// With `xml`, read on after a mistake instead of failing, the way lxml does. That often leaves out what
+    /// comes after it.
+    pub repair: bool = false
 }
 
 /// `>` as a number.

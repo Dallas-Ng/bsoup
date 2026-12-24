@@ -13,6 +13,7 @@ Prints every kind of disagreement with its smallest input, and exits 1 if there 
 import argparse
 import codecs
 import copy
+import html
 import json
 import logging
 import multiprocessing
@@ -28,11 +29,12 @@ import bs4
 import soupsieve
 from bs4 import BeautifulSoup, SoupStrainer, Tag
 from bs4.builder import _htmlparser
+from bs4.builder._lxml import LXMLTreeBuilderForXML
 from bs4.dammit import UnicodeDammit
 from bs4.formatter import HTMLFormatter, XMLFormatter
 
 from build import build
-from well_formed import loses_entities, well_formed
+from well_formed import loses_entities, loses_text, well_formed
 
 warnings.filterwarnings("ignore")
 logging.disable()
@@ -790,7 +792,7 @@ def xml_document(r):
     out += aside()
     if r.random() < 0.3:
         out.append(r.choice(["<!DOCTYPE a>", "<!DOCTYPE  a:b\n>", '<!DOCTYPE a SYSTEM "x.dtd">', "<!DOCTYPE a SYSTEM ''>", "<!DOCTYPE a PUBLIC '-//X//EN'  'x\"y&amp;' >",
-                             '<!DOCTYPE a [<!ELEMENT a ANY> <!-- c > --><?p x?>\n<!ATTLIST a zz CDATA #IMPLIED><!NOTATION n SYSTEM "]>">]>', '<!DOCTYPE a SYSTEM "u" [ ] >']))
+                             *(f'<!DOCTYPE a SYSTEM "u" {x} >' for x in XML_SUBSETS), *(f"<!DOCTYPE a {x}>" for x in XML_SUBSETS)]))
         out += aside()
     prolog = "".join(out)
     out, open_tags = [], []
@@ -820,7 +822,9 @@ def xml_cases(r):
         return xml_css_cases(r) if r.random() < 0.7 else xml_byte_cases(r)
     m = xml_document(r)
     if not well_formed(m):
-        return [("xml dump", m, [])]
+        return [("xml dump", m, []), *broken_cases(r, m)]
+    if r.random() < 0.3:
+        return broken_cases(r, m)
     names = [*XML_NAMES, "x:a", "x:b", "y:p", "dc:title", "dc:a", "xml:a", "nosuch:a", "É:a", "a:b"]
     attributes = ["id", "k", "x:k", "y:k", "xml:lang", "xmlns", "xmlns:x", "class"]
     finds = find_args(r, BeautifulSoup(m, "xml"), names, attributes)
@@ -829,6 +833,32 @@ def xml_cases(r):
     return ([(f"xml {op}", m, []) for op in ("dump", "str", "html", "raw", "pretty", "text", "stripped")]
             + [("xml lines", m, lines), ("xml edit", m, edit_args(r)), ("xml encode", m, [r.choice(["utf-8", "latin-1", "ascii", "utf-16", "koi8-r", "Shift_JIS"])]), ("xml part", m, finds[0])]
             + [("xml find", m, args) for args in finds])
+
+
+def broken_cases(r, m):
+    for _ in range(r.choice([0, 1, 1, 2, 5])):
+        i = r.randrange(len(m) + 1)
+        m = m[:i] + r.choice(["", *XML_JUNK]) + m[i + r.choice([0, 0, 1, 1, 3]):]
+    # After the first mistake lxml leaves these out, and bsoup doesn't.
+    m = re.sub("&(amp|lt|gt|quot|apos);", lambda x: f"&#{ord(html.unescape(x[0]))};", m)
+    part = ["descendants", "0", "0", *("=" + x for x in r.sample(XML_NAMES, r.choice([1, 3, 8]))), "", ""]
+    return [("repair dump", m, []), ("repair str", m, []), ("repair part", m, part)]
+
+
+XML_SUBSETS = ["""[<!ELEMENT a ANY> <!-- c > --><?p x?>\n<!ATTLIST a zz CDATA #IMPLIED><!NOTATION n SYSTEM "]>">]""", "[ ]",
+               # What a DOCTYPE says about attributes.
+               """[<!ATTLIST a xmlns CDATA "d" id ID #REQUIRED k NMTOKENS "z"><!ATTLIST a k CDATA #IMPLIED xmlns CDATA "e" xmlns:x CDATA 'u'>]""",
+               """[<!ATTLIST p xmlns:y NMTOKENS " s  t " k (a|b | c) 'a'>\n<!ATTLIST x:a x:k ID #IMPLIED xmlns:x CDATA #FIXED "v" y:k IDREFS #IMPLIED>]""",
+               """[<!ATTLIST b class NOTATION (n|m) #IMPLIED K ENTITIES #IMPLIED rel NMTOKEN #IMPLIED é ID #IMPLIED id CDATA #IMPLIED>
+<!ATTLIST b id ID #IMPLIED xmlns:dc CDATA "u&amp;v" xmlns:xml CDATA "q" xmlns:zz CDATA "" xmlns:n CDATA "http://www.w3.org/2000/xmlns/">]""",
+               """[<!ATTLIST item xmlns NMTOKEN #IMPLIED xmlns:x ID #IMPLIED xmlns:y CDATA "v"\n>\n<!ATTLIST div xml:space (default|preserve) 'preserve' xmlns CDATA "">]"""]
+
+
+def broken_doctype(markup):
+    """Whether something is wrong inside the DOCTYPE. lxml mostly ends the document there, and bsoup doesn't: a
+    listed difference."""
+    whole = "|".join(re.escape(x) for x in XML_SUBSETS)
+    return "<!DOCTYPE" in markup and "[" in markup and not re.search(rf"({whole})\s*>", markup)
 
 
 CSS_SPACES = [f'xmlns="{XHTML}"', f'xmlns="{XHTML}" xmlns:o="urn:other"', f'xmlns:h="{XHTML}" xmlns:o="urn:other"', 'xmlns="urn:other"', 'xmlns="http://www.w3.org/2000/svg"', ""]
@@ -876,7 +906,33 @@ def xml_byte_cases(r):
     return [("xml bytes", raw, [named if r.random() < 0.3 and declared else "", "", ""])]
 
 
+class RepairBuilder(LXMLTreeBuilderForXML):
+    """Notices when a tag ends that has another one in it, whose start tag was broken."""
+    broken = False
+
+    def end(self, name):
+        self.broken |= self.soup.currentTag.name.split(":")[-1] != name.split("}")[-1].split(":")[-1]
+        super().end(name)
+
+
+# libxml2 takes the `\r` for a part of a name that isn't two names with a colon in between.
+JOINED_NAME = re.compile(r":[\w.·-]*\r")
+
+
 def xml_answer(op, markup, args):
+    if op.startswith("repair "):
+        if loses_text(markup) or broken_doctype(markup) or JOINED_NAME.search(markup):
+            return None
+        try:
+            builder = RepairBuilder()
+            only = SoupStrainer(search(args)[0]) if op == "repair part" else None
+            s = BeautifulSoup(markup, builder=builder, parse_only=only)
+            spaces = re.findall(r"""xmlns[:\w]*\s*=\s*(["'].*?["'])""", markup)
+            if (builder.broken or len(builder.nsmaps) > 1) and len(set(spaces)) < len(spaces):
+                return None  # Beautiful Soup may still use a prefix of a broken tag, and forget another one.
+            return dump(s) if only else ask_tree(s, op[7:], args)
+        except bs4.ParserRejectedMarkup:
+            return None  # A number for half a character.
     op = op[4:]
     if op == "bytes":
         s = BeautifulSoup(markup, "xml", from_encoding=args[0] or None)
@@ -884,8 +940,8 @@ def xml_answer(op, markup, args):
         return f"{s.original_encoding.lower()} {s.declared_html_encoding or '-'} {str(s.contains_replacement_characters).lower()} {s}"
     if not well_formed(markup):
         return "!rejected"
-    if re.search(r":[\w.·-]*\r", markup):
-        return None  # libxml2 takes the `\r` for a part of a name that isn't two names with a colon in between.
+    if JOINED_NAME.search(markup):
+        return None
     if loses_entities(markup):
         return None
     if op == "part":

@@ -1,12 +1,14 @@
 namespace bsoup
 
-// Reads XML into the tree that `BeautifulSoup(markup, "xml")` makes of it, which is lxml's. Markup that
-// isn't well-formed fails instead of being repaired. So a search that finds nothing ends the parse, and
-// none is ever repeated.
+// Reads XML into the tree that `BeautifulSoup(markup, "xml")` makes of it, which is lxml's. Every mistake in the
+// markup goes to `XmlParser.flaw`, which fails unless `ParseOptions.repair` is set. After it comes what lxml
+// does then, which is often to end the document. A search that finds nothing goes to the end of the document or
+// to a character that XML doesn't allow, and reading goes on from there, so none is ever repeated.
 
 /// Parses XML, such as an RSS or Atom feed or a sitemap, the way `BeautifulSoup(markup, "xml")` does.
 /// Names keep their case, and no tag has rules of its own. Fails where the markup isn't well-formed, at
-/// a reference to an entity that a DOCTYPE declares, and on more than 1 GB.
+/// a reference to an entity that a DOCTYPE declares, and on more than 1 GB. `ParseOptions.repair` reads on
+/// after a mistake.
 pub fn Soup.parse_xml(markup: str) -> Soup fails { ParseError } { Soup.parse_with(markup, ParseOptions { xml: true })? }
 
 /// A tag that is still open.
@@ -20,6 +22,8 @@ priv struct OpenTag {
     scope: u32
     // Whether it is in the tree, or `ParseOptions.only` left it out.
     kept: bool
+    // Its place in `Soup.cells`, if it was kept.
+    cell: u32 = NIL
 }
 
 /// What an `xmlns` attribute says, for as long as its tag is open.
@@ -47,6 +51,8 @@ priv struct XmlAttr {
 
 priv struct XmlParser {
     build: Builder
+    // Whether to go on after a mistake.
+    repair: bool = false
     open: Vec<OpenTag> = []
     // Whether the outermost tag has begun, and whether there was a DOCTYPE.
     has_root: bool = false
@@ -67,6 +73,47 @@ priv struct XmlParser {
     declared: Vec<AttrCell> = []
     // The first `]]>` that isn't behind the parser yet, or a place that is.
     section_end: u64 = 0
+    // The same for characters that XML doesn't allow.
+    bad: u64 = 0
+    // What the DOCTYPE says about the attributes of tags, and the place in it for each tag's name as written.
+    lists: Vec<Listed> = []
+    list_places: std.BTreeMap<str, u32> = std.BTreeMap.new()
+    // How many of `bindings` there were before the tag being read.
+    before: u64 = 0
+    // How many tags in `Builder.stack` will never get an end tag, because their start tag is broken.
+    unfinished: u64 = 0
+}
+
+/// What the `<!ATTLIST` declarations of a DOCTYPE say about one tag.
+priv struct Listed {
+    // Its attributes, and whether spaces around and between the words of the value count for nothing.
+    words: std.BTreeMap<str, bool> = std.BTreeMap.new()
+    // The namespaces that every such tag declares.
+    declares: Vec<Declared> = []
+}
+
+/// A default value for an `xmlns` attribute.
+@derive(Copy)
+priv struct Declared {
+    cell: AttrCell
+    // Places in `Soup.tag_names` and `Soup.uris`.
+    prefix: u32
+    uri: u32
+}
+
+/// The most namespaces that a DOCTYPE can give to one tag. Without a limit, a few bytes of tag could each time
+/// become many attributes.
+priv const MAX_DECLARES: u64 = 16
+
+/// Fails with the mistake at `at`, or lets it pass.
+priv fn XmlParser.flaw(p: XmlParser, at: u64) fails { ParseError } {
+    if !p.repair { fail ParseError { at } }
+}
+
+/// The first character at or after `at` that XML doesn't allow, or the end.
+priv fn XmlParser.bad_from(mut p: XmlParser, d: [u8], at: u64) -> u64 {
+    if p.bad < at { p.bad = find_non_xml(d, at) }
+    p.bad
 }
 
 /// Reads `markup`, which has at most `MAX_MARKUP` bytes, into the new parser `p`.
@@ -91,24 +138,34 @@ priv fn place_before(markup: str, at: u64) -> u64 {
 
 priv fn XmlParser.read(mut p: XmlParser, src: str) fails { ParseError } {
     let d: [u8] = src
-    let bad = find_non_xml(d)
-    if bad != d.len() { fail ParseError { at: bad } }
+    p.bad = find_non_xml(d, 0)
+    if p.bad != d.len() { p.flaw(p.bad)? }
     p.build.soup.xml = true
     prepare(mut p.build.soup, src)
     let _ = uri_id(mut p.build.soup, "")
-    p.bind("xml", XML_URI)
+    p.bind(tag_name_id(mut p.build.soup, "xml"), XML_URI)
     let i: u64 = if src.starts_with("\u{feff}") { 3 } else { 0 }
     let start = skip_xml_space(d, i)
     if src.matches_at(start, "<?xml") && is_xml_space(peek(src, start + 5)) {
         // Printing writes a declaration of its own, so nothing in this one matters. After blank lines, which
         // many feeds start with, it isn't one, but Beautiful Soup keeps it as an instruction.
-        i = if start == i { find_text(src, i, i + 5, "?>")? + 2 } else { p.instruction(src, start, true)? }
+        if start == i {
+            let gt = std.bytes.find_byte(d, i, d.len(), '>')
+            if gt == d.len() || d[gt - 1] != '?' { p.flaw(i)? }
+            // To lxml a NUL there is the end.
+            i = if std.bytes.find_byte(d, i, gt, 0) != gt { d.len() } else { std.num.min(gt + 1, d.len()) }
+        } else {
+            i = p.instruction(src, start, true)?
+        }
     }
     while i < d.len() {
         if p.open.is_empty() {
             i = skip_xml_space(d, i)
             if i == d.len() { break }
-            if d[i] != '<' { fail ParseError { at: i } }
+            if d[i] != '<' {
+                p.flaw(i)?
+                break
+            }
         } else if d[i] != '<' {
             i = p.xml_text(src, i)?
             continue
@@ -124,7 +181,8 @@ priv fn XmlParser.read(mut p: XmlParser, src: str) fails { ParseError } {
             p.xml_start_tag(src, i)?
         }
     }
-    if !p.open.is_empty() { fail ParseError { at: d.len() } }
+    if !p.open.is_empty() { p.flaw(d.len())? }
+    flush(mut p.build, .Text)
     // An empty document is as `Soup.new` makes it, so that a tree put into it gets its fast lookup back.
     p.build.soup.declared_scopes = p.build.soup.scopes.len()
     if p.build.soup.cells.len() > 1 { p.build.soup.sorted = p.build.soup.cells.len().to_u32() }
@@ -140,9 +198,9 @@ priv fn skip_xml_space(d: [u8], from: u64) -> u64 {
     i
 }
 
-/// Where the first character is that no XML may have, or the end.
-priv fn find_non_xml(d: [u8]) -> u64 {
-    let i: u64 = 0
+/// Where the first character at or after `from` is that no XML may have, or the end.
+priv fn find_non_xml(d: [u8], from: u64) -> u64 {
+    let i = from
     while i + SPAN <= d.len() {
         let v = std.simd.u8x32.load(d, i)
         let marks = std.simd.boolx32.bitmask((v < std.simd.u8x32.splat(' ')) | (v == std.simd.u8x32.splat(0xef)))
@@ -185,9 +243,8 @@ priv fn is_name_char(c: u32, first: bool) -> bool {
         || (c >= 0xf900 && c <= 0xfdcf) || (c >= 0xfdf0 && c <= 0xfffd) || (c >= 0x10000 && c <= 0xeffff)
 }
 
-/// The end of the name at `from`, and the colon after its prefix, or 0 when it has none. Fails when there
-/// is no name.
-priv fn xml_name(src: str, from: u64) -> (u64, u64) fails { ParseError } {
+/// The end of the name at `from`, which is `from` when there is none, and the colon after its prefix, or 0.
+priv fn xml_name(src: str, from: u64) -> (u64, u64) {
     let d: [u8] = src
     let to = from
     let colons: u64 = 0
@@ -200,38 +257,34 @@ priv fn xml_name(src: str, from: u64) -> (u64, u64) fails { ParseError } {
         }
         to += scalar_len(d[to])
     }
-    if to == from { fail ParseError { at: from } }
     // Anything but two names with a colon between them is one name.
     if colons != 1 || colon == from || colon + 1 == to || !is_name_char(char_at(d, colon + 1), true) { colon = 0 }
     (to, colon)
 }
 
-/// Where `text` is, at or after `from`. Fails at `at` when it is nowhere.
-priv fn find_text(src: str, at: u64, from: u64, text: str) -> u64 fails { ParseError } {
-    let .Some(found) = std.text.find_sub_in(src, from, src.len(), text) else { fail ParseError { at } }
-    found
-}
-
-/// Adds what the reference at `amp` stands for, and returns the offset after it. There are the five
-/// entities of XML and numbers. Those that a DOCTYPE declares would let a small file become a huge one.
-priv fn xml_reference(src: str, amp: u64, mut out: str) -> u64 fails { ParseError } {
+/// Adds what the reference at `amp` stands for to `out`, and returns the offset after it. There are the five
+/// entities of XML and numbers. Those that a DOCTYPE declares would let a small file become a huge one. One
+/// that stands for nothing is left out, and if it is a number, the second result is false.
+priv fn XmlParser.xml_reference(p: XmlParser, src: str, amp: u64, mut out: str) -> (u64, bool) fails { ParseError } {
     if peek(src, amp + 1) == '#' {
         let hex = peek(src, amp + 2) == 'x'
         let from = amp + (if hex { 3 } else { 2 })
         let to = digits_end(src, from, hex)
-        if to == from || peek(src, to) != ';' { fail ParseError { at: amp } }
-        let n = parse_digits(src[from..to], hex)
-        if !is_xml_char(n) { fail ParseError { at: amp } }
-        out.push_scalar(n.to_u32())
-        return to + 1
+        let ended = peek(src, to) == ';'
+        let n: u64 = if to == from || !ended { 0 } else { parse_digits(src[from..to], hex) }
+        if !is_xml_char(n) { p.flaw(amp)? }
+        if n != 0 { out.push_scalar(if n > 0x10ffff || is_surrogate(n) { 0xfffd } else { n.to_u32() }) }
+        return (if ended { to + 1 } else { to }, n != 0)
     }
     for (name, text) in [("amp;", "&"), ("lt;", "<"), ("gt;", ">"), ("quot;", "\""), ("apos;", "'")] {
         if src.matches_at(amp + 1, name) {
             out.push(text)
-            return amp + 1 + name.len()
+            return (amp + 1 + name.len(), true)
         }
     }
-    fail ParseError { at: amp }
+    p.flaw(amp)?
+    let (to, _) = xml_name(src, amp + 1)
+    (if to > amp + 1 && peek(src, to) == ';' { to + 1 } else { to }, true)
 }
 
 // Text and what stands alone
@@ -242,13 +295,25 @@ priv fn XmlParser.xml_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { Pa
     let at = i
     while at < d.len() && d[at] != '<' {
         if d[at] == '&' {
-            mix(mut p.build)
-            at = xml_reference(src, at, mut p.build.text)?
+            let text = ""
+            let (after, _) = p.xml_reference(src, at, mut text)?
+            at = after
+            // One that stands for nothing makes no text.
+            if !text.is_empty() {
+                mix(mut p.build)
+                p.build.text.push(text)
+            }
             continue
         }
         let end = text_end(d, at)
         if p.section_end < at { p.section_end = std.text.find_sub_in(src, at, d.len(), "]]>") ?? d.len() }
-        if p.section_end < end { fail ParseError { at: p.section_end } }
+        if p.section_end < end { p.flaw(p.section_end)? }
+        let bad = p.bad_from(d, at)
+        if bad < end {
+            if bad > at { push_markup(mut p.build, at, bad) }
+            at = bad + scalar_len(d[bad])
+            continue
+        }
         push_markup(mut p.build, at, end)
         at = end
     }
@@ -259,29 +324,53 @@ priv fn XmlParser.xml_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { Pa
 priv fn XmlParser.xml_declaration(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     if src.matches_at(i, "<!--") { return p.xml_comment(src, i)? }
     if src.matches_at(i, "<![CDATA[") && !p.open.is_empty() {
-        let end = find_text(src, i, i + 9, "]]>")?
+        let bad = p.bad_from(src, i)
+        let .Some(end) = std.text.find_sub_in(src, i + 9, std.num.max(bad, i + 9), "]]>") else {
+            p.flaw(i)?
+            return bad
+        }
         push_markup(mut p.build, i + 9, end)
         return end + 3
     }
     if src.matches_at(i, "<!DOCTYPE") && !p.has_root && !p.has_doctype { return p.doctype(src, i)? }
-    fail ParseError { at: i }
+    p.flaw(i)?
+    src.len()
 }
 
 priv fn XmlParser.xml_comment(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
-    let end = find_text(src, i, i + 4, "--")?
-    if peek(src, end + 2) != '>' { fail ParseError { at: end } }
-    special(mut p.build, .Comment, i + 4, end)
-    end + 3
+    let bad = p.bad_from(src, i)
+    let from = i + 4
+    loop {
+        let .Some(end) = std.text.find_sub_in(src, from, std.num.max(bad, from), "--") else {
+            p.flaw(i)?
+            return bad
+        }
+        if peek(src, end + 2) == '>' {
+            special(mut p.build, .Comment, i + 4, end)
+            return end + 3
+        }
+        p.flaw(end)?
+        from = end + 1
+        continue
+    }
 }
 
 /// Reads the processing instruction at `i`. Its text is its target, one space and the rest. `late` lets it be
 /// a declaration.
 priv fn XmlParser.instruction(mut p: XmlParser, src: str, i: u64, late: bool) -> u64 fails { ParseError } {
-    let (to, _) = xml_name(src, i + 2)?
-    if !late && std.text.eq_ignore_ascii_case(src[(i + 2)..to], "xml") { fail ParseError { at: i } }
-    let end = find_text(src, i, to, "?>")?
+    let (to, _) = xml_name(src, i + 2)
+    if to == i + 2 {
+        p.flaw(to)?
+        return to
+    }
+    if !late && std.text.eq_ignore_ascii_case(src[(i + 2)..to], "xml") { p.flaw(i)? }
+    let bad = p.bad_from(src, i)
+    let .Some(end) = std.text.find_sub_in(src, to, std.num.max(bad, to), "?>") else {
+        p.flaw(i)?
+        return bad
+    }
     let from = std.num.min(skip_xml_space(src, to), end)
-    if from == to && to != end { fail ParseError { at: to } }
+    if from == to && to != end { p.flaw(to)? }
     flush(mut p.build, .Text)
     if from == to + 1 && src.byte(to) == ' ' {
         push_markup(mut p.build, i + 2, end)
@@ -300,91 +389,208 @@ priv fn XmlParser.doctype(mut p: XmlParser, src: str, i: u64) -> u64 fails { Par
     p.has_doctype = true
     let d: [u8] = src
     let from = skip_xml_space(d, i + 9)
-    if from == i + 9 { fail ParseError { at: from } }
-    let (to, _) = xml_name(src, from)?
+    let (to, _) = xml_name(src, from)
+    if from == i + 9 || to == from { p.flaw(from)? }
     let text = src[from..to].clone()
     let k = skip_xml_space(d, to)
-    if src.matches_at(k, "PUBLIC") || src.matches_at(k, "SYSTEM") {
-        let count: u64 = if d[k] == 'P' { 2 } else { 1 }
-        text.push(" ${src[k..(k + 6)]}")
-        k += 6
-        for _ in 0..count {
-            let quote = skip_xml_space(d, k)
-            if quote == k || (peek(src, quote) != '"' && peek(src, quote) != '\'') { fail ParseError { at: k } }
-            let .Some(end) = find_byte(src, quote + 1, d[quote]) else { fail ParseError { at: quote } }
-            text.push(" \"${src[(quote + 1)..end]}\"")
-            k = end + 1
+    let public = src.matches_at(k, "PUBLIC")
+    if public || src.matches_at(k, "SYSTEM") {
+        let (first, after) = p.identifier(src, k + 6, public)?
+        k = after
+        if public {
+            let (second, end) = p.identifier(src, k, false)?
+            k = end
+            if first is .Some(id) { text.push(" PUBLIC \"$id\"") }
+            if second is .Some(id) { text.push(if first is .Some(_) { " \"$id\"" } else { " SYSTEM \"$id\"" }) }
+        } else if first is .Some(id) {
+            text.push(" SYSTEM \"$id\"")
         }
         k = skip_xml_space(d, k)
     }
     flush(mut p.build, .Text)
     push_text(mut p.build, text)
     flush(mut p.build, .Doctype)
-    if peek(src, k) == '[' { k = skip_xml_space(d, p.skip_subset(src, k + 1)?) }
-    if peek(src, k) != '>' { fail ParseError { at: k } }
-    k + 1
+    if peek(src, k) == '[' { k = skip_xml_space(d, p.subset(src, k + 1)?) }
+    if peek(src, k) == '>' { return k + 1 }
+    p.flaw(k)?
+    k
 }
 
-/// Reads past the declarations inside a DOCTYPE, and returns the offset after their `]`. Nothing comes of
-/// them, but the comments and instructions between them are nodes.
-priv fn XmlParser.skip_subset(mut p: XmlParser, src: str, from: u64) -> u64 fails { ParseError } {
+/// Reads the space at `k` and the quoted identifier after it, which may be missing, and returns the offset after
+/// it.
+priv fn XmlParser.identifier(mut p: XmlParser, src: str, k: u64, public: bool) -> (Option<str>, u64) fails { ParseError } {
+    let d: [u8] = src
+    let quote = skip_xml_space(d, k)
+    if quote == k || (peek(src, quote) != '"' && peek(src, quote) != '\'') { p.flaw(k)? }
+    if peek(src, quote) != '"' && peek(src, quote) != '\'' { return (.None, quote) }
+    let end = std.bytes.find_byte(d, quote + 1, d.len(), d[quote])
+    let stop = std.num.min(end, p.bad_from(d, quote))
+    if public {
+        let at = quote + 1
+        while at < stop && is_public_char(d[at]) { at += 1 }
+        stop = at
+    }
+    if stop != end || end == d.len() { p.flaw(quote)? }
+    (.Some(src[(quote + 1)..stop].clone()), if stop == end && end != d.len() { end + 1 } else { stop })
+}
+
+/// Whether a public identifier can have the byte `b`.
+priv fn is_public_char(b: u8) -> bool {
+    std.text.is_ascii_alnum(b) || b == ' ' || b == '\n' || find_byte("-'()+,./:=?;!*#@_%$", 0, b) is .Some(_)
+}
+
+/// Reads the declarations inside a DOCTYPE, and returns the offset after their `]`. Only what they say about
+/// attributes matters, and the comments and instructions between them are nodes.
+priv fn XmlParser.subset(mut p: XmlParser, src: str, from: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     let i = from
     loop {
         i = skip_xml_space(d, i)
-        if peek(src, i) == ']' { return i + 1 }
-        if peek(src, i) == '%' {
-            let (to, _) = xml_name(src, i + 1)?
-            if peek(src, to) != ';' { fail ParseError { at: i } }
-            i = to + 1
-        } else if src.matches_at(i, "<!--") {
+        if i >= d.len() {
+            p.flaw(d.len())?
+            return d.len()
+        }
+        if d[i] == ']' { return i + 1 }
+        if src.matches_at(i, "<!--") {
             i = p.xml_comment(src, i)?
-        } else if src.matches_at(i, "<?") {
+            continue
+        }
+        if src.matches_at(i, "<?") {
             i = p.instruction(src, i, false)?
-        } else if ["<!ENTITY", "<!ELEMENT", "<!ATTLIST", "<!NOTATION"].any({ word => src.matches_at(i, word) }) {
-            let start = i
-            loop {
-                i = std.bytes.find_byte3(d, i, d.len(), '>', '"', '\'')
-                if i < d.len() && d[i] == '>' { break }
-                // A `>` between quotes ends nothing.
-                if i < d.len() { i = std.bytes.find_byte(d, i + 1, d.len(), d[i]) }
-                if i >= d.len() { fail ParseError { at: start } }
-                i += 1
+            continue
+        }
+        if ["<!ENTITY", "<!ELEMENT", "<!ATTLIST", "<!NOTATION"].any({ word => src.matches_at(i, word) }) {
+            let end = declaration_end(d, i)
+            if end == d.len() {
+                p.flaw(i)?
+                return end
+            }
+            if d[i + 2] == 'A' { p.attribute_list(src, i + 9, end)? }
+            i = end + 1
+            continue
+        }
+        if d[i] == '%' {
+            let (to, _) = xml_name(src, i + 1)
+            if to > i + 1 && peek(src, to) == ';' {
+                i = to + 1
                 continue
             }
-            i += 1
-        } else {
-            fail ParseError { at: i }
         }
+        // lxml ends the document here.
+        p.flaw(i)?
+        i = std.bytes.find_byte3(d, i + 1, d.len(), '<', ']', '%')
         continue
     }
+}
+
+/// Where the `>` is that ends the declaration at `i`, or the end. One between quotes ends nothing.
+priv fn declaration_end(d: [u8], i: u64) -> u64 {
+    let at = std.bytes.find_byte3(d, i, d.len(), '>', '"', '\'')
+    while at < d.len() && d[at] != '>' {
+        at = std.bytes.find_byte(d, at + 1, d.len(), d[at])
+        if at < d.len() { at = std.bytes.find_byte3(d, at + 1, d.len(), '>', '"', '\'') }
+    }
+    at
+}
+
+/// Reads what the `<!ATTLIST` from `from` to `end` says. The first word about an attribute is the one that
+/// counts.
+priv fn XmlParser.attribute_list(mut p: XmlParser, src: str, from: u64, end: u64) fails { ParseError } {
+    let d: [u8] = src
+    let at = skip_xml_space(d, from)
+    let (to, _) = xml_name(src, at)
+    if at == from || to == at { return p.flaw(at)? }
+    let known_list = p.list_place(src[at..to])
+    let list = if known_list == NIL { p.lists.len() } else { known_list.to_u64() }
+    if known_list == NIL {
+        p.lists.push(Listed {})
+        p.list_places.insert(src[at..to].clone(), list.to_u32())
+    }
+    let k = skip_xml_space(d, to)
+    // A mistake ends the list, but what came before it counts.
+    while k < end {
+        let (name_end, colon) = xml_name(src, k)
+        let kind = skip_xml_space(d, name_end)
+        let kind_end = kind
+        if peek(src, kind) == '(' || src.matches_at(kind, "NOTATION") {
+            kind_end = std.bytes.find_byte(d, kind, end, ')')
+            if kind_end < end { kind_end += 1 }
+        } else {
+            let (word_end, _) = xml_name(src, kind)
+            kind_end = word_end
+        }
+        let rule = skip_xml_space(d, kind_end)
+        if name_end == k || kind == name_end || kind_end == kind || rule == kind_end || rule >= end {
+            p.flaw(k)?
+            break
+        }
+        let name = src[k..name_end].clone()
+        let words = src[kind..kind_end] != "CDATA"
+        let known = p.lists[list].words.contains(name)
+        if !known { p.lists[list].words.insert(name.clone(), words) }
+        if src.matches_at(rule, "#REQUIRED") || src.matches_at(rule, "#IMPLIED") {
+            k = skip_xml_space(d, rule + (if d[rule + 1] == 'R' { 9 } else { 8 }))
+            continue
+        }
+        let quote = if src.matches_at(rule, "#FIXED") { skip_xml_space(d, rule + 6) } else { rule }
+        let close = if quote < end && (d[quote] == '"' || d[quote] == '\'') { std.bytes.find_byte(d, quote + 1, end, d[quote]) } else { end }
+        if close >= end {
+            p.flaw(quote)?
+            break
+        }
+        k = skip_xml_space(d, close + 1)
+        if name != "xmlns" && !name.starts_with("xmlns:") || known || p.lists[list].declares.len() >= MAX_DECLARES { continue }
+        let (value, _) = p.keep_value(src, quote + 1, close, words)?
+        let .Some(text) = value else { continue }
+        let prefix = if colon == 0 { "" } else { src[(colon + 1)..name_end] }
+        // lxml lets a default do what an attribute may not, but for this.
+        if prefix == "xml" { continue }
+        let uri = text_at(p.build.soup, text).to_owned()
+        let id = uri_id(mut p.build.soup, uri)
+        let cell = AttrCell { name: attr_name_id(mut p.build.soup, name), form: ONE, text, uri: XMLNS_URI.to_u16() }
+        let prefix_id = tag_name_id(mut p.build.soup, prefix)
+        p.lists[list].declares.push(Declared { cell, prefix: prefix_id, uri: id })
+    }
+}
+
+/// The place in `lists` for the tag with the name `tag`, or `NIL`.
+priv fn XmlParser.list_place(p: XmlParser, tag: str) -> u32 {
+    if p.lists.is_empty() { NIL } else { p.list_places.get_cloned(tag) ?? NIL }
 }
 
 // Tags
 
 priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
-    if p.open.is_empty() && p.has_root { fail ParseError { at: i } }
-    p.has_root = true
     let d: [u8] = src
-    let (to, colon) = xml_name(src, i + 1)?
-    let before = p.bindings.len()
+    let (to, colon) = xml_name(src, i + 1)
+    if to == i + 1 || p.open.is_empty() && p.has_root {
+        p.flaw(if to == i + 1 { to } else { i })?
+        return d.len()
+    }
+    p.has_root = true
+    p.before = p.bindings.len()
     let scope = p.scope
     p.tag += 2
     p.attrs.truncate(0)
     p.declared.truncate(0)
+    let list = p.list_place(src[(i + 1)..to])
     let k = to
     loop {
         let after = skip_xml_space(d, k)
-        if peek(src, after) == '>' || peek(src, after) == '/' {
+        if peek(src, after) == '>' || peek(src, after) == '/' && peek(src, after + 1) == '>' {
             k = after
             break
         }
-        if after == k { fail ParseError { at: k } }
-        k = p.xml_attr(src, after)?
+        let (end, _) = xml_name(src, after)
+        if after == k || end == after {
+            p.flaw(after)?
+            k = after
+            break
+        }
+        k = p.xml_attr(src, after, list)?
         continue
     }
-    let closed = d[k] == '/'
-    if closed && peek(src, k + 1) != '>' { fail ParseError { at: k } }
+    if list != NIL { p.declare_listed(list.to_u64()) }
 
     let from = p.build.soup.attrs.len()
     for a in p.attrs { p.settle_attr(src, a) }
@@ -393,13 +599,19 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
     // A prefix that nothing declares is dropped.
     let name = tag_name_id(mut p.build.soup, if colon == 0 { src[(i + 1)..to] } else { src[(colon + 1)..to] })
     let kept = open_xml(mut p.build, name, from, PREFIXED + space)
-    let tag = OpenTag { from: i + 1, to, bindings: before, scope, kept }
-    if closed {
+    let tag = OpenTag { from: i + 1, to, bindings: p.before, scope, kept, cell: if kept { p.build.stack[p.build.stack.len() - 1] } else { NIL } }
+    if peek(src, k) == '/' && peek(src, k + 1) == '>' {
         p.close_xml(tag)
         return k + 2
     }
-    p.open.push(tag)
-    k + 1
+    if peek(src, k) == '>' {
+        p.open.push(tag)
+        return k + 1
+    }
+    // The rest of the broken tag is text in it. No end tag closes it, only that of the tag it is in.
+    p.forget(tag)
+    if kept { p.unfinished += 1 }
+    k
 }
 
 /// Opens a tag, with the attributes that `soup.attrs` has from `from` on, and returns whether it was kept.
@@ -419,22 +631,52 @@ priv fn open_xml(mut b: Builder, name: u32, from: u64, rest: u32) -> bool {
     true
 }
 
-/// Reads the end tag at `i`, which has to be that of the innermost open tag.
+/// Reads the end tag at `i`. It is that of the innermost open tag, whatever its name.
 priv fn XmlParser.xml_end_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
-    let tag = p.open.pop() catch { NotFound { .. } => fail ParseError { at: i } }
+    let tag = p.open.pop() catch {
+        NotFound { .. } => {
+            p.flaw(i)?
+            return d.len()
+        }
+    }
     let to = i + 2 + (tag.to - tag.from)
-    if to > d.len() || d[(i + 2)..to] != d[tag.from..tag.to] { fail ParseError { at: i } }
+    if to > d.len() || d[(i + 2)..to] != d[tag.from..tag.to] || peek(src, skip_xml_space(d, to)) != '>' {
+        p.flaw(i)?
+        let (other, _) = xml_name(src, i + 2)
+        to = other
+    }
     let gt = skip_xml_space(d, to)
-    if peek(src, gt) != '>' { fail ParseError { at: i } }
     p.close_xml(tag)
-    gt + 1
+    if peek(src, gt) == '>' { gt + 1 } else { gt }
 }
 
 /// Closes the innermost tag, and forgets what it declared.
 priv fn XmlParser.close_xml(mut p: XmlParser, tag: OpenTag) {
     flush(mut p.build, .Text)
-    if tag.kept { p.build.stack.truncate(p.build.stack.len() - 1) }
+    if tag.kept {
+        if p.unfinished > 0 { p.close_unfinished(tag) }
+        p.build.stack.truncate(p.build.stack.len() - 1)
+    }
+    p.forget(tag)
+}
+
+/// Closes the unfinished tags in `tag`, up to it or to one that has its name, as Beautiful Soup does.
+priv fn XmlParser.close_unfinished(mut p: XmlParser, tag: OpenTag) {
+    let own = tag.cell.to_u64()
+    let s = p.build.soup
+    loop {
+        let top = p.build.stack[p.build.stack.len() - 1]
+        if top == tag.cell { return }
+        // Closing that one instead leaves `tag` without an end.
+        if s.cells[top.to_u64()].name == s.cells[own].name && prefix_of(s, s.cells[top.to_u64()]) == prefix_of(s, s.cells[own]) { return }
+        p.build.stack.truncate(p.build.stack.len() - 1)
+        p.unfinished -= 1
+        continue
+    }
+}
+
+priv fn XmlParser.forget(mut p: XmlParser, tag: OpenTag) {
     while p.bindings.len() > tag.bindings {
         let b = p.bindings[p.bindings.len() - 1]
         p.by_prefix[b.prefix.to_u64()] = b.same_prefix
@@ -444,58 +686,106 @@ priv fn XmlParser.close_xml(mut p: XmlParser, tag: OpenTag) {
     p.scope = tag.scope
 }
 
-/// Reads the attribute at `i` into `attrs`, or into `declared` if it is an `xmlns`.
-priv fn XmlParser.xml_attr(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
+/// Reads the attribute at `i` into `attrs`, or into `declared` if it is an `xmlns`. `list` is the
+/// place in `lists` for its tag, or `NIL`. One without a value is left out.
+priv fn XmlParser.xml_attr(mut p: XmlParser, src: str, i: u64, list: u32) -> u64 fails { ParseError } {
     let d: [u8] = src
-    let (to, colon) = xml_name(src, i)?
+    let (to, colon) = xml_name(src, i)
     let equals = skip_xml_space(d, to)
-    if peek(src, equals) != '=' { fail ParseError { at: equals } }
+    if peek(src, equals) != '=' {
+        p.flaw(equals)?
+        return equals
+    }
     let quote = skip_xml_space(d, equals + 1)
-    if peek(src, quote) != '"' && peek(src, quote) != '\'' { fail ParseError { at: quote } }
+    if peek(src, quote) != '"' && peek(src, quote) != '\'' {
+        p.flaw(quote)?
+        return quote
+    }
     let from = quote + 1
     let close = std.bytes.find_byte2(d, from, d.len(), d[quote], '<')
-    if close == d.len() { fail ParseError { at: quote } }
-    if d[close] == '<' { fail ParseError { at: close } }
+    let angle = close < d.len() && d[close] == '<'
+    if angle {
+        p.flaw(close)?
+        close = std.bytes.find_byte(d, close, d.len(), d[quote])
+    }
+    if close == d.len() {
+        p.flaw(quote)?
+        // A number that stands for nothing would have ended the value before.
+        let (_, end) = p.keep_value(src, from, close, false)?
+        return end
+    }
 
     let name = attr_name_id(mut p.build.soup, src[i..to])
-    if p.build.soup.attr_info[name.to_u64()].tag == p.tag { fail ParseError { at: i } }
+    if p.build.soup.attr_info[name.to_u64()].tag == p.tag { p.flaw(i)? }
     p.build.soup.attr_info[name.to_u64()].tag = p.tag
     let cell = AttrCell { name, form: ONE, text: Span { at: from.to_u32(), len: (close - from).to_u32() } }
-    if std.bytes.find_byte3(d, from, close, '&', '\n', '\t') != close {
-        cell.text = p.keep_value(src, from, close)?
-    } else if d[i - 1] == ' ' && quote == to + 1 && d[quote] == '"' && from - i < 255 && std.bytes.find_byte(d, from, close, '>') == close {
+    let words = list != NIL && (p.lists[list.to_u64()].words.get_cloned(src[i..to]) ?? false)
+    if words || std.bytes.find_byte3(d, from, close, '&', '\n', '\t') != close || p.bad_from(d, from) < close {
+        let (value, end) = p.keep_value(src, from, close, words)?
+        let .Some(text) = value else { return end }
+        cell.text = text
+    } else if d[i - 1] == ' ' && quote == to + 1 && d[quote] == '"' && from - i < 255 && !angle
+        && std.bytes.find_byte(d, from, close, '>') == close {
         cell.written = (from - i + 1).to_u8()
     }
-    let prefix = if colon == 0 { "" } else { src[(colon + 1)..to] }
     if colon == 0 && src[i..to] != "xmlns" || colon != 0 && src[i..colon] != "xmlns" {
         p.attrs.push(XmlAttr { cell, from: i, colon, to })
         return close + 1
     }
     let uri = text_at(p.build.soup, cell.text).to_owned()
     cell.uri = XMLNS_URI.to_u16()
-    if p.declare(prefix, uri) { p.declared.push(cell) }
+    let prefix = if colon == 0 { "" } else { src[(colon + 1)..to] }
+    let id = p.allowed_uri(prefix, uri)
+    if id == NIL { return close + 1 }
+    let prefix_id = tag_name_id(mut p.build.soup, prefix)
+    if p.declares(prefix_id) { return close + 1 }
+    p.bind(prefix_id, id)
+    p.declared.push(cell)
     close + 1
 }
 
-/// Keeps the value from `from` to `to`, with its references resolved and a space for each tab and line
-/// ending.
-priv fn XmlParser.keep_value(mut p: XmlParser, src: str, from: u64, to: u64) -> Span fails { ParseError } {
+/// Keeps the value from `from` to `to`, with its references resolved and a space for each tab and line ending.
+/// With `words`, only one space is left between words. A number that stands for no character ends the value and
+/// leaves it out, and then the second result is where to read on.
+priv fn XmlParser.keep_value(mut p: XmlParser, src: str, from: u64, to: u64, words: bool) -> (Option<Span>, u64) fails { ParseError } {
     let d: [u8] = src
-    let at = p.build.soup.pool.len()
+    let out = ""
     let i = from
     loop {
         let stop = std.bytes.find_byte3(d, i, to, '&', '\n', '\t')
-        p.build.soup.pool.push(src[i..stop])
+        let bad = p.bad_from(d, i)
+        if bad < stop {
+            // U+FFFE and U+FFFF stay.
+            let after = bad + scalar_len(d[bad])
+            out.push(src[i..(if d[bad] < ' ' { bad } else { after })])
+            if d[bad] < ' ' { out.push("\u{fffd}") }
+            i = after
+            continue
+        }
+        out.push(src[i..stop])
         if stop == to { break }
         if d[stop] == '&' {
-            i = xml_reference(src, stop, mut p.build.soup.pool)?
+            let (after, known) = p.xml_reference(src, stop, mut out)?
+            if !known { return (.None, after) }
+            i = after
         } else {
-            p.build.soup.pool.push(" ")
+            out.push(" ")
             i = stop + 1
         }
         continue
     }
-    Span { at: at.to_u32(), len: (p.build.soup.pool.len() - at).to_u32() }
+    if words {
+        let tidy = ""
+        for word in out.split(" ") {
+            if word.is_empty() { continue }
+            if !tidy.is_empty() { tidy.push(" ") }
+            tidy.push(word)
+        }
+        out = tidy
+    }
+    let at = p.build.soup.pool.len()
+    p.build.soup.pool.push(out)
+    (.Some(Span { at: at.to_u32(), len: out.len().to_u32() }), to)
 }
 
 /// Gives the tag being read the attribute `a`, now that all its prefixes are known.
@@ -534,18 +824,31 @@ priv fn XmlParser.put_xml_attr(mut p: XmlParser, a: AttrCell) {
 
 // Namespaces
 
-/// Makes `prefix` stand for `uri` until the tag being read closes. Refuses what the standard doesn't allow.
-priv fn XmlParser.declare(mut p: XmlParser, prefix: str, uri: str) -> bool {
-    if prefix == "xml" || prefix == "xmlns" || !prefix.is_empty() && uri.is_empty() { return false }
+/// The place of `uri` in `Soup.uris`, or `NIL` when the standard doesn't let `prefix` stand for it.
+priv fn XmlParser.allowed_uri(mut p: XmlParser, prefix: str, uri: str) -> u32 {
+    if prefix == "xml" || prefix == "xmlns" || !prefix.is_empty() && uri.is_empty() { return NIL }
     let id = uri_id(mut p.build.soup, uri)
-    if id == XML_URI || id == XMLNS_URI { return false }
-    p.bind(prefix, id)
-    true
+    if id == XML_URI || id == XMLNS_URI { NIL } else { id }
 }
 
-/// Makes `prefix` stand for the namespace at `uri` in `Soup.uris`.
-priv fn XmlParser.bind(mut p: XmlParser, prefix: str, uri: u32) {
-    let name = tag_name_id(mut p.build.soup, prefix)
+/// Whether the tag being read has declared the prefix already. The first time counts.
+priv fn XmlParser.declares(p: XmlParser, prefix: u32) -> bool {
+    let k = prefix.to_u64()
+    k < p.by_prefix.len() && p.by_prefix[k] != NIL && p.by_prefix[k].to_u64() >= p.before
+}
+
+/// Gives the tag being read the namespaces that the DOCTYPE has for it.
+priv fn XmlParser.declare_listed(mut p: XmlParser, list: u64) {
+    for d in p.lists[list].declares.clone() {
+        if p.declares(d.prefix) { continue }
+        p.bind(d.prefix, d.uri)
+        p.declared.push(d.cell)
+    }
+}
+
+/// Makes the prefix at `name` in `Soup.tag_names` stand for the namespace at `uri` in `Soup.uris`, until the tag
+/// being read closes.
+priv fn XmlParser.bind(mut p: XmlParser, name: u32, uri: u32) {
     while p.by_prefix.len() <= name.to_u64() { p.by_prefix.push(NIL) }
     while p.by_uri.len() <= uri.to_u64() { p.by_uri.push(NIL) }
     let at = p.bindings.len().to_u32()
@@ -553,7 +856,7 @@ priv fn XmlParser.bind(mut p: XmlParser, prefix: str, uri: u32) {
     p.by_prefix[name.to_u64()] = at
     p.by_uri[uri.to_u64()] = at
     // As in Beautiful Soup, a selector can't use a namespace that was declared without a prefix.
-    if prefix.is_empty() { return }
+    if p.build.soup.tag_names.texts[name.to_u64()].is_empty() { return }
     p.build.soup.scopes.push(Scope { prefix: name, uri, outer: p.scope })
     p.scope = p.build.soup.scopes.len().to_u32() - 1
 }

@@ -40,11 +40,13 @@ priv fn answer(move c: Case) -> str {
         _ => {}
     }
     let markup = hex_text(c.markup)
-    // An operation on XML has this in front of its name.
-    let xml = c.op.starts_with("xml ")
-    if xml { c.op = c.op[4..c.op.len()].clone() }
+    // An operation on XML has one of these in front of its name.
+    let repair = c.op.starts_with("repair ")
+    let xml = repair || c.op.starts_with("xml ")
+    let mode: u64 = if repair { 7 } else if xml { 4 } else { 0 }
+    c.op = c.op[mode..c.op.len()].clone()
     try {
-        let s = bsoup.Soup.parse_with(markup, bsoup.ParseOptions { xml, only: only(c) })?
+        let s = bsoup.Soup.parse_with(markup, bsoup.ParseOptions { xml, repair, only: only(c) })?
         ask(mut s, c)
     } catch {
         bsoup.ParseError { .. } => "!rejected"

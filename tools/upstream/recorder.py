@@ -574,15 +574,16 @@ def is_xml_builder(builder):
 
 
 def check_xml(soup, markup):
-    """bsoup only reads XML that has nothing wrong with it."""
-    from well_formed import loses_entities, well_formed
+    """How bsoup has to read this XML."""
+    from well_formed import loses_entities, loses_text, well_formed
     try:
         text = markup if isinstance(markup, str) else EncodingDetector.strip_byte_order_mark(markup)[0].decode(soup.original_encoding)
     except UnicodeDecodeError:
-        text = "<"
-    check(well_formed(text), "XML that isn't well-formed")
-    check(not loses_entities(text), "entities that lxml loses, which is a listed difference")
+        raise LeftOut("XML with bytes that aren't in its encoding")
     check("<!ENTITY" not in text, "a DOCTYPE that declares an entity, which is a listed difference")
+    whole = well_formed(text)
+    check(not (loses_entities if whole else loses_text)(text), "text that lxml loses, which is a listed difference")
+    return "xml" if whole else "repair"
 
 
 def new_soup(original, soup, args, kwargs):
@@ -632,7 +633,7 @@ def new_soup(original, soup, args, kwargs):
             raw = markup.encode()
             first = ["text", *first]
         if xml:
-            check_xml(soup, markup)
+            first[first.index("xml")] = check_xml(soup, markup)
         check_encoding(a.get("from_encoding"))
         if a.get("parse_only") is not None:
             first += filter_args(a["parse_only"])

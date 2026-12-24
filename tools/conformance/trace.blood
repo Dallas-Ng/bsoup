@@ -55,13 +55,14 @@ priv fn replayed(markup: Vec<u8>, args: Vec<str>, mut out: Vec<str>) -> Trace fa
 }
 
 /// `["text", how, filter...]` or `["bytes", how, encoding, excluded, filter...]`, where `how` is "first" to
-/// keep the first of repeated attributes, or "xml".
+/// keep the first of repeated attributes, "xml", or "repair" for XML that isn't well-formed.
 priv fn opened(markup: Vec<u8>, a: Vec<str>) -> bsoup.Soup fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
     let rest: u64 = if a[0] == "bytes" { 4 } else { 2 }
     let parse = bsoup.ParseOptions {
         only: if a.len() > rest { .Some(filter_from(a, rest)) } else { .None },
         duplicate_attr: if a[1] == "first" { .Ignore } else { .Replace },
-        xml: a[1] == "xml",
+        xml: a[1] == "xml" || a[1] == "repair",
+        repair: a[1] == "repair",
     }
     if a[0] != "bytes" { return bsoup.Soup.parse_with(std.text.from_utf8(markup) ?? "", move parse)? }
     bsoup.Soup.from_bytes(markup, bsoup.ByteOptions {

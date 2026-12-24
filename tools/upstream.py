@@ -61,7 +61,7 @@ MARKS = "<!-- upstream -->", "<!-- /upstream -->"
 # Every reason has to be in one of these, so that a new one can't go unnoticed.
 GROUPS = {
     "It needs html5lib, lxml's HTML, or something that bsoup's XML doesn't do": [
-        "XML that isn't well-formed", "HTML that a test calls XML", "another parser", "a tree that html.parser can't build", "a piece of another parser's tree",
+        "XML with bytes that aren't in its encoding", "HTML that a test calls XML", "another parser", "a tree that html.parser can't build", "a piece of another parser's tree",
         "another parser's tree, except for selectors", "another parser's tree after an edit", "an answer that depends on the parser",
         "a document class of the test's own", "skipped: Skipped: html5lib-specific problems",
         "skipped: Skipped: lxml not installed, cannot parse XML document",
@@ -81,7 +81,7 @@ GROUPS = {
     ],
     "bsoup answers differently on purpose": [
         "an escaped star, which is a listed difference", "a DOCTYPE that declares an entity, which is a listed difference",
-        "entities that lxml loses, which is a listed difference", "no encoding left to try, which is a listed difference",
+        "text that lxml loses, which is a listed difference", "no encoding left to try, which is a listed difference",
     ],
 }
 GROUP_OF = {why: group for group, reasons in GROUPS.items() for why in reasons}

@@ -10,6 +10,13 @@ def loses_entities(markup):
     return bool(re.match(r"\ufeff?[ \t\r\n]+<\?xml[ \t\r\n]", markup) and re.search("&[a-z]+;", markup))
 
 
+def loses_text(markup):
+    """The same for what lxml leaves out only when it repairs something: also the text before a `]]>` in ASCII
+    text, and what comes after a comment that ends in `--->`."""
+    rest = re.sub(r"<!\[CDATA\[[^<\0-\x08\x0b\x1f\ufffe\uffff]*?\]\]>|<!---->", "", markup)
+    return "]]>" in rest or "--->" in rest or bool(re.search("&(amp|lt|gt|quot|apos);", markup))
+
+
 def well_formed(markup):
     """Whether lxml has nothing to repair in this text, but for what bsoup takes as well: a prefix that isn't
     declared, and blank lines before the declaration."""

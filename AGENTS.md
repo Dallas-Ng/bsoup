@@ -15,8 +15,6 @@ another project, read [skills/bsoup/SKILL.md](skills/bsoup/SKILL.md) instead.
 - **No symbolic links.** Blood won't install a package that has one.
 - **Don't edit `*_data.blood`.** `tools/gen_tables.py` writes them.
 - **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there.
-- **Don't index a const `[str; N]` in a loop.** Blood 0.0.19, which bsoup still works with, can copy the
-  whole array for each read. Use one `str` and offsets, as the tables do.
 
 ## Commits and pull requests
 
@@ -29,7 +27,7 @@ body uses [the template](.github/pull_request_template.md), including when you c
 | --- | --- |
 | `tree.blood` | `Soup`, `Node`, attributes, text, and moving around |
 | `parser.blood`, `scan.blood`, `names.blood` | Markup to a tree |
-| `encoding.blood` | Bytes to text, and back |
+| `encoding.blood`, `cjk.blood` | Bytes to text, and back. The second has the encodings of East Asia |
 | `filter.blood`, `search.blood` | `Filter`, `Rule`, and the `find` calls |
 | `css/` | Selectors: `parse.blood` compiles them, `match.blood` runs them |
 | `query.blood` | `query` and its relatives, which Beautiful Soup doesn't have |

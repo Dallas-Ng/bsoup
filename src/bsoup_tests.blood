@@ -162,6 +162,24 @@ test "says where a selector is wrong" {
     assert at == 5
 }
 
+test "custom selectors" {
+    let s = Soup.parse("<ul><li class=dish id=a><li class=drink id=b></ul><p class=dish id=c>")?
+    let custom: Vec<(str, str)> = [(":--Item", "li.dish, li.drink"), (":--dish", ":--item:not(.drink), p")]
+    let found = [ids(s, Selector.compile_custom(x, Map.new(), custom)?.select(s, s.root())) for x in [":--item", "ul :--dish", ":--DISH", ":not(:--item)[id]"]]
+    assert found == ["a b", "a", "a c", "c"]
+    let bad: Vec<Vec<(str, str)>> = [
+        // Not a name, twice the same, one that comes later, itself, and one that isn't there.
+        [("--a", "p")], [(":a", "p")], [(":--a b", "p")], [(":--a", "p"), (":--\\41", "p")], [(":--a", ":--b"), (":--b", "p")], [(":--a", ":--a")], [(":--b", "p")],
+    ]
+    for custom in bad {
+        assert (try { let _ = Selector.compile_custom(":--a", Map.new(), custom)?; false } catch { SelectorError { .. } => true })
+    }
+    // Each is twice as long as the one before, so this would never end.
+    let doubling: Vec<(str, str)> = [(":--x0", "p")]
+    for i in 1..60u64 { doubling.push((":--x$i", ":--x${i - 1}:--x${i - 1}")) }
+    assert (try { let _ = Selector.compile_custom("p", Map.new(), doubling)?; false } catch { SelectorError { .. } => true })
+}
+
 test "escapes names for selectors" {
     assert Selector.escape("1a.b") == "\\31 a\\.b"
     let s = Soup.parse("<p id='1a.b'>")?
@@ -174,11 +192,63 @@ test "bytes" {
     assert s.original_encoding() == .Some("windows-1251")
     assert s.to_html(s.root()).starts_with("<meta charset=\"utf-8\"/>")
     assert s.encode(got(s.find_tag(s.root(), "p"))?, "koi8-r", DecodeOptions {})? == b"<p>\xf0\xd2\xc9\xd7\xc5\xd4</p>".to_vec()
-    let refused = try { let _ = Soup.from_bytes(b"\x82\xa0", ByteOptions { from_encoding: .Some("shift_jis") })?; "" } catch {
+    let refused = try { let _ = Soup.from_bytes(b"+AGE-", ByteOptions { from_encoding: .Some("utf-7") })?; "" } catch {
         UnsupportedEncoding { name } => name
         ParseError { .. } => "rejected"
     }
-    assert refused == "shift_jis"
+    assert refused == "utf-7"
+}
+
+/// `from` as bytes in `charset`, checked to read as `from` again.
+priv fn both_ways(from: str, charset: str) -> Vec<u8> fails { UnsupportedEncoding, EditError } {
+    let s = Soup.new()
+    s.append(s.root(), s.new_string(from))?
+    let out = s.encode(s.root(), charset, DecodeOptions {})?
+    assert decode_markup(out, .Some(charset.clone()), [])?.text == from
+    out
+}
+
+test "East Asian encodings" {
+    let s = Soup.from_bytes(b"<meta charset=shift_jis><p>\x93\xfa\x96{\xb1", ByteOptions {})?
+    assert s.original_encoding() == .Some("shift_jis") && s.text(s.root()) == "日本ｱ"
+    assert both_ways("日本ｱ~", "euc-jp")? == b"\xc6\xfc\xcb\xdc\x8e\xb1~".to_vec()
+    assert both_ways("a日本b", "iso-2022-jp")? == b"a\x1b$BF|K\\\x1b(Bb".to_vec()
+    assert both_ways("中文", "gbk")? == b"\xd6\xd0\xce\xc4".to_vec()
+    assert both_ways("中文€\u{1f600}é", "gb18030")? == b"\xd6\xd0\xce\xc4\xa2\xe3\x949\xfc6\xa8\xa6".to_vec()
+    assert both_ways("~中~", "hz")? == b"~~~{VP~}~~".to_vec()
+    assert both_ways("中文", "big5")? == b"\xa4\xa4\xa4\xe5".to_vec()
+    // Two characters with one code.
+    assert both_ways("\u{ca}\u{304}\u{ca}", "big5-hkscs")? == b"\x88b\x88f".to_vec()
+    assert both_ways("か\u{309a}か", "euc_jis_2004")? == b"\xa4\xf7\xa4\xab".to_vec()
+    assert both_ways("한글", "euc-kr")? == b"\xc7\xd1\xb1\xdb".to_vec()
+    // A syllable that EUC-KR has to spell out, and its extension by Windows doesn't.
+    assert both_ways("뢔", "euc-kr")? == b"\xa4\xd4\xa4\xa9\xa4\xc9\xa4\xd4".to_vec()
+    assert both_ways("뢔", "cp949")?.len() == 2
+    assert both_ways("한a글", "iso-2022-kr")? == b"\x1b$)C\x0eGQ\x0fa\x0e1[\x0f".to_vec()
+    assert both_ways("한글", "johab")?.len() == 4
+    // What is wrong, and what is missing at the end.
+    let exclude: Vec<str> = ["utf-8", "windows-1252"]
+    assert decode_markup(b"\x82\xa0\x82<\xff\x82", .Some("shift_jis"), exclude)?.text == "あ\u{fffd}<\u{fffd}\u{fffd}"
+    assert decode_markup(b"\xd6\xd0\x810\x81", .Some("gb18030"), exclude)?.text == "中\u{fffd}"
+}
+
+test "East Asian bytes that are never right stay fast" {
+    for (charset, piece) in [("iso2022_jp_2", "\u{1b}$"), ("iso2022_jp", "\u{1b}&@"), ("hz", "~{~}"), ("iso2022_kr", "\u{1b}$)C\u{e}")] {
+        let bytes: Vec<u8> = []
+        bytes.push_str(std.text.repeat(piece, 200000))
+        assert !decode_markup(bytes, .Some(charset.clone()), ["utf-8", "windows-1252"])?.encoding.is_empty()
+    }
+}
+
+test "curly quotes made straight" {
+    let page = b"<meta charset=windows-1252>\x93a\x94\x85\xe9"
+    for (how, want) in [(SmartQuotes.Ascii, "\"a\"...é"), (SmartQuotes.Xml, "“a”…é"), (SmartQuotes.Html, "“a”…é")] {
+        let s = Soup.from_bytes(page, ByteOptions { smart_quotes_to: .Some(how) })?
+        assert s.text(s.root()) == want
+    }
+    // Any other charset keeps them.
+    let s = Soup.from_bytes(b"\x93", ByteOptions { from_encoding: .Some("windows-1250"), smart_quotes_to: .Some(.Ascii) })?
+    assert s.text(s.root()) == "“"
 }
 
 test "parses only what a filter admits" {

@@ -51,8 +51,9 @@ priv fn context(usage: ListUse, on_close: OnClose) -> ListContext {
 
 priv fn bad(at: u64, reason: str) fails { SelectorError } { fail SelectorError { at, reason: reason.clone() } }
 
-/// Parses `src`. `ids` numbers the compounds so the matcher can remember results.
-priv fn parse_selectors(src: str, usage: ListUse, ns: Map<str, str>, mut ids: u64, mut budget: u64) -> SelectorList fails { SelectorError } {
+/// Parses `src`, which may use the pseudo-classes in `custom`. `ids` numbers the compounds so the matcher can
+/// remember results.
+priv fn parse_selectors(src: str, usage: ListUse, ns: Map<str, str>, custom: Vec<CustomSelector>, mut ids: u64, mut budget: u64) -> SelectorList fails { SelectorError } {
     let c = context(usage, .Drop)
     let stack: Vec<ListContext> = []
     let i: u64 = 0
@@ -107,6 +108,12 @@ priv fn parse_selectors(src: str, usage: ListUse, ns: Map<str, str>, mut ids: u6
                         continue
                     }
                 }
+            } else if name.starts_with("--") {
+                let .Some(k) = custom.find_index({ x => x.name == ":$name" }) else { fail SelectorError { at: i, reason: "unknown pseudo-class :$name" } }
+                if custom[k].parts > budget { bad(i, "too many parts")? }
+                budget -= custom[k].parts
+                c.sel.lists.push(custom[k].list.clone())
+                i = name_to
             } else {
                 parse_pseudo(mut c.sel, name, i, mut ids, mut budget)?
                 i = name_to
@@ -480,7 +487,7 @@ priv fn parse_pseudo(mut sel: Compound, name: str, at: u64, mut ids: u64, mut bu
             // Lists inside the definition use the prefix too.
             let ns: Map<str, str> = Map.new()
             ns.insert("html", XHTML.clone())
-            sel.lists.push(parse_selectors(text, .Definition { checks }, ns, mut ids, mut budget)?)
+            sel.lists.push(parse_selectors(text, .Definition { checks }, ns, [], mut ids, mut budget)?)
         }
     }
 }

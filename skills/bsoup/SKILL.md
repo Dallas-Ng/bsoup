@@ -55,7 +55,7 @@ assert dish.select(s, root).len() == 2
 ```
 
 - `find*` takes a `Filter` and gives an `Option`; `find_all*`, `query` and `select` give a `Vec`.
-- Compile a selector that you use more than once.
+- Compile a selector that you use more than once. `Selector.compile_custom` adds pseudo-classes of your own.
 - `sel.filter(s, n)` looks at `n`'s direct children, `sel.closest(s, n)` looks upwards.
 
 ## Edit and print
@@ -90,7 +90,7 @@ Name them in the function's `fails { ... }`.
   `<ul><li>a<li>b</ul>` the second `li` is inside the first and `ul > li` finds one.
 - No `<html>`, `<head>` or `<body>` is added, so don't select through them unless the page has them.
 - Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
-- There is no XML mode, and no Shift JIS, GB or other multi-byte East Asian encodings.
+- There is no XML mode.
 
 ## More
 

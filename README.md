@@ -75,7 +75,7 @@ This prints `the docs: /docs`.
 ## Status
 
 Version 0.1.0. The API may still change. There is one parser, the equivalent of Python's
-`html.parser`, so there is no XML mode, and multi-byte East Asian encodings can't be read yet.
+`html.parser`, so there is no XML mode.
 [Differences](docs/from-python.md#differences) has the whole list.
 
 - To change bsoup, see [CONTRIBUTING.md](CONTRIBUTING.md).

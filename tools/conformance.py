@@ -7,7 +7,6 @@ Needs `blood`, and beautifulsoup4 installed.
 Prints every kind of disagreement with its smallest input, and exits 1 if there are any.
 """
 import argparse
-import codecs
 import copy
 import json
 import logging
@@ -23,6 +22,7 @@ import warnings
 import bs4
 import soupsieve
 from bs4 import BeautifulSoup, Tag
+from bs4.builder import _htmlparser
 from bs4.dammit import UnicodeDammit
 from bs4.formatter import HTMLFormatter
 
@@ -245,7 +245,13 @@ def quoted(r, v):
     return r.choice(['"%s"' % v.replace('"', '\\"'), "'%s'" % v.replace("'", "\\'")])
 
 
+# The names of the custom selectors that a case has, if any.
+CUSTOM = []
+
+
 def simple(r, depth, in_has):
+    if CUSTOM and r.random() < 0.25:
+        return r.choice(CUSTOM)
     k = r.random()
     if k < 0.12:
         return "." + r.choice(["a", "b", "c", "\\61", "\\000061 ", "é"])
@@ -338,6 +344,14 @@ def css_cases(r):
     FIT[:] = [n for n in nodes if isinstance(n, Tag)]
     out = []
     for _ in range(6):
+        custom = []
+        for name in r.sample([":--a", ":--B", ":--c-d", ":--\\65 ", ":\\2d-f", ":--\0", ":--"], r.choice([1, 2, 3])) if r.random() < 0.15 else []:
+            custom += [name, complex_list(r, 1)]
+            CUSTOM.append(name)
+        if custom and r.random() < 0.1:
+            custom += [r.choice([":--A", "--g", ":g", ":--g(", ":--g "]), r.choice(["p", "", "p,", ":is()", ":--g"])]
+        if custom and r.random() < 0.1:
+            CUSTOM.append(r.choice([":--b", ":--nosuch", ":--a(p)"]))
         # Random selectors rarely match, so many start from one test on any tag.
         sel = complex_list(r, 2) if r.random() < 0.5 else r.choice(["", "*"]) + simple(r, 2, False)
         if r.random() < 0.06:
@@ -345,7 +359,8 @@ def css_cases(r):
             sel = sel[:i] + r.choice(["", "", "(", ")", ",", ">", "[", "]", ":", "::", "\\", '"', "/*", "@", " ", "-", "|", "\0", "1", "\n", "."]) + sel[i + r.randint(0, 2):]
         start = 0 if r.random() < 0.6 else r.randrange(size)
         mode = r.choice(["select", "select", "select", "one", "match", "closest", "filter"])
-        out.append(("css", m, [sel, str(start), mode, r.choice([""] * 12 + ["urn:other", XHTML])]))
+        out.append(("css", m, [sel, str(start), mode, r.choice([""] * 12 + ["urn:other", XHTML]), *custom]))
+        CUSTOM.clear()
     return out
 
 
@@ -360,13 +375,18 @@ def places(all_nodes, found):
 def css_answer(_op, markup, args):
     soup = BeautifulSoup(markup, "html.parser")
     nodes = [soup, *soup.descendants]
-    css, start, mode, default = args
+    css, start, mode, default, *rest = args
     ns = {"html": XHTML, "other": "urn:other"} | ({"": default} if default else {})
     try:
-        sel = soupsieve.compile(css, ns)
-    except (soupsieve.SelectorSyntaxError, NotImplementedError):
+        custom = {}
+        for k, v in zip(rest[::2], rest[1::2]):
+            if k in custom:
+                return "!syntax"
+            custom[k] = v
+        sel = soupsieve.compile(css, ns, custom=custom)
+    except (soupsieve.SelectorSyntaxError, NotImplementedError, KeyError):
         return "!syntax"
-    if "\\*" in css:
+    if "\\*" in "".join([css, *rest]):
         return None  # Soup Sieve reads an escaped star as any tag.
     n = nodes[int(start)]
     if not isinstance(n, Tag):
@@ -581,14 +601,50 @@ def edit_answer(_op, markup, args):
 # Encodings
 
 CHARSETS = """utf-8 UTF8 iso-8859-1 latin-1 windows-1252 cp1252 windows-1251 koi8-r ISO-8859-15 macintosh mac-roman cp437 utf-16 utf-16le
-utf-16be utf-32 ascii us-ascii nosuch iso-8859-8 windows-1255 utf_8_sig tis-620 utf-7x""".split()
-# Charsets that Python reads and this package does not.
-WIDE = ["shift_jis", "x-sjis", "euc-jp", "gb2312", "big5", "euc-kr"]
+utf-16be utf-32 ascii us-ascii nosuch iso-8859-8 windows-1255 utf_8_sig tis-620 utf-7x iso-8859-2""".split()
+# The multi-byte charsets of East Asia.
+CJK = """shift_jis x-sjis cp932 windows-31j shift_jis_2004 shift_jisx0213 euc-jp euc_jis_2004 euc_jisx0213 iso-2022-jp iso2022_jp_1 iso2022_jp_2
+iso2022_jp_2004 iso2022_jp_3 iso2022_jp_ext gb2312 gbk gb18030 hz big5 big5-hkscs cp950 euc-kr ks_c_5601-1987 cp949 johab iso-2022-kr""".split()
+# What they are made of, and what makes them hard to read.
+PIECES = [b"\x1b(B", b"\x1b(J", b"\x1b(I", b"\x1b$B", b"\x1b$@", b"\x1b$(D", b"\x1b$(C", b"\x1b$)C", b"\x1b$A", b"\x1b$(Q", b"\x1b$(O", b"\x1b$(P",
+          b"\x1b.A", b"\x1b.F", b"\x1b.J", b"\x1bN", b"\x1b&@\x1b$B", b"\x1b", b"\x1b[1m", b"\x1b$xxxxxxxxxxxxxxxx", b"\x0e", b"\x0f", b"\n",
+          b"~{", b"~}", b"~~", b"~\n", b"~", b"\x8f", b"\x8e", b"\xa4\xd4", b"\xa4\xd4\xa4\xa1\xa4\xbf\xa4\xd4", b"\x810\x810", b"\x900\x810"]
+# Characters that go with the one before them in some.
+MARKS = "\u0304\u030c\u309a\u0300\u0301\u02e5\u02e9"
+SCRIPTS = [(0xa0, 0x460), (0x2000, 0x2700), (0x3000, 0x3400), (0x3400, 0xa000), (0x4e00, 0xa000), (0x4e00, 0xa000), (0xac00, 0xd7a4), (0xac00, 0xd7a4),
+           (0xe000, 0xf900), (0xf900, 0xfb00), (0xfe30, 0xfff0), (0x20000, 0x2fa20)]
+
+
+def is_cjk(codec):
+    return codec.lower() in CJK
+
+
+def cjk_text(r):
+    """Characters that some of `CJK` have."""
+    out = []
+    for _ in range(r.randint(1, 12)):
+        lo, hi = r.choice(SCRIPTS)
+        out += [chr(r.randrange(lo, hi)) for _ in range(r.randint(1, 4))]
+        if r.random() < 0.2:
+            out.append(r.choice("\xca\xeaかきくけこカキクケコセツトㇷæɔʌəɚ˩˥") + r.choice(MARKS + "x"))
+        if r.random() < 0.3:
+            out.append(r.choice(["a", "~", "\\", "¥", "‾", "ｱ", " ", "\n", "é"]))
+    return "".join(out)
+
+
+def cjk_bytes(r):
+    """Bytes that are often wrong in `CJK`, and sometimes right."""
+    high = lambda: bytes([r.randrange(0x80, 0x100), r.randrange(0x30, 0x100)])
+    low = lambda: bytes([r.randrange(0x21, 0x7f), r.randrange(0x21, 0x7f)])
+    make = r.choice([high, high, low])
+    return b"".join(r.choice(PIECES) if r.random() < 0.2 else make() for _ in range(r.randint(1, 20)))
 
 
 def byte_cases(r):
     text = r.choice(["", "café", "Привет", "“quoted” – x", "日本 text", "€5", "plain", "שלום", "a\x85b", "😀 x", "é"]) * r.choice([1, 1, 3])
-    named = r.choice(CHARSETS + WIDE[:1])
+    if r.random() < 0.4:
+        text = cjk_text(r)
+    named = r.choice(CJK if r.random() < 0.5 else CHARSETS)
     head = r.choice(["", "", f'<meta charset="{named}">', f"<meta charset={named} >", f'<meta http-equiv="Content-Type" content="text/html; charset={named}">',
                      f'<?xml version="1.0" encoding="{named}"?>', f"\n<?xml version='1.0' encoding='{named}' standalone='yes'?>", f"< meta x='1' charset = '{named}'>",
                      f'<meta charset="{named}"><meta charset="koi8-r">', "<meta charset='>"])
@@ -597,7 +653,7 @@ def byte_cases(r):
     if k < 0.1:
         return [("detwingle", (page.encode() + "“a” é".encode("cp1252", "replace") + page.encode())[r.randint(0, 5):], [])]
     if k < 0.3:
-        return [("encode", page, [r.choice(CHARSETS + WIDE)])]
+        return [("encode", page, [r.choice(CJK if r.random() < 0.6 else CHARSETS)])]
     if r.random() < 0.02:
         page = ""
     codec = named if r.random() < 0.6 else r.choice(CHARSETS)
@@ -610,14 +666,25 @@ def byte_cases(r):
     if r.random() < 0.25:
         i = r.randrange(len(raw) + 1)
         raw = raw[:i] + bytes(r.choice([0x81, 0x92, 0xff, 0xe9, 0xc3, 0xd8, 0, 0xf0]) for _ in range(r.randint(1, 3))) + raw[i:]
-    return [("bytes", raw, [r.choice(["", "", "", *CHARSETS, *WIDE[:2]]), r.choice(["", "", "", "", "utf-8", "windows-1252"])])]
+    source, exclude = r.choice(["", "", "", *CHARSETS]), r.choice(["", "", "", "", "utf-8", "windows-1252"])
+    if is_cjk(named) and r.random() < 0.5:
+        source = named
+        if r.random() < 0.5:
+            i = r.randrange(len(raw) + 1)
+            # Without Windows-1252 to turn to, the charset has to replace what is wrong.
+            raw, exclude = raw[:i] + cjk_bytes(r) + raw[i:], "windows-1252"
+    return [("bytes", raw, [source, exclude, r.choice([""] * 6 + ["ascii", "xml", "html"])])]
 
 
-def is_wide(codec):
-    try:
-        return codecs.lookup(codec).name in ("shift_jis", "euc_jp", "gb2312", "big5", "euc_kr")
-    except (LookupError, ValueError):
-        return False
+class Straightened(UnicodeDammit):
+    """Beautiful Soup leaves `smart_quotes_to` to those who call `UnicodeDammit` themselves."""
+    how = None
+
+    def __init__(self, *args, **options):
+        super().__init__(*args, smart_quotes_to=self.how, **options)
+
+
+_htmlparser.UnicodeDammit = Straightened
 
 
 def byte_answer(op, markup, args):
@@ -625,15 +692,12 @@ def byte_answer(op, markup, args):
         return UnicodeDammit.detwingle(markup).hex()
     if op == "encode":
         s = BeautifulSoup(markup, "html.parser")
-        if is_wide(args[0]):
-            return "!unsupported"
         try:
             return s.encode(args[0]).hex()
         except LookupError:
             return "!unsupported"
+    Straightened.how = args[2] or None
     s = BeautifulSoup(markup, "html.parser", from_encoding=args[0] or None, exclude_encodings=[args[1]] if args[1] else None)
-    if any(x and (x in WIDE or is_wide(x)) for x in (args[0], s.declared_html_encoding, s.original_encoding)):
-        return None
     return f"{s.original_encoding or '-'} {s.declared_html_encoding or '-'} {str(s.contains_replacement_characters).lower()} {s}"
 
 

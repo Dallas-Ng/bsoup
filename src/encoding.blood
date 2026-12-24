@@ -1,10 +1,21 @@
 namespace bsoup
 
-/// A charset that Python can read and this package can't, such as `shift_jis`. Decode the bytes
+/// A charset that Python can read and this package can't, such as `utf-7`. Decode the bytes
 /// yourself and call `Soup.parse`, or list the name in `ByteOptions.exclude` to move on to the
 /// next guess.
 @derive(Eq, Show)
 pub struct UnsupportedEncoding { pub name: str }
+
+/// What to write for a curly quote, or anything else that Windows-1252 has in bytes 128 to 159.
+@derive(Copy, Eq, Show)
+pub enum SmartQuotes {
+    /// Something like it: `"`, `...`, `(TM)`.
+    Ascii
+    /// A numeric reference: `&#x201C;`.
+    Xml
+    /// A named entity: `&ldquo;`.
+    Html
+}
 
 /// How to work out what encoding some bytes are in.
 pub struct ByteOptions {
@@ -12,6 +23,9 @@ pub struct ByteOptions {
     pub from_encoding: Option<str> = .None
     /// Encodings not to try.
     pub exclude: Vec<str> = []
+    /// What to turn curly quotes into, in Windows-1252, ISO-8859-1 or ISO-8859-2. They stay as they are
+    /// when this is `None`.
+    pub smart_quotes_to: Option<SmartQuotes> = .None
     pub parse: ParseOptions = ParseOptions {}
 }
 
@@ -28,8 +42,8 @@ pub struct DecodedText {
 
 /// Parses bytes: `BeautifulSoup(data, "html.parser")`.
 pub fn Soup.from_bytes(data: [u8], move options: ByteOptions) -> Soup fails { ParseError, UnsupportedEncoding } {
-    let ByteOptions { from_encoding, exclude, parse } = move options
-    let d = decode_markup(data, from_encoding, exclude)?
+    let ByteOptions { from_encoding, exclude, smart_quotes_to, parse } = move options
+    let d = decode_bytes(data, from_encoding, exclude, smart_quotes_to)?
     let s = Soup.parse_with(d.text, move parse)?
     s.encoding = .Some(d.encoding.clone())
     s.declared = d.declared.clone()
@@ -41,6 +55,10 @@ pub fn Soup.from_bytes(data: [u8], move options: ByteOptions) -> Soup fails { Pa
 /// order mark, the encoding the document declares, UTF-8 and then Windows-1252, and takes the
 /// first that reads every byte. When none does, it takes the first and replaces what it can't read.
 pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) -> DecodedText fails { UnsupportedEncoding } {
+    decode_bytes(data, from_encoding, exclude, .None)?
+}
+
+priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, smart: Option<SmartQuotes>) -> DecodedText fails { UnsupportedEncoding } {
     let (skip, sniffed) = byte_order_mark(data)
     let body = data[skip..data.len()]
     let declared = declared_encoding(body)
@@ -61,7 +79,9 @@ pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) 
                 continue
             }
             if id == 255 { fail UnsupportedEncoding { name: codec } }
-            if decode_with(body, id, lossy) is .Some(text) {
+            let curly = one_of(codec, ["windows-1252", "iso-8859-1", "iso-8859-2"])
+            let text = if curly && smart is .Some(how) { decode_with(straighten(body, how), id, lossy) } else { decode_with(body, id, lossy) }
+            if text is .Some(text) {
                 // Python takes no text for a failure, so it says that it replaced something.
                 let replaced = lossy || text.is_empty()
                 return DecodedText { text, encoding: codec, declared: if reached { declared.clone() } else { .None }, replaced }
@@ -70,6 +90,25 @@ pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) 
     }
     // Only when every guess is excluded.
     DecodedText { text: std.text.from_utf8_lossy(body), encoding: "utf-8", declared, replaced: true }
+}
+
+/// `data` with ASCII for bytes 128 to 159.
+priv fn straighten(data: [u8], how: SmartQuotes) -> Vec<u8> {
+    let (all, starts): (str, [u32]) = match how {
+        .Ascii => (SMART_ASCII, SMART_ASCII_AT)
+        .Xml => (SMART_XML, SMART_XML_AT)
+        .Html => (SMART_HTML, SMART_HTML_AT)
+    }
+    let out = new_sink(data.len() + data.len() / 8)
+    for b in data {
+        if b >= 0x80 && b < 0xa0 {
+            let k = (b - 0x80).to_u64()
+            put_long(mut out, all, starts[k].to_u64(), starts[k + 1].to_u64())
+        } else {
+            put_byte(mut out, b)
+        }
+    }
+    finish_bytes(move out)
 }
 
 priv fn excluded(exclude: Vec<str>, name: str) -> bool {
@@ -247,6 +286,7 @@ priv fn decode_with(d: [u8], id: u8, lossy: bool) -> Option<str> {
     }
     if id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE { return decode_utf16(d, id, lossy) }
     if id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE { return decode_utf32(d, id, lossy) }
+    if id >= GB2312 { return decode_cjk(d, id, lossy) }
     let out = new_sink(d.len() + d.len() / 8)
     let row = id.to_u64() * 128
     let i: u64 = 0
@@ -374,13 +414,13 @@ priv fn decode_utf32(d: [u8], id: u8, lossy: bool) -> Option<str> {
 /// `n` as markup in `encoding`, which a `<meta charset>` will then name. A character the encoding
 /// doesn't have becomes a numeric reference.
 pub fn Soup.encode(s: Soup, n: Node, encoding: str, move options: DecodeOptions) -> Vec<u8> fails { UnsupportedEncoding } {
-    let (_, found) = find_codec(lower(encoding))
-    let id = found ?? 255
+    // Beautiful Soup's own names are only for reading.
+    let id = codec_id(lower(encoding)) ?? 255
     if id == 255 { fail UnsupportedEncoding { name: encoding.clone() } }
     options.encoding = .Some(encoding.clone())
     let out = write_tree(s, n.at, options, true)
-    // Every other charset here has ASCII as it is, so those bytes are the answer already.
-    let wide = id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE || id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE
+    // Every other charset has ASCII as it is, so those bytes are the answer already.
+    let wide = id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE || id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE || !keeps_ascii(id)
     if id == UTF_8 || (id != UTF_8_SIG && !wide && std.bytes.find_non_ascii(out.data, 0, out.len) == out.len) {
         return finish_bytes(move out)
     }
@@ -398,6 +438,7 @@ priv fn encode_with(text: str, id: u8) -> Vec<u8> {
     }
     if id == UTF_16 || id == UTF_16_LE || id == UTF_16_BE { return encode_utf16(text, id) }
     if id == UTF_32 || id == UTF_32_LE || id == UTF_32_BE { return encode_utf32(text, id) }
+    if id >= GB2312 { return encode_cjk(text, id) }
     let out = new_sink(d.len() + d.len() / 8)
     // The charset's characters by their lowest eight bits: the first place with each, counting from 1, and
     // then the next with the same.
@@ -423,13 +464,18 @@ priv fn encode_with(text: str, id: u8) -> Vec<u8> {
         if k != 0 && c != 0xffff {
             put_byte(mut out, (k + 127).to_u8())
         } else {
-            put_packed(mut out, 0x2326, 2)
-            let room: [u8] = out.data.slice_mut(out.len, out.len + STEP)
-            out.len += std.text.write_decimal(mut room, 0, c.to_u64())
-            put_byte(mut out, ';')
+            put_reference(mut out, c)
         }
     }
     finish_bytes(move out)
+}
+
+/// Adds `c` as a numeric reference, where there is room for a step.
+priv fn put_reference(mut out: Sink, c: u32) {
+    put_packed(mut out, 0x2326, 2)
+    let room: [u8] = out.data.slice_mut(out.len, out.len + STEP)
+    out.len += std.text.write_decimal(mut room, 0, c.to_u64())
+    put_byte(mut out, ';')
 }
 
 priv fn encode_utf16(text: str, id: u8) -> Vec<u8> {

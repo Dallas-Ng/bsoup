@@ -17,13 +17,13 @@ from bench import NAMES, SHARED, STEPS, cell, ms, shared_table, steps_table, sum
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
-# Said under the generated page's chart, where someone might quote its first row.
-CAUTION = """
-> [!IMPORTANT]
+# Said above the generated page's chart, where someone might quote its first row.
+CAUTION = """> [!IMPORTANT]
 > Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
 > the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
 > with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
 > count instead. On an ordinary page, expect the gain in the first chart.
+
 """
 
 
@@ -38,9 +38,16 @@ def put(path, *texts):
     file.write_text(new)
 
 
+def name_of(result):
+    return "The generated page" if result["page"] == MADE else "Wikipedia's article on World War II"
+
+
+def size_of(result):
+    return f"{result['bytes'] / 1e6:.1f} MB and {result['answers']['bsoup']['parse']:,} nodes"
+
+
 def title(result):
-    name = "The generated page" if result["page"] == MADE else "Wikipedia's article on World War II"
-    return f"{name}, {result['bytes'] / 1e6:.1f} MB and {result['answers']['bsoup']['parse']:,} nodes"
+    return f"{name_of(result)}, {size_of(result)}"
 
 
 def named(facts, machine):
@@ -102,7 +109,7 @@ def steps_plot(result):
     steps = [s for s in STEPS if result["answers"]["bsoup"][s]]
     low = math.floor(math.log10(min(ours[s] for s in steps) / 1e6))
     high = math.ceil(math.log10(max(theirs[s] for s in steps) / 1e6))
-    row, gap, name_w, axis_w, than_w, top = 34, 20, 110, 720, 130, 84
+    row, gap, name_w, axis_w, than_w, top = 34, 20, 110, 720, 130, 100
     width, bottom = 2 * gap + name_w + axis_w + than_w, top + row * len(steps)
 
     def at(ns):
@@ -136,9 +143,9 @@ def plot(result):
         # Bytes to megabytes is the same division as nanoseconds to milliseconds.
         every[e]["memory"] = min(runs), peak[e] * 1e6, max(runs)
     steps = [s for s in SHARED if result["answers"]["bsoup"][s]] + ["memory"]
-    row, name_w, axis_w, value_w, gap, top = 22, 158, 250, 62, 20, 58
-    panel_w, panel_h = name_w + axis_w + value_w, 58 + row * len(every) + 34
-    height = top + panel_h * math.ceil(len(steps) / 2)
+    row, name_w, axis_w, value_w, gap, top = 22, 158, 250, 62, 36, 76
+    panel_w, panel_h = name_w + axis_w + value_w, 62 + row * len(every) + 48
+    height = top + panel_h * math.ceil(len(steps) / 2) - 44
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {2 * panel_w + 3 * gap} {height}" font-family="system-ui, sans-serif" font-size="13" role="img">',
            f"<title>{title(result)}: the fastest, median and slowest attempt of each library</title>",
            STYLE,
@@ -153,15 +160,15 @@ def plot(result):
         def at(ns):
             return x0 + name_w + (math.log10(ns / 1e6) - low) / (high - low) * axis_w
         out.append(f'<text class="step" x="{x0}" y="{y0 + 16}">{"memory, MB" if s == "memory" else s}</text>')
-        bottom = y0 + 34 + row * len(found)
+        bottom = y0 + 40 + row * len(found)
         for d in range(low, high + 1):
             x = at(10.0 ** (d + 6))
-            out.append(f'<path class="rule" d="M{x:.1f} {y0 + 30}V{bottom}"/>')
+            out.append(f'<path class="rule" d="M{x:.1f} {y0 + 36}V{bottom}"/>')
             # Room for every other label when there are many.
             if high - low <= 4 or (high - d) % 2 == 0:
                 out.append(f'<text class="soft" font-size="11" text-anchor="middle" x="{x:.1f}" y="{bottom + 16}">{10.0 ** d:,.{max(0, -d)}f}</text>')
         for j, (e, least, median, most) in enumerate(found):
-            y = y0 + 45 + j * row
+            y = y0 + 51 + j * row
             name = SHORT[e][0]
             value = f"{median / 1e6:,.0f}" if s == "memory" else cell(result, middle, e, s)
             out.append(f'<g{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><text x="{x0}" y="{y + 4}">{name}</text>'
@@ -292,16 +299,22 @@ def main():
     (ROOT / "tools/bench/results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
     made = next(r for r in data["results"] if r["page"] == MADE)
     real = next(r for r in data["results"] if r["page"] != MADE)
-    results = (f"Milliseconds, the median of {len(real['ns']['bsoup'])} runs. Lower is better. `*` marks a different answer from Beautiful Soup's,\n"
-               "because the library builds another tree or has other rules for text.\n")
+    results = f"""Every time is in milliseconds, the median of {len(real['ns']['bsoup'])} runs. Lower is better.
+
+- `*` marks a different answer from Beautiful Soup's, because the library builds another tree or has other
+  rules for text.
+- `-` means that the library has no call for the step, or doesn't take that selector.
+- "Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
+"""
     every = ""
     for r, name, note in [(real, "real", ""), (made, "generated", CAUTION)]:
         (ROOT / f"docs/images/benchmark-{name}-steps.svg").write_text(steps_plot(r))
         (ROOT / f"docs/images/benchmark-{name}.svg").write_text(plot(r))
-        results += (f"\n### {title(r)}\n\n"
+        results += (f"\n### {name_of(r)}\n\n{size_of(r)}.\n\n"
+                    f"#### Against Beautiful Soup\n\n{note}"
                     f"![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-{name}-steps.svg)\n\n"
-                    f"{folded('The same figures as a table, with Beautiful Soup on lxml too', steps_table(r))}{note}\n"
-                    "Every library, on the steps they share:\n\n"
+                    f"{folded('The same figures as a table, with Beautiful Soup on lxml too', steps_table(r))}\n"
+                    "#### Against every library\n\nOnly the steps that they share.\n\n"
                     f"![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-{name}.svg)\n\n"
                     f"{folded('The medians as a table', shared_table(r))}")
         every += "\n" + folded(title(r), attempts_table(r))

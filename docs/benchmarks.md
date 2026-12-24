@@ -17,10 +17,18 @@ figures as a guide to scale, not as a race.
 ## Results
 
 <!-- figures: written by tools/publish_bench.py -->
-Milliseconds, the median of 10 runs. Lower is better. `*` marks a different answer from Beautiful Soup's,
-because the library builds another tree or has other rules for text.
+Every time is in milliseconds, the median of 10 runs. Lower is better.
 
-### Wikipedia's article on World War II, 2.1 MB and 32,698 nodes
+- `*` marks a different answer from Beautiful Soup's, because the library builds another tree or has other
+  rules for text.
+- `-` means that the library has no call for the step, or doesn't take that selector.
+- "Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
+
+### Wikipedia's article on World War II
+
+2.1 MB and 32,698 nodes.
+
+#### Against Beautiful Soup
 
 ![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-real-steps.svg)
 
@@ -41,7 +49,9 @@ because the library builds another tree or has other rules for text.
 
 </details>
 
-Every library, on the steps they share:
+#### Against every library
+
+Only the steps that they share.
 
 ![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-real.svg)
 
@@ -63,7 +73,17 @@ Every library, on the steps they share:
 
 </details>
 
-### The generated page, 50.0 MB and 2,572,001 nodes
+### The generated page
+
+50.0 MB and 2,572,001 nodes.
+
+#### Against Beautiful Soup
+
+> [!IMPORTANT]
+> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
+> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
+> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
+> count instead. On an ordinary page, expect the gain in the first chart.
 
 ![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-generated-steps.svg)
 
@@ -88,13 +108,9 @@ Every library, on the steps they share:
 
 </details>
 
-> [!IMPORTANT]
-> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
-> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
-> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
-> count instead. On an ordinary page, expect the gain in the first chart.
+#### Against every library
 
-Every library, on the steps they share:
+Only the steps that they share.
 
 ![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-generated.svg)
 
@@ -116,9 +132,6 @@ Every library, on the steps they share:
 
 </details>
 <!-- /figures -->
-
-In the tables, "largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
-A dash means that the library has no call for the step, or doesn't take that selector.
 
 ## What each step does
 
@@ -156,7 +169,7 @@ A step that finds nothing on a page is left out of its tables.
 
 ## How it is kept fair
 
-**The work is the same**
+### The work is the same
 
 - bsoup and Beautiful Soup with `html.parser` have to give the same number of nodes, matches and bytes at
   every step, and exactly the same text and HTML, or the script stops without printing a figure.
@@ -167,7 +180,7 @@ A step that finds nothing on a page is left out of its tables.
 - bsoup is built with `--release --lto full --opt 3`, and the Rust library with its release profile,
   `lto = true` and one codegen unit.
 
-**The timing is the same**
+### The timing is the same
 
 - Each run is a new process, and the library that goes first changes from run to run.
 - Every library warms up for two seconds on a small page, so Java and JavaScript are timed after their
@@ -181,7 +194,9 @@ A step that finds nothing on a page is left out of its tables.
 ## Every attempt
 
 The results above are medians, because a few slow attempts, mostly in Java, pull an average up. These tables
-have the fastest, average and slowest of all the attempts. [results.json](../tools/bench/results.json) has each one.
+have the fastest, average and slowest of all the attempts.
+
+[results.json](../tools/bench/results.json) has each one.
 
 <!-- figures: written by tools/publish_bench.py -->
 

@@ -125,16 +125,22 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .flow .in i { background: linear-gradient(90deg, #eceef11f 1px, transparent 1px) 0 0 / 25% 100%, #eceef114; border: solid #8b919c; border-width: 0 1px }
 .flow .in:last-child i { border-bottom-width: 1px }
 
+.spread { margin-top: 20px; border-top: 1px solid var(--line); color: var(--soft) } .spread p { font-size: 15px; margin-bottom: 16px }
+.spread summary { display: flex; align-items: center; gap: 10px; min-height: 52px; color: var(--ink); font-weight: 600; cursor: pointer; list-style: none } .spread summary::-webkit-details-marker { display: none }
+.spread summary::before { content: ""; width: 8px; height: 8px; margin: 0 3px; border: solid var(--red); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate .16s var(--out) } .spread[open] summary::before { rotate: 45deg }
+.range { list-style: none; margin: 0; padding: 0 } .range li { display: grid; grid-template-columns: 196px minmax(0, 1fr) repeat(3, 58px); align-items: center; height: 32px; color: var(--ink) } .range .us { font-weight: 700 }
+.range .n { text-align: right; font-size: 15px } .range .head { color: var(--soft) }
+.track { position: relative; align-self: stretch; background: var(--grid) } .track::before, .track::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; background: var(--edge) }
+.track::before { left: var(--a); width: max(2px, var(--z) - var(--a)); height: 4px; border-radius: 2px } .track::after { left: var(--m); width: 10px; height: 10px; border-radius: 50%; translate: -50% -50%; background: var(--ink) } .us .track::before, .us .track::after { background: var(--mark) }
+.axis { position: relative; height: 20px } .axis i { position: absolute; translate: -50%; font-style: normal; font-size: 13px; line-height: 20px; white-space: nowrap }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .chart { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
 .lib { display: grid; grid-template-columns: 196px minmax(0, 1fr) 104px; gap: 16px; align-items: center; min-height: 42px }
 .who { font-weight: 550; line-height: 1.25 } .who a { padding-block: 4px } .who a:not(:hover) { text-decoration-color: var(--edge) } .who i { display: block; font-style: normal; font-weight: 400; font-size: 14px; color: var(--soft) }
-/* The bar is the median, and its faint end goes on to the slowest attempt. */
-.bar-of { --full: (100% - 88px); position: relative; display: flex; flex-wrap: wrap; align-items: center; white-space: nowrap }
-.bar-of::after { content: ""; position: absolute; top: 0; height: 22px; left: max(3px, calc(var(--full) * var(--of))); width: calc(var(--full) * (var(--high) - var(--of))); background: #4a4f59; opacity: .5 }
-.bar-of small { flex-basis: 100%; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--soft) } .bar-of small strong { margin-right: 8px; font-weight: 550; color: var(--ink) }
+.bar-of { --full: (100% - 88px); display: flex; align-items: center; white-space: nowrap }
 .bar-of::before { content: ""; height: 22px; flex: 0 0 auto; width: calc(var(--full) * var(--of)); min-width: 3px; background: #4a4f59 }
-.bar-of > b { font-weight: 550; line-height: 22px; margin-left: calc(var(--full) * max(0, var(--high) - var(--of)) + 10px) } .than { color: var(--soft); font-size: 15px; text-align: right }
-.us .bar-of::before, .us .bar-of::after { background: var(--mark) } .us .who, .us .bar-of > b { font-weight: 750 } .them .bar-of::before, .them .bar-of::after { background: var(--soft) }
+.bar-of > b { font-weight: 550; line-height: 22px; margin-left: 10px } .than { color: var(--soft); font-size: 15px; text-align: right }
+.us .bar-of::before { background: var(--mark) } .us .who, .us .bar-of > b { font-weight: 750 } .them .bar-of::before { background: var(--soft) }
 
 .fix { display: grid; grid-template-columns: 172px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line) }
 .fix:last-child { border-bottom: 1px solid var(--line) } .fix.head { border: 0; padding: 0 0 12px; color: var(--soft); font-size: 15px }
@@ -193,6 +199,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
   .copy pre { padding: 14px 16px 64px } .copy button { top: auto; bottom: 11px }
   .button, .copy button, .more button { padding-inline: 22px } .chips button { min-height: 44px; padding-inline: 18px } nav .star { padding-inline: 18px } .trip .button { padding-inline: 16px }
   .field { padding-right: 162px }
+  .range li { grid-template-columns: minmax(0, 1fr) repeat(3, 52px); grid-template-rows: 26px 24px; height: 58px; align-content: start } .range .track, .range .axis { grid-area: 2 / 1 / 3 / -1; align-self: stretch } .range .head { height: 50px } .range .n { font-size: 14px }
   @media (max-width: 374px) { .trip .far { display: none } }
   .ask, .facts { grid-template-columns: minmax(0, 1fr) } .press { flex-direction: column; align-items: stretch } .press p { min-height: 2.8em }
   .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 48px !important } .flow .zoom span { grid-row: 2; padding: 8px 0 2px } .flow .in { padding: 0 0 6px !important } .flow .in i { height: 28px !important; border-width: 1px }
@@ -213,9 +220,9 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
   /* The bars race once: each grows for as long as that library takes, slowed down. After that they are
      only for reading, so the figures don't wait. */
   .chart .bar-of::before { transform-origin: 0 50% }
-  .chart.wait .bar-of::before { transform: scaleX(0) } .chart.wait .bar-of > b, .chart.wait .bar-of::after { opacity: 0 }
+  .chart.wait .bar-of::before { transform: scaleX(0) } .chart.wait .bar-of > b { opacity: 0 }
   .chart.play .bar-of::before { animation: grow calc(var(--of) * 1.2s) linear backwards }
-  .chart.play .bar-of > b, .chart.play .bar-of::after { animation: show .2s var(--out) calc(var(--of) * 1.2s) backwards }
+  .chart.play .bar-of > b { animation: show .2s var(--out) calc(var(--of) * 1.2s) backwards }
   .chart.again .bar-of::before { animation: grow .3s var(--out) backwards }
   /* A scrape plays back in the order it happened. */
   .flow.play i::before { transform-origin: 0 50%; animation: grow var(--for) linear var(--at) backwards }
@@ -316,7 +323,7 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
       <h2>135 times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same 2.1 MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
-      <p>Each bar is the median of 10 runs. Its faint end goes on to the slowest attempt.</p>
+      <p>Each bar is the median of 10 runs.</p>
       <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>
@@ -328,59 +335,127 @@ blood pkg add github:Dallas-Ng/bsoup@v0.1.0</code></pre><button type="button">Co
       </div>
       <div role="tabpanel" id="p-parse" aria-labelledby="t-parse">
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0074;--high:0.0093"><b>1.4 ms</b><small>min <strong>1.36</strong> avg <strong>1.39</strong> max <strong>1.72</strong></small></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0328;--high:0.0352"><b>6 ms</b><small>min <strong>5.94</strong> avg <strong>6.07</strong> max <strong>6.49</strong></small></span><span class="than">4.4x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0448;--high:0.1319"><b>8.2 ms</b><small>min <strong>7.96</strong> avg <strong>9.53</strong> max <strong>24.3</strong></small></span><span class="than">6.0x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0817;--high:0.0860"><b>15 ms</b><small>min <strong>14.8</strong> avg <strong>15.1</strong> max <strong>15.8</strong></small></span><span class="than">11x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0869;--high:0.0896"><b>16 ms</b><small>min <strong>15.8</strong> avg <strong>16.0</strong> max <strong>16.5</strong></small></span><span class="than">12x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0958;--high:0.1090"><b>17.6 ms</b><small>min <strong>16.6</strong> avg <strong>17.6</strong> max <strong>20.1</strong></small></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1160;--high:0.1448"><b>21.4 ms</b><small>min <strong>18.9</strong> avg <strong>21.0</strong> max <strong>26.7</strong></small></span><span class="than">16x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.3013;--high:0.3614"><b>55.5 ms</b><small>min <strong>53.6</strong> avg <strong>57.1</strong> max <strong>66.5</strong></small></span><span class="than">41x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.7295;--high:0.7351"><b>134 ms</b><small>min <strong>133</strong> avg <strong>134</strong> max <strong>135</strong></small></span><span class="than">98x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000;--high:1.0069"><b>184 ms</b><small>min <strong>183</strong> avg <strong>184</strong> max <strong>185</strong></small></span><span class="than">135x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0074"><b>1.4 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0328"><b>6 ms</b></span><span class="than">4.4x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0448"><b>8.2 ms</b></span><span class="than">6.0x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0817"><b>15 ms</b></span><span class="than">11x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0869"><b>16 ms</b></span><span class="than">12x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0958"><b>17.6 ms</b></span><span class="than">13x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1160"><b>21.4 ms</b></span><span class="than">16x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.3013"><b>55.5 ms</b></span><span class="than">41x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.7295"><b>134 ms</b></span><span class="than">98x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>184 ms</b></span><span class="than">135x slower</span></li>
         </ol>
+        <details class="spread">
+          <summary>Fastest, average and slowest attempt</summary>
+          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
+          <ol class="range" style="--grid:linear-gradient(var(--line), var(--line)) 41.27% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 84.83% 0 / 1px 100% no-repeat">
+            <li class="head" aria-hidden="true"><span></span><span class="axis"><i style="left:41.27%">10</i><i style="left:84.83%">100 ms</i></span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
+            <li class="us"><span>bsoup</span><span class="track" style="--a:3.49%;--m:3.94%;--z:7.94%"></span><span class="n"><span class="sr">Fastest </span>1.36</span><span class="n"><span class="sr">average </span>1.39</span><span class="n"><span class="sr">slowest </span>1.72</span></li>
+            <li><span>selectolax</span><span class="track" style="--a:31.42%;--m:31.81%;--z:33.07%"></span><span class="n"><span class="sr">Fastest </span>5.94</span><span class="n"><span class="sr">average </span>6.07</span><span class="n"><span class="sr">slowest </span>6.49</span></li>
+            <li><span>jsoup</span><span class="track" style="--a:36.96%;--m:40.36%;--z:58.05%"></span><span class="n"><span class="sr">Fastest </span>7.96</span><span class="n"><span class="sr">average </span>9.53</span><span class="n"><span class="sr">slowest </span>24.3</span></li>
+            <li><span>scraper</span><span class="track" style="--a:48.72%;--m:49.01%;--z:49.97%"></span><span class="n"><span class="sr">Fastest </span>14.8</span><span class="n"><span class="sr">average </span>15.1</span><span class="n"><span class="sr">slowest </span>15.8</span></li>
+            <li><span>lxml</span><span class="track" style="--a:49.92%;--m:50.18%;--z:50.74%"></span><span class="n"><span class="sr">Fastest </span>15.8</span><span class="n"><span class="sr">average </span>16.0</span><span class="n"><span class="sr">slowest </span>16.5</span></li>
+            <li><span>goquery</span><span class="track" style="--a:50.89%;--m:52.01%;--z:54.45%"></span><span class="n"><span class="sr">Fastest </span>16.6</span><span class="n"><span class="sr">average </span>17.6</span><span class="n"><span class="sr">slowest </span>20.1</span></li>
+            <li><span>cheerio + htmlparser2</span><span class="track" style="--a:53.32%;--m:55.26%;--z:59.82%"></span><span class="n"><span class="sr">Fastest </span>18.9</span><span class="n"><span class="sr">average </span>21.0</span><span class="n"><span class="sr">slowest </span>26.7</span></li>
+            <li><span>cheerio + parse5</span><span class="track" style="--a:73.05%;--m:74.24%;--z:77.13%"></span><span class="n"><span class="sr">Fastest </span>53.6</span><span class="n"><span class="sr">average </span>57.1</span><span class="n"><span class="sr">slowest </span>66.5</span></li>
+            <li><span>Beautiful Soup + lxml</span><span class="track" style="--a:90.25%;--m:90.40%;--z:90.56%"></span><span class="n"><span class="sr">Fastest </span>133</span><span class="n"><span class="sr">average </span>134</span><span class="n"><span class="sr">slowest </span>135</span></li>
+            <li><span>Beautiful Soup</span><span class="track" style="--a:96.29%;--m:96.40%;--z:96.51%"></span><span class="n"><span class="sr">Fastest </span>183</span><span class="n"><span class="sr">average </span>184</span><span class="n"><span class="sr">slowest </span>185</span></li>
+          </ol>
+        </details>
       </div>
       <div role="tabpanel" id="p-select" aria-labelledby="t-select" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0009;--high:0.0013"><b>0.020 ms</b><small>min <strong>0.0197</strong> avg <strong>0.0203</strong> max <strong>0.0297</strong></small></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0103;--high:0.0202"><b>0.23 ms</b><small>min <strong>0.233</strong> avg <strong>0.245</strong> max <strong>0.461</strong></small></span><span class="than">12x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0195;--high:0.0316"><b>0.44 ms</b><small>min <strong>0.418</strong> avg <strong>0.455</strong> max <strong>0.719</strong></small></span><span class="than">22x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0252;--high:0.0292"><b>0.57 ms</b><small>min <strong>0.531</strong> avg <strong>0.577</strong> max <strong>0.663</strong></small></span><span class="than">29x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0408;--high:0.0798"><b>0.93 ms</b><small>min <strong>0.878</strong> avg <strong>1.04</strong> max <strong>1.81</strong></small></span><span class="than">46x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0771;--high:0.1030"><b>1.8 ms</b><small>min <strong>1.69</strong> avg <strong>1.78</strong> max <strong>2.34</strong></small></span><span class="than">88x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0821;--high:0.1475"><b>1.9 ms</b><small>min <strong>1.81</strong> avg <strong>1.94</strong> max <strong>3.36</strong></small></span><span class="than">93x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1112;--high:0.1280"><b>2.5 ms</b><small>min <strong>2.34</strong> avg <strong>2.53</strong> max <strong>2.91</strong></small></span><span class="than">126x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9916;--high:1.0482"><b>22.6 ms</b><small>min <strong>22.2</strong> avg <strong>22.7</strong> max <strong>23.8</strong></small></span><span class="than">1,128x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000;--high:1.0682"><b>22.7 ms</b><small>min <strong>22.2</strong> avg <strong>22.8</strong> max <strong>24.3</strong></small></span><span class="than">1,137x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0009"><b>0.020 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0103"><b>0.23 ms</b></span><span class="than">12x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0195"><b>0.44 ms</b></span><span class="than">22x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0252"><b>0.57 ms</b></span><span class="than">29x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0408"><b>0.93 ms</b></span><span class="than">46x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0771"><b>1.8 ms</b></span><span class="than">88x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0821"><b>1.9 ms</b></span><span class="than">93x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1112"><b>2.5 ms</b></span><span class="than">126x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9916"><b>22.6 ms</b></span><span class="than">1,128x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>22.7 ms</b></span><span class="than">1,137x slower</span></li>
         </ol>
+        <details class="spread">
+          <summary>Fastest, average and slowest attempt</summary>
+          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
+          <ol class="range" style="--grid:linear-gradient(var(--line), var(--line)) 24.16% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 54.92% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 85.68% 0 / 1px 100% no-repeat">
+            <li class="head" aria-hidden="true"><span></span><span class="axis"><i style="left:24.16%">0.1</i><i style="left:54.92%">1</i><i style="left:85.68%">10 ms</i></span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
+            <li class="us"><span>bsoup</span><span class="track" style="--a:2.46%;--m:2.86%;--z:7.94%"></span><span class="n"><span class="sr">Fastest </span>0.0197</span><span class="n"><span class="sr">average </span>0.0203</span><span class="n"><span class="sr">slowest </span>0.0297</span></li>
+            <li><span>scraper</span><span class="track" style="--a:35.46%;--m:36.14%;--z:44.56%"></span><span class="n"><span class="sr">Fastest </span>0.233</span><span class="n"><span class="sr">average </span>0.245</span><span class="n"><span class="sr">slowest </span>0.461</span></li>
+            <li><span>selectolax</span><span class="track" style="--a:43.26%;--m:44.40%;--z:50.52%"></span><span class="n"><span class="sr">Fastest </span>0.418</span><span class="n"><span class="sr">average </span>0.455</span><span class="n"><span class="sr">slowest </span>0.719</span></li>
+            <li><span>goquery</span><span class="track" style="--a:46.46%;--m:47.57%;--z:49.44%"></span><span class="n"><span class="sr">Fastest </span>0.531</span><span class="n"><span class="sr">average </span>0.577</span><span class="n"><span class="sr">slowest </span>0.663</span></li>
+            <li><span>jsoup</span><span class="track" style="--a:53.17%;--m:55.42%;--z:62.88%"></span><span class="n"><span class="sr">Fastest </span>0.878</span><span class="n"><span class="sr">average </span>1.04</span><span class="n"><span class="sr">slowest </span>1.81</span></li>
+            <li><span>cheerio + htmlparser2</span><span class="track" style="--a:61.93%;--m:62.64%;--z:66.29%"></span><span class="n"><span class="sr">Fastest </span>1.69</span><span class="n"><span class="sr">average </span>1.78</span><span class="n"><span class="sr">slowest </span>2.34</span></li>
+            <li><span>cheerio + parse5</span><span class="track" style="--a:62.85%;--m:63.76%;--z:71.09%"></span><span class="n"><span class="sr">Fastest </span>1.81</span><span class="n"><span class="sr">average </span>1.94</span><span class="n"><span class="sr">slowest </span>3.36</span></li>
+            <li><span>lxml</span><span class="track" style="--a:66.30%;--m:67.29%;--z:69.20%"></span><span class="n"><span class="sr">Fastest </span>2.34</span><span class="n"><span class="sr">average </span>2.53</span><span class="n"><span class="sr">slowest </span>2.91</span></li>
+            <li><span>Beautiful Soup + lxml</span><span class="track" style="--a:96.32%;--m:96.62%;--z:97.29%"></span><span class="n"><span class="sr">Fastest </span>22.2</span><span class="n"><span class="sr">average </span>22.7</span><span class="n"><span class="sr">slowest </span>23.8</span></li>
+            <li><span>Beautiful Soup</span><span class="track" style="--a:96.31%;--m:96.69%;--z:97.54%"></span><span class="n"><span class="sr">Fastest </span>22.2</span><span class="n"><span class="sr">average </span>22.8</span><span class="n"><span class="sr">slowest </span>24.3</span></li>
+          </ol>
+        </details>
       </div>
       <div role="tabpanel" id="p-print" aria-labelledby="t-print" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0092;--high:0.0119"><b>0.87 ms</b><small>min <strong>0.854</strong> avg <strong>0.886</strong> max <strong>1.13</strong></small></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0240;--high:0.0264"><b>2.3 ms</b><small>min <strong>2.24</strong> avg <strong>2.29</strong> max <strong>2.51</strong></small></span><span class="than">2.6x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0389;--high:0.0489"><b>3.7 ms</b><small>min <strong>3.50</strong> avg <strong>3.71</strong> max <strong>4.65</strong></small></span><span class="than">4.2x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0528;--high:0.0614"><b>5 ms</b><small>min <strong>4.89</strong> avg <strong>5.06</strong> max <strong>5.83</strong></small></span><span class="than">5.8x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0807;--high:0.2472"><b>7.7 ms</b><small>min <strong>7.28</strong> avg <strong>9.25</strong> max <strong>23.5</strong></small></span><span class="than">8.8x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0981;--high:0.2131"><b>9.3 ms</b><small>min <strong>8.96</strong> avg <strong>9.76</strong> max <strong>20.2</strong></small></span><span class="than">11x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1175;--high:0.1224"><b>11.2 ms</b><small>min <strong>11.0</strong> avg <strong>11.2</strong> max <strong>11.6</strong></small></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1198;--high:0.1357"><b>11.4 ms</b><small>min <strong>11.2</strong> avg <strong>11.5</strong> max <strong>12.9</strong></small></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9926;--high:1.0107"><b>94.3 ms</b><small>min <strong>93.2</strong> avg <strong>94.3</strong> max <strong>96.0</strong></small></span><span class="than">108x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000;--high:1.0170"><b>95 ms</b><small>min <strong>93.6</strong> avg <strong>95.0</strong> max <strong>96.6</strong></small></span><span class="than">109x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0092"><b>0.87 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0240"><b>2.3 ms</b></span><span class="than">2.6x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0389"><b>3.7 ms</b></span><span class="than">4.2x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0528"><b>5 ms</b></span><span class="than">5.8x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0807"><b>7.7 ms</b></span><span class="than">8.8x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0981"><b>9.3 ms</b></span><span class="than">11x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1175"><b>11.2 ms</b></span><span class="than">13x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1198"><b>11.4 ms</b></span><span class="than">13x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9926"><b>94.3 ms</b></span><span class="than">108x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>95 ms</b></span><span class="than">109x slower</span></li>
         </ol>
+        <details class="spread">
+          <summary>Fastest, average and slowest attempt</summary>
+          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
+          <ol class="range" style="--grid:linear-gradient(var(--line), var(--line)) 6.72% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 51.89% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 97.07% 0 / 1px 100% no-repeat">
+            <li class="head" aria-hidden="true"><span></span><span class="axis"><i style="left:6.72%">1</i><i style="left:51.89%">10</i><i style="left:97.07%">100 ms</i></span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
+            <li class="us"><span>bsoup</span><span class="track" style="--a:3.61%;--m:4.35%;--z:9.13%"></span><span class="n"><span class="sr">Fastest </span>0.854</span><span class="n"><span class="sr">average </span>0.886</span><span class="n"><span class="sr">slowest </span>1.13</span></li>
+            <li><span>scraper</span><span class="track" style="--a:22.52%;--m:22.96%;--z:24.77%"></span><span class="n"><span class="sr">Fastest </span>2.24</span><span class="n"><span class="sr">average </span>2.29</span><span class="n"><span class="sr">slowest </span>2.51</span></li>
+            <li><span>goquery</span><span class="track" style="--a:31.28%;--m:32.45%;--z:36.86%"></span><span class="n"><span class="sr">Fastest </span>3.50</span><span class="n"><span class="sr">average </span>3.71</span><span class="n"><span class="sr">slowest </span>4.65</span></li>
+            <li><span>selectolax</span><span class="track" style="--a:37.87%;--m:38.52%;--z:41.32%"></span><span class="n"><span class="sr">Fastest </span>4.89</span><span class="n"><span class="sr">average </span>5.06</span><span class="n"><span class="sr">slowest </span>5.83</span></li>
+            <li><span>jsoup</span><span class="track" style="--a:45.66%;--m:50.36%;--z:68.63%"></span><span class="n"><span class="sr">Fastest </span>7.28</span><span class="n"><span class="sr">average </span>9.25</span><span class="n"><span class="sr">slowest </span>23.5</span></li>
+            <li><span>cheerio + parse5</span><span class="track" style="--a:49.74%;--m:51.41%;--z:65.73%"></span><span class="n"><span class="sr">Fastest </span>8.96</span><span class="n"><span class="sr">average </span>9.76</span><span class="n"><span class="sr">slowest </span>20.2</span></li>
+            <li><span>lxml</span><span class="track" style="--a:53.77%;--m:54.11%;--z:54.85%"></span><span class="n"><span class="sr">Fastest </span>11.0</span><span class="n"><span class="sr">average </span>11.2</span><span class="n"><span class="sr">slowest </span>11.6</span></li>
+            <li><span>cheerio + htmlparser2</span><span class="track" style="--a:54.08%;--m:54.59%;--z:56.87%"></span><span class="n"><span class="sr">Fastest </span>11.2</span><span class="n"><span class="sr">average </span>11.5</span><span class="n"><span class="sr">slowest </span>12.9</span></li>
+            <li><span>Beautiful Soup + lxml</span><span class="track" style="--a:95.69%;--m:95.93%;--z:96.26%"></span><span class="n"><span class="sr">Fastest </span>93.2</span><span class="n"><span class="sr">average </span>94.3</span><span class="n"><span class="sr">slowest </span>96.0</span></li>
+            <li><span>Beautiful Soup</span><span class="track" style="--a:95.78%;--m:96.06%;--z:96.39%"></span><span class="n"><span class="sr">Fastest </span>93.6</span><span class="n"><span class="sr">average </span>95.0</span><span class="n"><span class="sr">slowest </span>96.6</span></li>
+          </ol>
+        </details>
       </div>
       <div role="tabpanel" id="p-memory" aria-labelledby="t-memory" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0464;--high:0.0464"><b>9.2 MB</b><small>min <strong>9.16</strong> avg <strong>9.18</strong> max <strong>9.19</strong></small></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0913;--high:0.0914"><b>18.1 MB</b><small><strong>18.1</strong> every time</small></span><span class="than">2.0x more</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.1272;--high:0.1276"><b>25.2 MB</b><small>min <strong>25.1</strong> avg <strong>25.2</strong> max <strong>25.3</strong></small></span><span class="than">2.7x more</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2545;--high:0.2545"><b>50.4 MB</b><small>min <strong>50.0</strong> avg <strong>50.3</strong> max <strong>50.4</strong></small></span><span class="than">5.5x more</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2559;--high:0.2559"><b>50.7 MB</b><small><strong>50.7</strong> every time</small></span><span class="than">5.5x more</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:0.3347;--high:0.3387"><b>66.3 MB</b><small>min <strong>65.9</strong> avg <strong>66.3</strong> max <strong>67.1</strong></small></span><span class="than">7.2x more</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.3472;--high:0.3472"><b>68.7 MB</b><small>min <strong>68.3</strong> avg <strong>68.7</strong> max <strong>68.7</strong></small></span><span class="than">7.5x more</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.4345;--high:0.4436"><b>86 MB</b><small>min <strong>85.2</strong> avg <strong>86.3</strong> max <strong>87.8</strong></small></span><span class="than">9.4x more</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.5648;--high:0.5667"><b>112 MB</b><small><strong>112</strong> every time</small></span><span class="than">12x more</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:1.0000;--high:1.0019"><b>198 MB</b><small>min <strong>197</strong> avg <strong>198</strong> max <strong>198</strong></small></span><span class="than">22x more</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0464"><b>9.2 MB</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0913"><b>18.1 MB</b></span><span class="than">2.0x more</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.1272"><b>25.2 MB</b></span><span class="than">2.7x more</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2545"><b>50.4 MB</b></span><span class="than">5.5x more</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2559"><b>50.7 MB</b></span><span class="than">5.5x more</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:0.3347"><b>66.3 MB</b></span><span class="than">7.2x more</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.3472"><b>68.7 MB</b></span><span class="than">7.5x more</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.4345"><b>86 MB</b></span><span class="than">9.4x more</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.5648"><b>112 MB</b></span><span class="than">12x more</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:1.0000"><b>198 MB</b></span><span class="than">22x more</span></li>
         </ol>
+        <details class="spread">
+          <summary>Least, average and most in any run</summary>
+          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
+          <ol class="range" style="--grid:linear-gradient(var(--line), var(--line)) 7.90% 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 74.76% 0 / 1px 100% no-repeat">
+            <li class="head" aria-hidden="true"><span></span><span class="axis"><i style="left:7.90%">10</i><i style="left:74.76%">100 MB</i></span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
+            <li class="us"><span>bsoup</span><span class="track" style="--a:5.35%;--m:5.42%;--z:5.45%"></span><span class="n"><span class="sr">Least </span>9.16</span><span class="n"><span class="sr">average </span>9.18</span><span class="n"><span class="sr">most </span>9.19</span></li>
+            <li><span>scraper</span><span class="track" style="--a:25.08%;--m:25.09%;--z:25.11%"></span><span class="n"><span class="sr">Least </span>18.1</span><span class="n"><span class="sr">average </span>18.1</span><span class="n"><span class="sr">most </span>18.1</span></li>
+            <li><span>goquery</span><span class="track" style="--a:34.62%;--m:34.73%;--z:34.81%"></span><span class="n"><span class="sr">Least </span>25.1</span><span class="n"><span class="sr">average </span>25.2</span><span class="n"><span class="sr">most </span>25.3</span></li>
+            <li><span>selectolax</span><span class="track" style="--a:54.62%;--m:54.81%;--z:54.86%"></span><span class="n"><span class="sr">Least </span>50.0</span><span class="n"><span class="sr">average </span>50.3</span><span class="n"><span class="sr">most </span>50.4</span></li>
+            <li><span>lxml</span><span class="track" style="--a:55.01%;--m:55.01%;--z:55.01%"></span><span class="n"><span class="sr">Least </span>50.7</span><span class="n"><span class="sr">average </span>50.7</span><span class="n"><span class="sr">most </span>50.7</span></li>
+            <li><span>Beautiful Soup</span><span class="track" style="--a:62.64%;--m:62.84%;--z:63.16%"></span><span class="n"><span class="sr">Least </span>65.9</span><span class="n"><span class="sr">average </span>66.3</span><span class="n"><span class="sr">most </span>67.1</span></li>
+            <li><span>Beautiful Soup + lxml</span><span class="track" style="--a:63.69%;--m:63.86%;--z:63.88%"></span><span class="n"><span class="sr">Least </span>68.3</span><span class="n"><span class="sr">average </span>68.7</span><span class="n"><span class="sr">most </span>68.7</span></li>
+            <li><span>jsoup</span><span class="track" style="--a:70.10%;--m:70.48%;--z:70.99%"></span><span class="n"><span class="sr">Least </span>85.2</span><span class="n"><span class="sr">average </span>86.3</span><span class="n"><span class="sr">most </span>87.8</span></li>
+            <li><span>cheerio + htmlparser2</span><span class="track" style="--a:77.95%;--m:78.02%;--z:78.10%"></span><span class="n"><span class="sr">Least </span>112</span><span class="n"><span class="sr">average </span>112</span><span class="n"><span class="sr">most </span>112</span></li>
+            <li><span>cheerio + parse5</span><span class="track" style="--a:94.51%;--m:94.59%;--z:94.65%"></span><span class="n"><span class="sr">Least </span>197</span><span class="n"><span class="sr">average </span>198</span><span class="n"><span class="sr">most </span>198</span></li>
+          </ol>
+        </details>
       </div>
     </div>
 <!-- /figures -->

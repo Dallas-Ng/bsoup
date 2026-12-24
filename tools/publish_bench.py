@@ -153,22 +153,45 @@ def against(theirs, ours, more, less):
     return "about the same" if ratio < 1.05 else f"{ratio:,.{0 if ratio >= 10 else 1}f}x {more if theirs > ours else less}"
 
 
-def chart(figures, spans, unit, more, less):
-    """A bar for each library, best first, with a faint end that goes on to its highest attempt."""
+def chart(figures, unit, more, less):
+    """A bar for each library, best first."""
     most = max(figures.values())
-    scale = 1 if unit == "MB" else 1e6
     rows = ""
     for e in sorted(figures, key=figures.get):
         name, language = SHORT[e]
         kind = {"bsoup": " us", "html.parser": " them"}.get(e, "")
         words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
         value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
-        top = spans[e][2]
-        low, mean, high = (fine(n / scale) for n in spans[e])
-        span = f"<strong>{mean}</strong> every time" if low == high else f"min <strong>{low}</strong> avg <strong>{mean}</strong> max <strong>{high}</strong>"
         rows += (f'          <li class="lib{kind}"><span class="who">{linked(name)} <i>{linked(language)}</i></span>'
-                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f};--high:{top / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b><small>{span}</small></span><span class="than">{words}</span></li>\n')
+                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
     return f'        <ol class="chart">\n{rows}        </ol>\n'
+
+
+def ranges(spans, unit):
+    """From the lowest attempt to the highest, with a dot at the average. In steps of ten times, or the shortest wouldn't show."""
+    low = math.log10(min(s[0] for s in spans.values())) - 0.08
+    high = math.log10(max(s[2] for s in spans.values())) + 0.08
+
+    def at(n):
+        return f"{(math.log10(n) - low) / (high - low) * 100:.2f}%"
+    marks = [10.0 ** d for d in range(math.ceil(low), math.floor(high) + 1)]
+    grid = ", ".join(f"linear-gradient(var(--line), var(--line)) {at(m)} 0 / 1px 100% no-repeat" for m in marks)
+    axis = "".join(f'<i style="left:{at(m)}">{m:,.{max(0, -round(math.log10(m)))}f}{f" {unit}" if m == marks[-1] else ""}</i>' for m in marks)
+    rows = ""
+    for e in sorted(spans, key=lambda e: spans[e][1]):
+        least, average, most = spans[e]
+        rows += (f'            <li{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><span>{SHORT[e][0]}</span>'
+                 f'<span class="track" style="--a:{at(least)};--m:{at(average)};--z:{at(most)}"></span>'
+                 + "".join(f'<span class="n"><span class="sr">{word} </span>{fine(n)}</span>' for word, n in [("Fastest" if unit == "ms" else "Least", least), ("average", average), ("slowest" if unit == "ms" else "most", most)])
+                 + "</li>\n")
+    return f'''        <details class="spread">
+          <summary>{"Fastest, average and slowest attempt" if unit == "ms" else "Least, average and most in any run"}</summary>
+          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
+          <ol class="range" style="--grid:{grid}">
+            <li class="head" aria-hidden="true"><span></span><span class="axis">{axis}</span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
+{rows}          </ol>
+        </details>
+'''
 
 
 def page(real):
@@ -183,12 +206,12 @@ def page(real):
         off = "" if k == 0 else ' tabindex="-1"'
         tabs += f'        <button type="button" role="tab" id="t-{job}" aria-controls="p-{job}" aria-selected="{str(k == 0).lower()}"{off}><span>{name}</span></button>\n'
         panels += (f'      <div role="tabpanel" id="p-{job}" aria-labelledby="t-{job}"{"" if k == 0 else " hidden"}>\n'
-                   + (chart(figures, peaks, "MB", "more", "less") if job == "memory" else chart(figures, {e: v[job][:3] for e, v in every.items()}, "ms", "slower", "faster")) + "      </div>\n")
+                   + (chart(figures, "MB", "more", "less") + ranges(peaks, "MB") if job == "memory" else chart(figures, "ms", "slower", "faster") + ranges({e: [n / 1e6 for n in v[job][:3]] for e, v in every.items()}, "ms")) + "      </div>\n")
     return f'''    <div class="about stay">
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
-      <p>Each bar is the median of {len(real['ns']['bsoup'])} runs. Its faint end goes on to the slowest attempt.</p>
+      <p>Each bar is the median of {len(real['ns']['bsoup'])} runs.</p>
       <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>

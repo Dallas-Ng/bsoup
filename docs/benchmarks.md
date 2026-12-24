@@ -22,6 +22,11 @@ because the library builds another tree or has other rules for text.
 
 ### Wikipedia's article on World War II, 2.1 MB and 32,698 nodes
 
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-real-steps.svg)
+
+<details>
+<summary>The same figures as a table, with Beautiful Soup on lxml too</summary>
+
 | Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
 | --- | ---: | ---: | ---: | ---: |
 | `parse` | 1.4 | 184 | 134* | 135x faster |
@@ -34,7 +39,14 @@ because the library builds another tree or has other rules for text.
 | `prettify` | 0.97 | 107 | 107* | 110x faster |
 | Memory to parse it, MB | 9 | 66 | 69 | 7.2x less |
 
+</details>
+
 Every library, on the steps they share:
+
+![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-real.svg)
+
+<details>
+<summary>The medians as a table</summary>
 
 | Library | Written in | `parse` | `find_all` | `select` | `links` | `text` | `print` | Memory, MB | Largest spread |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -49,7 +61,14 @@ Every library, on the steps they share:
 | cheerio (parse5) | JavaScript | 55.5* | 1.7 | 1.9 | 3.6* | 1.9* | 9.3* | 198 | 9% |
 | cheerio (htmlparser2) | JavaScript | 21.4 | 1.5 | 1.8 | 3.3* | 1.4* | 11.4* | 112 | 6% |
 
+</details>
+
 ### The generated page, 50.0 MB and 2,572,001 nodes
+
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-generated-steps.svg)
+
+<details>
+<summary>The same figures as a table, with Beautiful Soup on lxml too</summary>
 
 | Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
 | --- | ---: | ---: | ---: | ---: |
@@ -67,13 +86,20 @@ Every library, on the steps they share:
 | `prettify` | 39.4 | 5,546 | 5,538* | 141x faster |
 | Memory to parse it, MB | 212 | 1,828 | 1,772 | 8.6x less |
 
+</details>
+
 > [!IMPORTANT]
 > Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
 > the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
 > with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
-> count instead. On an ordinary page, expect the gain in the first table.
+> count instead. On an ordinary page, expect the gain in the first chart.
 
 Every library, on the steps they share:
+
+![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-generated.svg)
+
+<details>
+<summary>The medians as a table</summary>
 
 | Library | Written in | `parse` | `find_all` | `select` | `select_hard` | `links` | `text` | `print` | Memory, MB | Largest spread |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -87,9 +113,11 @@ Every library, on the steps they share:
 | jsoup | Java | 398* | 35.8 | 57.6 | 53.2 | 68.4* | 73.0* | 330* | 688 | 23% |
 | cheerio (parse5) | JavaScript | 1,857* | 215 | 213 | 242 | 294* | 307* | 711* | 1,979 | 17% |
 | cheerio (htmlparser2) | JavaScript | 792* | 118 | 128 | 143 | 184* | 144* | 526* | 950 | 5% |
+
+</details>
 <!-- /figures -->
 
-"Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
+In the tables, "largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
 A dash means that the library has no call for the step, or doesn't take that selector.
 
 ## What each step does
@@ -152,17 +180,13 @@ A step that finds nothing on a page is left out of its tables.
 
 ## Every attempt
 
-The results above are medians, because a few slow attempts, mostly in Java, pull an average up. Here are the
-fastest, average and slowest of all the attempts. [results.json](../tools/bench/results.json) has each one.
+The results above are medians, because a few slow attempts, mostly in Java, pull an average up. These tables
+have the fastest, average and slowest of all the attempts. [results.json](../tools/bench/results.json) has each one.
 
 <!-- figures: written by tools/publish_bench.py -->
 
-**Wikipedia's article on World War II, 2.1 MB and 32,698 nodes**
-
-![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-real.svg)
-
 <details>
-<summary>The same figures as a table</summary>
+<summary>Wikipedia's article on World War II, 2.1 MB and 32,698 nodes</summary>
 
 | Step | Library | Fastest | Average | Slowest | Attempts |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -235,12 +259,8 @@ fastest, average and slowest of all the attempts. [results.json](../tools/bench/
 
 </details>
 
-**The generated page, 50.0 MB and 2,572,001 nodes**
-
-![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-generated.svg)
-
 <details>
-<summary>The same figures as a table</summary>
+<summary>The generated page, 50.0 MB and 2,572,001 nodes</summary>
 
 | Step | Library | Fastest | Average | Slowest | Attempts |
 | --- | --- | ---: | ---: | ---: | ---: |

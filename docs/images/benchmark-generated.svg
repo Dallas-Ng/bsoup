@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1306" font-family="system-ui, sans-serif" font-size="13" role="img">
-<title>The generated page, 50.0 MB and 2,572,001 nodes: the fastest, average and slowest attempt of each library</title>
+<title>The generated page, 50.0 MB and 2,572,001 nodes: the fastest, median and slowest attempt of each library</title>
 <style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}.us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>
 <rect class="ground" width="100%" height="100%"/>
-<text class="soft" x="20" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the average. Each gridline is ten times the last.</text>
+<text class="soft" x="20" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the median. Each gridline is ten times the last.</text>
 <text class="step" x="20" y="74">parse</text>
 <path class="rule" d="M178.0 88V312"/>
 <path class="rule" d="M228.0 88V312"/>
@@ -13,16 +13,16 @@
 <path class="rule" d="M378.0 88V312"/>
 <path class="rule" d="M428.0 88V312"/>
 <text class="soft" font-size="11" text-anchor="middle" x="428.0" y="328">1,000,000</text>
-<g class="us"><text x="20" y="107">bsoup</text><path class="line" d="M219.1 103H221.5"/><circle class="dot" cx="219.5" cy="103" r="4.5"/><text text-anchor="end" x="490" y="107">67.6</text></g>
-<g><text x="20" y="129">selectolax</text><path class="line" d="M248.0 125H248.8"/><circle class="dot" cx="248.3" cy="125" r="4.5"/><text text-anchor="end" x="490" y="129">255</text></g>
-<g><text x="20" y="151">jsoup</text><path class="line" d="M255.4 147H259.2"/><circle class="dot" cx="257.6" cy="147" r="4.5"/><text text-anchor="end" x="490" y="151">391</text></g>
-<g><text x="20" y="173">lxml</text><path class="line" d="M262.0 169H263.0"/><circle class="dot" cx="262.6" cy="169" r="4.5"/><text text-anchor="end" x="490" y="173">491</text></g>
-<g><text x="20" y="195">scraper</text><path class="line" d="M265.6 191H266.1"/><circle class="dot" cx="265.8" cy="191" r="4.5"/><text text-anchor="end" x="490" y="195">571</text></g>
-<g><text x="20" y="217">goquery</text><path class="line" d="M266.2 213H266.7"/><circle class="dot" cx="266.4" cy="213" r="4.5"/><text text-anchor="end" x="490" y="217">585</text></g>
-<g><text x="20" y="239">cheerio + htmlparser2</text><path class="line" d="M272.0 235H273.0"/><circle class="dot" cx="272.8" cy="235" r="4.5"/><text text-anchor="end" x="490" y="239">788</text></g>
-<g><text x="20" y="261">cheerio + parse5</text><path class="line" d="M291.1 257H292.1"/><circle class="dot" cx="291.6" cy="257" r="4.5"/><text text-anchor="end" x="490" y="261">1,870</text></g>
-<g><text x="20" y="283">Beautiful Soup + lxml</text><path class="line" d="M325.8 279H326.0"/><circle class="dot" cx="325.9" cy="279" r="4.5"/><text text-anchor="end" x="490" y="283">9,090</text></g>
-<g><text x="20" y="305">Beautiful Soup</text><path class="line" d="M390.6 301H390.9"/><circle class="dot" cx="390.8" cy="301" r="4.5"/><text text-anchor="end" x="490" y="305">180,109</text></g>
+<g class="us"><text x="20" y="107">bsoup</text><path class="line" d="M219.1 103H221.5"/><circle class="dot" cx="219.2" cy="103" r="4.5"/><text text-anchor="end" x="490" y="107">66.8</text></g>
+<g><text x="20" y="129">selectolax</text><path class="line" d="M248.0 125H248.8"/><circle class="dot" cx="248.3" cy="125" r="4.5"/><text text-anchor="end" x="490" y="129">255*</text></g>
+<g><text x="20" y="151">jsoup</text><path class="line" d="M255.4 147H259.2"/><circle class="dot" cx="258.0" cy="147" r="4.5"/><text text-anchor="end" x="490" y="151">398*</text></g>
+<g><text x="20" y="173">lxml</text><path class="line" d="M262.0 169H263.0"/><circle class="dot" cx="262.5" cy="169" r="4.5"/><text text-anchor="end" x="490" y="173">491*</text></g>
+<g><text x="20" y="195">scraper</text><path class="line" d="M265.6 191H266.1"/><circle class="dot" cx="265.8" cy="191" r="4.5"/><text text-anchor="end" x="490" y="195">570*</text></g>
+<g><text x="20" y="217">goquery</text><path class="line" d="M266.2 213H266.7"/><circle class="dot" cx="266.3" cy="213" r="4.5"/><text text-anchor="end" x="490" y="217">584*</text></g>
+<g><text x="20" y="239">cheerio + htmlparser2</text><path class="line" d="M272.0 235H273.0"/><circle class="dot" cx="272.9" cy="235" r="4.5"/><text text-anchor="end" x="490" y="239">792*</text></g>
+<g><text x="20" y="261">cheerio + parse5</text><path class="line" d="M291.1 257H292.1"/><circle class="dot" cx="291.4" cy="257" r="4.5"/><text text-anchor="end" x="490" y="261">1,857*</text></g>
+<g><text x="20" y="283">Beautiful Soup + lxml</text><path class="line" d="M325.8 279H326.0"/><circle class="dot" cx="325.9" cy="279" r="4.5"/><text text-anchor="end" x="490" y="283">9,091*</text></g>
+<g><text x="20" y="305">Beautiful Soup</text><path class="line" d="M390.6 301H390.9"/><circle class="dot" cx="390.8" cy="301" r="4.5"/><text text-anchor="end" x="490" y="305">180,325</text></g>
 <text class="step" x="510" y="74">find_all</text>
 <path class="rule" d="M668.0 88V312"/>
 <path class="rule" d="M718.0 88V312"/>
@@ -33,16 +33,16 @@
 <path class="rule" d="M868.0 88V312"/>
 <path class="rule" d="M918.0 88V312"/>
 <text class="soft" font-size="11" text-anchor="middle" x="918.0" y="328">1,000</text>
-<g class="us"><text x="510" y="107">bsoup</text><path class="line" d="M701.9 103H707.3"/><circle class="dot" cx="703.5" cy="103" r="4.5"/><text text-anchor="end" x="980" y="107">0.0512</text></g>
-<g><text x="510" y="129">scraper</text><path class="line" d="M814.5 125H815.5"/><circle class="dot" cx="814.7" cy="125" r="4.5"/><text text-anchor="end" x="980" y="129">8.58</text></g>
-<g><text x="510" y="151">goquery</text><path class="line" d="M828.8 147H846.4"/><circle class="dot" cx="830.3" cy="147" r="4.5"/><text text-anchor="end" x="980" y="151">17.6</text></g>
-<g><text x="510" y="173">selectolax</text><path class="line" d="M843.4 169H844.7"/><circle class="dot" cx="843.9" cy="169" r="4.5"/><text text-anchor="end" x="980" y="173">33.0</text></g>
-<g><text x="510" y="195">jsoup</text><path class="line" d="M843.6 191H859.8"/><circle class="dot" cx="846.0" cy="191" r="4.5"/><text text-anchor="end" x="980" y="195">36.3</text></g>
-<g><text x="510" y="217">lxml</text><path class="line" d="M859.2 213H862.6"/><circle class="dot" cx="861.3" cy="213" r="4.5"/><text text-anchor="end" x="980" y="217">73.4</text></g>
-<g><text x="510" y="239">cheerio + htmlparser2</text><path class="line" d="M870.9 235H874.2"/><circle class="dot" cx="872.0" cy="235" r="4.5"/><text text-anchor="end" x="980" y="239">120</text></g>
-<g><text x="510" y="261">Beautiful Soup + lxml</text><path class="line" d="M877.6 257H878.7"/><circle class="dot" cx="877.9" cy="257" r="4.5"/><text text-anchor="end" x="980" y="261">158</text></g>
-<g><text x="510" y="283">Beautiful Soup</text><path class="line" d="M877.9 279H878.4"/><circle class="dot" cx="878.1" cy="279" r="4.5"/><text text-anchor="end" x="980" y="283">159</text></g>
-<g><text x="510" y="305">cheerio + parse5</text><path class="line" d="M884.4 301H885.0"/><circle class="dot" cx="884.7" cy="301" r="4.5"/><text text-anchor="end" x="980" y="305">215</text></g>
+<g class="us"><text x="510" y="107">bsoup</text><path class="line" d="M701.9 103H707.3"/><circle class="dot" cx="703.4" cy="103" r="4.5"/><text text-anchor="end" x="980" y="107">0.051</text></g>
+<g><text x="510" y="129">scraper</text><path class="line" d="M814.5 125H815.5"/><circle class="dot" cx="814.6" cy="125" r="4.5"/><text text-anchor="end" x="980" y="129">8.5</text></g>
+<g><text x="510" y="151">goquery</text><path class="line" d="M828.8 147H846.4"/><circle class="dot" cx="829.6" cy="147" r="4.5"/><text text-anchor="end" x="980" y="151">17.1</text></g>
+<g><text x="510" y="173">selectolax</text><path class="line" d="M843.4 169H844.7"/><circle class="dot" cx="843.8" cy="169" r="4.5"/><text text-anchor="end" x="980" y="173">32.8</text></g>
+<g><text x="510" y="195">jsoup</text><path class="line" d="M843.6 191H859.8"/><circle class="dot" cx="845.7" cy="191" r="4.5"/><text text-anchor="end" x="980" y="195">35.8</text></g>
+<g><text x="510" y="217">lxml</text><path class="line" d="M859.2 213H862.6"/><circle class="dot" cx="861.4" cy="213" r="4.5"/><text text-anchor="end" x="980" y="217">73.9</text></g>
+<g><text x="510" y="239">cheerio + htmlparser2</text><path class="line" d="M870.9 235H874.2"/><circle class="dot" cx="871.7" cy="235" r="4.5"/><text text-anchor="end" x="980" y="239">118</text></g>
+<g><text x="510" y="261">Beautiful Soup + lxml</text><path class="line" d="M877.6 257H878.7"/><circle class="dot" cx="877.8" cy="257" r="4.5"/><text text-anchor="end" x="980" y="261">157</text></g>
+<g><text x="510" y="283">Beautiful Soup</text><path class="line" d="M877.9 279H878.4"/><circle class="dot" cx="878.2" cy="279" r="4.5"/><text text-anchor="end" x="980" y="283">160</text></g>
+<g><text x="510" y="305">cheerio + parse5</text><path class="line" d="M884.4 301H885.0"/><circle class="dot" cx="884.6" cy="301" r="4.5"/><text text-anchor="end" x="980" y="305">215</text></g>
 <text class="step" x="20" y="386">select</text>
 <path class="rule" d="M178.0 400V624"/>
 <text class="soft" font-size="11" text-anchor="middle" x="178.0" y="640">1</text>
@@ -54,16 +54,16 @@
 <text class="soft" font-size="11" text-anchor="middle" x="365.5" y="640">1,000</text>
 <path class="rule" d="M428.0 400V624"/>
 <text class="soft" font-size="11" text-anchor="middle" x="428.0" y="640">10,000</text>
-<g class="us"><text x="20" y="419">bsoup</text><path class="line" d="M211.7 415H216.4"/><circle class="dot" cx="212.9" cy="415" r="4.5"/><text text-anchor="end" x="490" y="419">3.62</text></g>
-<g><text x="20" y="441">scraper</text><path class="line" d="M243.3 437H252.8"/><circle class="dot" cx="244.0" cy="437" r="4.5"/><text text-anchor="end" x="490" y="441">11.4</text></g>
-<g><text x="20" y="463">selectolax</text><path class="line" d="M270.4 459H273.0"/><circle class="dot" cx="271.2" cy="459" r="4.5"/><text text-anchor="end" x="490" y="463">31.0</text></g>
-<g><text x="20" y="485">goquery</text><path class="line" d="M274.9 481H277.0"/><circle class="dot" cx="275.4" cy="481" r="4.5"/><text text-anchor="end" x="490" y="485">36.2</text></g>
-<g><text x="20" y="507">jsoup</text><path class="line" d="M283.9 503H301.5"/><circle class="dot" cx="289.0" cy="503" r="4.5"/><text text-anchor="end" x="490" y="507">59.8</text></g>
-<g><text x="20" y="529">cheerio + htmlparser2</text><path class="line" d="M308.8 525H314.7"/><circle class="dot" cx="310.7" cy="525" r="4.5"/><text text-anchor="end" x="490" y="529">133</text></g>
-<g><text x="20" y="551">cheerio + parse5</text><path class="line" d="M323.1 547H331.6"/><circle class="dot" cx="323.9" cy="547" r="4.5"/><text text-anchor="end" x="490" y="551">216</text></g>
-<g><text x="20" y="573">Beautiful Soup</text><path class="line" d="M359.9 569H360.3"/><circle class="dot" cx="360.2" cy="569" r="4.5"/><text text-anchor="end" x="490" y="573">821</text></g>
-<g><text x="20" y="595">Beautiful Soup + lxml</text><path class="line" d="M359.9 591H361.4"/><circle class="dot" cx="360.3" cy="591" r="4.5"/><text text-anchor="end" x="490" y="595">827</text></g>
-<g><text x="20" y="617">lxml</text><path class="line" d="M421.2 613H422.6"/><circle class="dot" cx="421.6" cy="613" r="4.5"/><text text-anchor="end" x="490" y="617">7,913</text></g>
+<g class="us"><text x="20" y="419">bsoup</text><path class="line" d="M211.7 415H216.4"/><circle class="dot" cx="212.9" cy="415" r="4.5"/><text text-anchor="end" x="490" y="419">3.6</text></g>
+<g><text x="20" y="441">scraper</text><path class="line" d="M243.3 437H252.8"/><circle class="dot" cx="243.5" cy="437" r="4.5"/><text text-anchor="end" x="490" y="441">11.2</text></g>
+<g><text x="20" y="463">selectolax</text><path class="line" d="M270.4 459H273.0"/><circle class="dot" cx="270.9" cy="459" r="4.5"/><text text-anchor="end" x="490" y="463">30.6</text></g>
+<g><text x="20" y="485">goquery</text><path class="line" d="M274.9 481H277.0"/><circle class="dot" cx="275.3" cy="481" r="4.5"/><text text-anchor="end" x="490" y="485">36.1</text></g>
+<g><text x="20" y="507">jsoup</text><path class="line" d="M283.9 503H301.5"/><circle class="dot" cx="288.0" cy="503" r="4.5"/><text text-anchor="end" x="490" y="507">57.6</text></g>
+<g><text x="20" y="529">cheerio + htmlparser2</text><path class="line" d="M308.8 525H314.7"/><circle class="dot" cx="309.7" cy="525" r="4.5"/><text text-anchor="end" x="490" y="529">128</text></g>
+<g><text x="20" y="551">cheerio + parse5</text><path class="line" d="M323.1 547H331.6"/><circle class="dot" cx="323.5" cy="547" r="4.5"/><text text-anchor="end" x="490" y="551">213</text></g>
+<g><text x="20" y="573">Beautiful Soup</text><path class="line" d="M359.9 569H360.3"/><circle class="dot" cx="360.2" cy="569" r="4.5"/><text text-anchor="end" x="490" y="573">822</text></g>
+<g><text x="20" y="595">Beautiful Soup + lxml</text><path class="line" d="M359.9 591H361.4"/><circle class="dot" cx="360.3" cy="591" r="4.5"/><text text-anchor="end" x="490" y="595">824</text></g>
+<g><text x="20" y="617">lxml</text><path class="line" d="M421.2 613H422.6"/><circle class="dot" cx="421.6" cy="613" r="4.5"/><text text-anchor="end" x="490" y="617">7,900</text></g>
 <text class="step" x="510" y="386">select_hard</text>
 <path class="rule" d="M668.0 400V580"/>
 <text class="soft" font-size="11" text-anchor="middle" x="668.0" y="596">0.1</text>
@@ -75,13 +75,13 @@
 <text class="soft" font-size="11" text-anchor="middle" x="855.5" y="596">100</text>
 <path class="rule" d="M918.0 400V580"/>
 <text class="soft" font-size="11" text-anchor="middle" x="918.0" y="596">1,000</text>
-<g class="us"><text x="510" y="419">bsoup</text><path class="line" d="M725.0 415H748.0"/><circle class="dot" cx="729.0" cy="415" r="4.5"/><text text-anchor="end" x="980" y="419">0.946</text></g>
-<g><text x="510" y="441">scraper</text><path class="line" d="M801.0 437H804.3"/><circle class="dot" cx="801.5" cy="437" r="4.5"/><text text-anchor="end" x="980" y="441">13.7</text></g>
+<g class="us"><text x="510" y="419">bsoup</text><path class="line" d="M725.0 415H748.0"/><circle class="dot" cx="727.7" cy="415" r="4.5"/><text text-anchor="end" x="980" y="419">0.90</text></g>
+<g><text x="510" y="441">scraper</text><path class="line" d="M801.0 437H804.3"/><circle class="dot" cx="801.3" cy="437" r="4.5"/><text text-anchor="end" x="980" y="441">13.6</text></g>
 <g><text x="510" y="463">selectolax</text><path class="line" d="M823.2 459H824.9"/><circle class="dot" cx="823.9" cy="459" r="4.5"/><text text-anchor="end" x="980" y="463">31.2</text></g>
-<g><text x="510" y="485">jsoup</text><path class="line" d="M836.2 481H842.8"/><circle class="dot" cx="838.5" cy="481" r="4.5"/><text text-anchor="end" x="980" y="485">53.4</text></g>
-<g><text x="510" y="507">cheerio + htmlparser2</text><path class="line" d="M864.1 503H870.5"/><circle class="dot" cx="865.3" cy="503" r="4.5"/><text text-anchor="end" x="980" y="507">143</text></g>
-<g><text x="510" y="529">cheerio + parse5</text><path class="line" d="M879.0 525H886.6"/><circle class="dot" cx="880.9" cy="525" r="4.5"/><text text-anchor="end" x="980" y="529">255</text></g>
-<g><text x="510" y="551">Beautiful Soup + lxml</text><path class="line" d="M908.0 547H909.6"/><circle class="dot" cx="908.4" cy="547" r="4.5"/><text text-anchor="end" x="980" y="551">701</text></g>
+<g><text x="510" y="485">jsoup</text><path class="line" d="M836.2 481H842.8"/><circle class="dot" cx="838.4" cy="481" r="4.5"/><text text-anchor="end" x="980" y="485">53.2</text></g>
+<g><text x="510" y="507">cheerio + htmlparser2</text><path class="line" d="M864.1 503H870.5"/><circle class="dot" cx="865.1" cy="503" r="4.5"/><text text-anchor="end" x="980" y="507">143</text></g>
+<g><text x="510" y="529">cheerio + parse5</text><path class="line" d="M879.0 525H886.6"/><circle class="dot" cx="879.5" cy="525" r="4.5"/><text text-anchor="end" x="980" y="529">242</text></g>
+<g><text x="510" y="551">Beautiful Soup + lxml</text><path class="line" d="M908.0 547H909.6"/><circle class="dot" cx="908.3" cy="547" r="4.5"/><text text-anchor="end" x="980" y="551">698</text></g>
 <g><text x="510" y="573">Beautiful Soup</text><path class="line" d="M915.6 569H915.8"/><circle class="dot" cx="915.7" cy="569" r="4.5"/><text text-anchor="end" x="980" y="573">919</text></g>
 <text class="step" x="20" y="698">links</text>
 <path class="rule" d="M178.0 712V936"/>
@@ -92,15 +92,15 @@
 <text class="soft" font-size="11" text-anchor="middle" x="344.7" y="952">100</text>
 <path class="rule" d="M428.0 712V936"/>
 <text class="soft" font-size="11" text-anchor="middle" x="428.0" y="952">1,000</text>
-<g class="us"><text x="20" y="731">bsoup</text><path class="line" d="M252.4 727H275.4"/><circle class="dot" cx="253.9" cy="727" r="4.5"/><text text-anchor="end" x="490" y="731">8.15</text></g>
-<g><text x="20" y="753">scraper</text><path class="line" d="M275.6 749H279.2"/><circle class="dot" cx="276.4" cy="749" r="4.5"/><text text-anchor="end" x="490" y="753">15.1</text></g>
-<g><text x="20" y="775">goquery</text><path class="line" d="M305.0 771H321.7"/><circle class="dot" cx="307.4" cy="771" r="4.5"/><text text-anchor="end" x="490" y="775">35.8</text></g>
-<g><text x="20" y="797">jsoup</text><path class="line" d="M325.3 793H352.4"/><circle class="dot" cx="333.6" cy="793" r="4.5"/><text text-anchor="end" x="490" y="797">73.7</text></g>
-<g><text x="20" y="819">selectolax</text><path class="line" d="M334.7 815H335.8"/><circle class="dot" cx="335.2" cy="815" r="4.5"/><text text-anchor="end" x="490" y="819">77.1</text></g>
-<g><text x="20" y="841">cheerio + htmlparser2</text><path class="line" d="M365.6 837H367.4"/><circle class="dot" cx="366.8" cy="837" r="4.5"/><text text-anchor="end" x="490" y="841">184</text></g>
-<g><text x="20" y="863">cheerio + parse5</text><path class="line" d="M383.0 859H388.3"/><circle class="dot" cx="384.0" cy="859" r="4.5"/><text text-anchor="end" x="490" y="863">297</text></g>
-<g><text x="20" y="885">lxml</text><path class="line" d="M383.1 881H393.8"/><circle class="dot" cx="386.2" cy="881" r="4.5"/><text text-anchor="end" x="490" y="885">315</text></g>
-<g><text x="20" y="907">Beautiful Soup + lxml</text><path class="line" d="M408.9 903H411.2"/><circle class="dot" cx="409.4" cy="903" r="4.5"/><text text-anchor="end" x="490" y="907">598</text></g>
+<g class="us"><text x="20" y="731">bsoup</text><path class="line" d="M252.4 727H275.4"/><circle class="dot" cx="253.3" cy="727" r="4.5"/><text text-anchor="end" x="490" y="731">8.0</text></g>
+<g><text x="20" y="753">scraper</text><path class="line" d="M275.6 749H279.2"/><circle class="dot" cx="276.2" cy="749" r="4.5"/><text text-anchor="end" x="490" y="753">15.1*</text></g>
+<g><text x="20" y="775">goquery</text><path class="line" d="M305.0 771H321.7"/><circle class="dot" cx="306.4" cy="771" r="4.5"/><text text-anchor="end" x="490" y="775">34.7*</text></g>
+<g><text x="20" y="797">jsoup</text><path class="line" d="M325.3 793H352.4"/><circle class="dot" cx="330.9" cy="793" r="4.5"/><text text-anchor="end" x="490" y="797">68.4*</text></g>
+<g><text x="20" y="819">selectolax</text><path class="line" d="M334.7 815H335.8"/><circle class="dot" cx="335.2" cy="815" r="4.5"/><text text-anchor="end" x="490" y="819">77.0*</text></g>
+<g><text x="20" y="841">cheerio + htmlparser2</text><path class="line" d="M365.6 837H367.4"/><circle class="dot" cx="366.7" cy="837" r="4.5"/><text text-anchor="end" x="490" y="841">184*</text></g>
+<g><text x="20" y="863">cheerio + parse5</text><path class="line" d="M383.0 859H388.3"/><circle class="dot" cx="383.7" cy="859" r="4.5"/><text text-anchor="end" x="490" y="863">294*</text></g>
+<g><text x="20" y="885">lxml</text><path class="line" d="M383.1 881H393.8"/><circle class="dot" cx="385.1" cy="881" r="4.5"/><text text-anchor="end" x="490" y="885">306*</text></g>
+<g><text x="20" y="907">Beautiful Soup + lxml</text><path class="line" d="M408.9 903H411.2"/><circle class="dot" cx="409.3" cy="903" r="4.5"/><text text-anchor="end" x="490" y="907">596*</text></g>
 <g><text x="20" y="929">Beautiful Soup</text><path class="line" d="M409.3 925H410.1"/><circle class="dot" cx="409.7" cy="925" r="4.5"/><text text-anchor="end" x="490" y="929">604</text></g>
 <text class="step" x="510" y="698">text</text>
 <path class="rule" d="M668.0 712V936"/>
@@ -111,16 +111,16 @@
 <text class="soft" font-size="11" text-anchor="middle" x="834.7" y="952">100</text>
 <path class="rule" d="M918.0 712V936"/>
 <text class="soft" font-size="11" text-anchor="middle" x="918.0" y="952">1,000</text>
-<g class="us"><text x="510" y="731">bsoup</text><path class="line" d="M740.2 727H746.3"/><circle class="dot" cx="740.8" cy="727" r="4.5"/><text text-anchor="end" x="980" y="731">7.48</text></g>
-<g><text x="510" y="753">scraper</text><path class="line" d="M769.9 749H773.5"/><circle class="dot" cx="771.5" cy="749" r="4.5"/><text text-anchor="end" x="980" y="753">17.4</text></g>
-<g><text x="510" y="775">goquery</text><path class="line" d="M774.4 771H820.0"/><circle class="dot" cx="787.7" cy="771" r="4.5"/><text text-anchor="end" x="980" y="775">27.3</text></g>
-<g><text x="510" y="797">lxml</text><path class="line" d="M796.2 793H804.7"/><circle class="dot" cx="801.1" cy="793" r="4.5"/><text text-anchor="end" x="980" y="797">39.6</text></g>
-<g><text x="510" y="819">selectolax</text><path class="line" d="M805.7 815H809.1"/><circle class="dot" cx="806.6" cy="815" r="4.5"/><text text-anchor="end" x="980" y="819">46.1</text></g>
-<g><text x="510" y="841">jsoup</text><path class="line" d="M817.9 837H830.7"/><circle class="dot" cx="822.8" cy="837" r="4.5"/><text text-anchor="end" x="980" y="841">72.0</text></g>
-<g><text x="510" y="863">cheerio + htmlparser2</text><path class="line" d="M846.6 859H855.1"/><circle class="dot" cx="849.4" cy="859" r="4.5"/><text text-anchor="end" x="980" y="863">150</text></g>
-<g><text x="510" y="885">Beautiful Soup + lxml</text><path class="line" d="M865.4 881H867.2"/><circle class="dot" cx="866.2" cy="881" r="4.5"/><text text-anchor="end" x="980" y="885">239</text></g>
+<g class="us"><text x="510" y="731">bsoup</text><path class="line" d="M740.2 727H746.3"/><circle class="dot" cx="740.5" cy="727" r="4.5"/><text text-anchor="end" x="980" y="731">7.4</text></g>
+<g><text x="510" y="753">scraper</text><path class="line" d="M769.9 749H773.5"/><circle class="dot" cx="771.5" cy="749" r="4.5"/><text text-anchor="end" x="980" y="753">17.4*</text></g>
+<g><text x="510" y="775">goquery</text><path class="line" d="M774.4 771H820.0"/><circle class="dot" cx="777.7" cy="771" r="4.5"/><text text-anchor="end" x="980" y="775">20.7*</text></g>
+<g><text x="510" y="797">lxml</text><path class="line" d="M796.2 793H804.7"/><circle class="dot" cx="801.3" cy="793" r="4.5"/><text text-anchor="end" x="980" y="797">39.7*</text></g>
+<g><text x="510" y="819">selectolax</text><path class="line" d="M805.7 815H809.1"/><circle class="dot" cx="806.6" cy="815" r="4.5"/><text text-anchor="end" x="980" y="819">46.0*</text></g>
+<g><text x="510" y="841">jsoup</text><path class="line" d="M817.9 837H830.7"/><circle class="dot" cx="823.3" cy="837" r="4.5"/><text text-anchor="end" x="980" y="841">73.0*</text></g>
+<g><text x="510" y="863">cheerio + htmlparser2</text><path class="line" d="M846.6 859H855.1"/><circle class="dot" cx="847.9" cy="859" r="4.5"/><text text-anchor="end" x="980" y="863">144*</text></g>
+<g><text x="510" y="885">Beautiful Soup + lxml</text><path class="line" d="M865.4 881H867.2"/><circle class="dot" cx="866.1" cy="881" r="4.5"/><text text-anchor="end" x="980" y="885">238*</text></g>
 <g><text x="510" y="907">Beautiful Soup</text><path class="line" d="M865.8 903H867.0"/><circle class="dot" cx="866.5" cy="903" r="4.5"/><text text-anchor="end" x="980" y="907">241</text></g>
-<g><text x="510" y="929">cheerio + parse5</text><path class="line" d="M874.5 925H882.7"/><circle class="dot" cx="876.5" cy="925" r="4.5"/><text text-anchor="end" x="980" y="929">317</text></g>
+<g><text x="510" y="929">cheerio + parse5</text><path class="line" d="M874.5 925H882.7"/><circle class="dot" cx="875.2" cy="925" r="4.5"/><text text-anchor="end" x="980" y="929">307*</text></g>
 <text class="step" x="20" y="1010">print</text>
 <path class="rule" d="M178.0 1024V1248"/>
 <text class="soft" font-size="11" text-anchor="middle" x="178.0" y="1264">10</text>
@@ -130,14 +130,31 @@
 <text class="soft" font-size="11" text-anchor="middle" x="344.7" y="1264">1,000</text>
 <path class="rule" d="M428.0 1024V1248"/>
 <text class="soft" font-size="11" text-anchor="middle" x="428.0" y="1264">10,000</text>
-<g class="us"><text x="20" y="1043">bsoup</text><path class="line" d="M223.2 1039H225.7"/><circle class="dot" cx="223.6" cy="1039" r="4.5"/><text text-anchor="end" x="490" y="1043">35.3</text></g>
-<g><text x="20" y="1065">scraper</text><path class="line" d="M244.8 1061H246.0"/><circle class="dot" cx="245.4" cy="1061" r="4.5"/><text text-anchor="end" x="490" y="1065">64.4</text></g>
-<g><text x="20" y="1087">goquery</text><path class="line" d="M259.8 1083H263.3"/><circle class="dot" cx="261.2" cy="1083" r="4.5"/><text text-anchor="end" x="490" y="1087">99.8</text></g>
-<g><text x="20" y="1109">selectolax</text><path class="line" d="M269.8 1105H275.0"/><circle class="dot" cx="272.0" cy="1105" r="4.5"/><text text-anchor="end" x="490" y="1109">134</text></g>
-<g><text x="20" y="1131">jsoup</text><path class="line" d="M298.3 1127H305.5"/><circle class="dot" cx="303.5" cy="1127" r="4.5"/><text text-anchor="end" x="490" y="1131">320</text></g>
-<g><text x="20" y="1153">lxml</text><path class="line" d="M302.5 1149H315.5"/><circle class="dot" cx="303.7" cy="1149" r="4.5"/><text text-anchor="end" x="490" y="1153">322</text></g>
-<g><text x="20" y="1175">cheerio + htmlparser2</text><path class="line" d="M320.3 1171H321.7"/><circle class="dot" cx="321.3" cy="1171" r="4.5"/><text text-anchor="end" x="490" y="1175">524</text></g>
-<g><text x="20" y="1197">cheerio + parse5</text><path class="line" d="M330.9 1193H334.7"/><circle class="dot" cx="332.5" cy="1193" r="4.5"/><text text-anchor="end" x="490" y="1197">714</text></g>
-<g><text x="20" y="1219">Beautiful Soup</text><path class="line" d="M400.9 1215H401.5"/><circle class="dot" cx="401.2" cy="1215" r="4.5"/><text text-anchor="end" x="490" y="1219">4,768</text></g>
-<g><text x="20" y="1241">Beautiful Soup + lxml</text><path class="line" d="M400.9 1237H402.5"/><circle class="dot" cx="401.2" cy="1237" r="4.5"/><text text-anchor="end" x="490" y="1241">4,772</text></g>
+<g class="us"><text x="20" y="1043">bsoup</text><path class="line" d="M223.2 1039H225.7"/><circle class="dot" cx="223.4" cy="1039" r="4.5"/><text text-anchor="end" x="490" y="1043">35.1</text></g>
+<g><text x="20" y="1065">scraper</text><path class="line" d="M244.8 1061H246.0"/><circle class="dot" cx="245.4" cy="1061" r="4.5"/><text text-anchor="end" x="490" y="1065">64.3*</text></g>
+<g><text x="20" y="1087">goquery</text><path class="line" d="M259.8 1083H263.3"/><circle class="dot" cx="261.4" cy="1083" r="4.5"/><text text-anchor="end" x="490" y="1087">100*</text></g>
+<g><text x="20" y="1109">selectolax</text><path class="line" d="M269.8 1105H275.0"/><circle class="dot" cx="271.1" cy="1105" r="4.5"/><text text-anchor="end" x="490" y="1109">131*</text></g>
+<g><text x="20" y="1131">lxml</text><path class="line" d="M302.5 1127H315.5"/><circle class="dot" cx="303.0" cy="1127" r="4.5"/><text text-anchor="end" x="490" y="1131">316*</text></g>
+<g><text x="20" y="1153">jsoup</text><path class="line" d="M298.3 1149H305.5"/><circle class="dot" cx="304.6" cy="1149" r="4.5"/><text text-anchor="end" x="490" y="1153">330*</text></g>
+<g><text x="20" y="1175">cheerio + htmlparser2</text><path class="line" d="M320.3 1171H321.7"/><circle class="dot" cx="321.4" cy="1171" r="4.5"/><text text-anchor="end" x="490" y="1175">526*</text></g>
+<g><text x="20" y="1197">cheerio + parse5</text><path class="line" d="M330.9 1193H334.7"/><circle class="dot" cx="332.3" cy="1193" r="4.5"/><text text-anchor="end" x="490" y="1197">711*</text></g>
+<g><text x="20" y="1219">Beautiful Soup + lxml</text><path class="line" d="M400.9 1215H402.5"/><circle class="dot" cx="401.0" cy="1215" r="4.5"/><text text-anchor="end" x="490" y="1219">4,749*</text></g>
+<g><text x="20" y="1241">Beautiful Soup</text><path class="line" d="M400.9 1237H401.5"/><circle class="dot" cx="401.2" cy="1237" r="4.5"/><text text-anchor="end" x="490" y="1241">4,764</text></g>
+<text class="step" x="510" y="1010">memory, MB</text>
+<path class="rule" d="M668.0 1024V1248"/>
+<text class="soft" font-size="11" text-anchor="middle" x="668.0" y="1264">100</text>
+<path class="rule" d="M793.0 1024V1248"/>
+<text class="soft" font-size="11" text-anchor="middle" x="793.0" y="1264">1,000</text>
+<path class="rule" d="M918.0 1024V1248"/>
+<text class="soft" font-size="11" text-anchor="middle" x="918.0" y="1264">10,000</text>
+<g class="us"><text x="510" y="1043">bsoup</text><path class="line" d="M708.8 1039H708.9"/><circle class="dot" cx="708.8" cy="1039" r="4.5"/><text text-anchor="end" x="980" y="1043">212</text></g>
+<g><text x="510" y="1065">goquery</text><path class="line" d="M756.8 1061H756.9"/><circle class="dot" cx="756.9" cy="1061" r="4.5"/><text text-anchor="end" x="980" y="1065">514</text></g>
+<g><text x="510" y="1087">scraper</text><path class="line" d="M759.6 1083H759.6"/><circle class="dot" cx="759.6" cy="1083" r="4.5"/><text text-anchor="end" x="980" y="1087">541</text></g>
+<g><text x="510" y="1109">jsoup</text><path class="line" d="M772.5 1105H772.9"/><circle class="dot" cx="772.7" cy="1105" r="4.5"/><text text-anchor="end" x="980" y="1109">688</text></g>
+<g><text x="510" y="1131">lxml</text><path class="line" d="M775.7 1127H775.7"/><circle class="dot" cx="775.7" cy="1127" r="4.5"/><text text-anchor="end" x="980" y="1131">727</text></g>
+<g><text x="510" y="1153">selectolax</text><path class="line" d="M784.4 1149H784.4"/><circle class="dot" cx="784.4" cy="1149" r="4.5"/><text text-anchor="end" x="980" y="1153">853</text></g>
+<g><text x="510" y="1175">cheerio + htmlparser2</text><path class="line" d="M790.2 1171H790.4"/><circle class="dot" cx="790.2" cy="1171" r="4.5"/><text text-anchor="end" x="980" y="1175">950</text></g>
+<g><text x="510" y="1197">Beautiful Soup + lxml</text><path class="line" d="M823.7 1193H824.4"/><circle class="dot" cx="824.0" cy="1193" r="4.5"/><text text-anchor="end" x="980" y="1197">1,772</text></g>
+<g><text x="510" y="1219">Beautiful Soup</text><path class="line" d="M825.7 1215H825.8"/><circle class="dot" cx="825.7" cy="1215" r="4.5"/><text text-anchor="end" x="980" y="1219">1,828</text></g>
+<g><text x="510" y="1241">cheerio + parse5</text><path class="line" d="M830.0 1237H830.1"/><circle class="dot" cx="830.0" cy="1237" r="4.5"/><text text-anchor="end" x="980" y="1241">1,979</text></g>
 </svg>

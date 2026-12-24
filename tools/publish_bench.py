@@ -13,17 +13,17 @@ import re
 import statistics
 from pathlib import Path
 
-from bench import NAMES, SHARED, STEPS, ms, shared_table, steps_table, summary, table
+from bench import NAMES, SHARED, STEPS, cell, ms, shared_table, steps_table, summary, table
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
-# Said under the generated page's table, where someone might quote its first row.
+# Said under the generated page's chart, where someone might quote its first row.
 CAUTION = """
 > [!IMPORTANT]
 > Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
 > the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
 > with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
-> count instead. On an ordinary page, expect the gain in the first table.
+> count instead. On an ordinary page, expect the gain in the first chart.
 """
 
 
@@ -85,20 +85,65 @@ def attempts_table(result):
     return table(["Step", "Library", "Fastest", "Average", "Slowest", "Attempts"], rows, words=2)
 
 
+STYLE = ("<style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}"
+         ".us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}"
+         "@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>")
+
+
+def folded(summary, table):
+    """A table that opens when you ask for it."""
+    return f"<details>\n<summary>{summary}</summary>\n\n{table}\n</details>\n"
+
+
+def steps_plot(result):
+    """An SVG with a row for each step: a dot for bsoup, a dot for Beautiful Soup, and how far apart they are."""
+    middle, _ = summary(result)
+    ours, theirs = middle["bsoup"], middle["html.parser"]
+    steps = [s for s in STEPS if result["answers"]["bsoup"][s]]
+    low = math.floor(math.log10(min(ours[s] for s in steps) / 1e6))
+    high = math.ceil(math.log10(max(theirs[s] for s in steps) / 1e6))
+    row, gap, name_w, axis_w, than_w, top = 34, 20, 110, 720, 130, 84
+    width, bottom = 2 * gap + name_w + axis_w + than_w, top + row * len(steps)
+
+    def at(ns):
+        # Room at both ends for the figures beside the dots.
+        return gap + name_w + 50 + (math.log10(ns / 1e6) - low) / (high - low) * (axis_w - 100)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {bottom + 34}" font-family="system-ui, sans-serif" font-size="14" role="img">',
+           f"<title>{title(result)}: how long bsoup and Beautiful Soup take for each step</title>",
+           STYLE,
+           '<rect class="ground" width="100%" height="100%"/>',
+           f'<text class="soft" x="{gap}" y="30">Milliseconds, the median. Further left is faster. Each gridline is ten times the last.</text>',
+           f'<g class="us"><circle class="dot" cx="{gap + 6}" cy="55" r="6"/><text x="{gap + 20}" y="60">bsoup</text></g>',
+           f'<circle class="dot" cx="{gap + 96}" cy="55" r="6"/><text x="{gap + 110}" y="60">Beautiful Soup, html.parser</text>']
+    for d in range(low, high + 1):
+        x = at(10.0 ** (d + 6))
+        out.append(f'<path class="rule" d="M{x:.1f} {top - 8}V{bottom}"/>'
+                   f'<text class="soft" font-size="12" text-anchor="middle" x="{x:.1f}" y="{bottom + 18}">{10.0 ** d:,.{max(0, -d)}f}</text>')
+    for k, s in enumerate(steps):
+        y, a, b = top + 10 + k * row, at(ours[s]), at(theirs[s])
+        out.append(f'<text x="{gap}" y="{y + 5}">{s}</text><path class="line" d="M{a:.1f} {y}H{b:.1f}"/>'
+                   f'<circle class="dot" cx="{b:.1f}" cy="{y}" r="6"/><text x="{b + 12:.1f}" y="{y + 5}">{ms(theirs[s])}</text>'
+                   f'<g class="us"><circle class="dot" cx="{a:.1f}" cy="{y}" r="6"/><text text-anchor="end" x="{a - 12:.1f}" y="{y + 5}">{ms(ours[s])}</text></g>'
+                   f'<text text-anchor="end" x="{width - gap}" y="{y + 5}">{theirs[s] / ours[s]:,.0f}x faster</text>')
+    return "\n".join(out) + "\n</svg>\n"
+
+
 def plot(result):
-    """An SVG with a panel for each step: a line from the fastest attempt to the slowest, and a dot at the average."""
-    every = attempts(result)
-    steps = [s for s in SHARED if result["answers"]["bsoup"][s]]
+    """An SVG with a panel for each step: a line from the fastest attempt to the slowest, and a dot at the median. The last panel is memory."""
+    middle, peak = summary(result)
+    every = {e: {s: (least, middle[e][s], most) for s, (least, _, most, _) in v.items()} for e, v in attempts(result).items()}
+    for e, runs in result["peak_bytes"].items():
+        # Bytes to megabytes is the same division as nanoseconds to milliseconds.
+        every[e]["memory"] = min(runs), peak[e] * 1e6, max(runs)
+    steps = [s for s in SHARED if result["answers"]["bsoup"][s]] + ["memory"]
     row, name_w, axis_w, value_w, gap, top = 22, 158, 250, 62, 20, 58
     panel_w, panel_h = name_w + axis_w + value_w, 58 + row * len(every) + 34
     height = top + panel_h * math.ceil(len(steps) / 2)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {2 * panel_w + 3 * gap} {height}" font-family="system-ui, sans-serif" font-size="13" role="img">',
-           f"<title>{title(result)}: the fastest, average and slowest attempt of each library</title>",
-           "<style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}"
-           ".us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}"
-           "@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>",
+           f"<title>{title(result)}: the fastest, median and slowest attempt of each library</title>",
+           STYLE,
            '<rect class="ground" width="100%" height="100%"/>',
-           f'<text class="soft" x="{gap}" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the average. Each gridline is ten times the last.</text>']
+           f'<text class="soft" x="{gap}" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the median. Each gridline is ten times the last.</text>']
     for k, s in enumerate(steps):
         found = sorted(((e, *v[s]) for e, v in every.items() if s in v), key=lambda f: f[2])
         low = math.floor(math.log10(min(f[1] for f in found) / 1e6))
@@ -107,7 +152,7 @@ def plot(result):
 
         def at(ns):
             return x0 + name_w + (math.log10(ns / 1e6) - low) / (high - low) * axis_w
-        out.append(f'<text class="step" x="{x0}" y="{y0 + 16}">{s}</text>')
+        out.append(f'<text class="step" x="{x0}" y="{y0 + 16}">{"memory, MB" if s == "memory" else s}</text>')
         bottom = y0 + 34 + row * len(found)
         for d in range(low, high + 1):
             x = at(10.0 ** (d + 6))
@@ -115,12 +160,13 @@ def plot(result):
             # Room for every other label when there are many.
             if high - low <= 4 or (high - d) % 2 == 0:
                 out.append(f'<text class="soft" font-size="11" text-anchor="middle" x="{x:.1f}" y="{bottom + 16}">{10.0 ** d:,.{max(0, -d)}f}</text>')
-        for j, (e, least, average, most, _) in enumerate(found):
+        for j, (e, least, median, most) in enumerate(found):
             y = y0 + 45 + j * row
             name = SHORT[e][0]
+            value = f"{median / 1e6:,.0f}" if s == "memory" else cell(result, middle, e, s)
             out.append(f'<g{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><text x="{x0}" y="{y + 4}">{name}</text>'
-                       f'<path class="line" d="M{at(least):.1f} {y}H{at(most):.1f}"/><circle class="dot" cx="{at(average):.1f}" cy="{y}" r="4.5"/>'
-                       f'<text text-anchor="end" x="{x0 + panel_w}" y="{y + 4}">{fine(average / 1e6)}</text></g>')
+                       f'<path class="line" d="M{at(least):.1f} {y}H{at(most):.1f}"/><circle class="dot" cx="{at(median):.1f}" cy="{y}" r="4.5"/>'
+                       f'<text text-anchor="end" x="{x0 + panel_w}" y="{y + 4}">{value}</text></g>')
     return "\n".join(out) + "\n</svg>\n"
 
 
@@ -249,12 +295,16 @@ def main():
     results = (f"Milliseconds, the median of {len(real['ns']['bsoup'])} runs. Lower is better. `*` marks a different answer from Beautiful Soup's,\n"
                "because the library builds another tree or has other rules for text.\n")
     every = ""
-    for r, picture, note in [(real, "images/benchmark-real.svg", ""), (made, "images/benchmark-generated.svg", CAUTION)]:
-        (ROOT / "docs" / picture).write_text(plot(r))
-        results += f"\n### {title(r)}\n\n{steps_table(r)}{note}\nEvery library, on the steps they share:\n\n{shared_table(r)}"
-        every += (f"\n**{title(r)}**\n\n"
-                  f"![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
-                  f"<details>\n<summary>The same figures as a table</summary>\n\n{attempts_table(r)}\n</details>\n")
+    for r, name, note in [(real, "real", ""), (made, "generated", CAUTION)]:
+        (ROOT / f"docs/images/benchmark-{name}-steps.svg").write_text(steps_plot(r))
+        (ROOT / f"docs/images/benchmark-{name}.svg").write_text(plot(r))
+        results += (f"\n### {title(r)}\n\n"
+                    f"![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-{name}-steps.svg)\n\n"
+                    f"{folded('The same figures as a table, with Beautiful Soup on lxml too', steps_table(r))}{note}\n"
+                    "Every library, on the steps they share:\n\n"
+                    f"![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-{name}.svg)\n\n"
+                    f"{folded('The medians as a table', shared_table(r))}")
+        every += "\n" + folded(title(r), attempts_table(r))
     put("docs/benchmarks.md", results, every, machine_table(data))
     (ROOT / "docs/images/benchmark-parse.svg").write_text(bars(real))
     put("README.md", readme(real))

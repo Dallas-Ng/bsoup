@@ -13,26 +13,18 @@ addEventListener('DOMContentLoaded', () => {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   $('.open-search kbd').textContent = mac ? '⌘K' : 'Ctrl K'
 
-  // Copying. The button says what happened, and so does the live region. One with an icon shows a tick.
+  // Copying. The button's tooltip says what happened, and so does the live region.
   const said = $('.said')
   const say = (button, word) => {
-    const icon = button.matches('.copy')
-    button.label ??= icon ? button.title : button.textContent
-    // The other buttons of the group stay where they are.
-    if (!icon) button.style.minWidth = `${button.offsetWidth}px`
-    const show = text => {
-      if (icon) {
-        button.title = text
-        button.setAttribute('aria-label', text)
-      } else button.textContent = text
-    }
-    show(word)
+    button.label ??= button.getAttribute('aria-label')
+    button.setAttribute('aria-label', word)
+    button.classList.add('told')
     button.classList.toggle('done', word === 'Copied')
     said.textContent = word
     clearTimeout(button.back)
     button.back = setTimeout(() => {
-      show(button.label)
-      button.classList.remove('done')
+      button.setAttribute('aria-label', button.label)
+      button.classList.remove('told', 'done')
       said.textContent = ''
     }, 2000)
   }
@@ -125,37 +117,33 @@ addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Dialogs: the menu on a narrow screen, and search.
+  // Dialogs: the menu on a narrow screen, what is on this page, and search.
   const menu = $('#Menu')
+  const contents = $('#Contents')
   const search = $('#Search')
   const side = $('.side')
   $('nav', menu).append(...[...side.children].map(child => child.cloneNode(true)))
-  for (const dialog of [menu, search]) {
+  for (const dialog of [menu, contents, search]) {
     dialog.addEventListener('click', event => {
       if (event.target === dialog || event.target.closest('.close, a')) dialog.close()
     })
   }
   $('.open-menu').onclick = () => menu.showModal()
-  matchMedia('(min-width: 861px)').addEventListener('change', wide => wide.matches && menu.close())
-  const toc = $('.toc-inline')
-  toc?.addEventListener('click', event => {
-    if (event.target.closest('a')) toc.open = false
-  })
+  matchMedia('(min-width: 961px)').addEventListener('change', wide => wide.matches && menu.close())
+  $('.open-contents').onclick = () => {
+    contents.showModal()
+    $('[aria-current]', contents)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }
 
   // The section that is being read: the last heading above a line a quarter of the way down.
-  const links = new Map($$('.toc a').map(a => [decodeURIComponent(a.hash.slice(1)), a]))
+  const links = new Map($$('a', contents).map(a => [decodeURIComponent(a.hash.slice(1)), a]))
   const headings = [...links.keys()].map(id => document.getElementById(id))
   const above = new Set()
   const mark = () => {
     const current = headings.filter(h => above.has(h)).pop() ?? headings[0]
     for (const [id, a] of links) {
-      if (id !== current.id) a.removeAttribute('aria-current')
-      else if (!a.hasAttribute('aria-current')) {
-        a.setAttribute('aria-current', 'true')
-        const box = $('.toc')
-        const top = a.offsetTop - box.offsetTop
-        if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - box.clientHeight / 2
-      }
+      if (id === current.id) a.setAttribute('aria-current', 'true')
+      else a.removeAttribute('aria-current')
     }
   }
   if (headings.length) {

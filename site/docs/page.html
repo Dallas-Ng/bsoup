@@ -35,14 +35,18 @@
     </footer>
   </main>
   <nav class="side" aria-label="Documentation">{{sidebar}}</nav>
-  <aside class="toc" aria-label="On this page">{{toc}}</aside>
 </div>
 <dialog id="Menu" aria-label="Documentation">
   <div class="menu-head"><p class="brand"><a class="name" href="{{home}}">bsoup</a><a class="section" href="{{docs}}">docs</a></p><button type="button" class="close" autofocus>Close</button></div>
   <nav aria-label="Documentation"></nav>
   <p class="menu-more"><a href="{{agents}}">For agents</a></p>
 </dialog>
-<dialog id="Search" aria-label="Search the documentation">
+<button type="button" class="open-contents js-only" aria-haspopup="dialog" aria-label="On this page"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
+<dialog id="Contents" aria-label="On this page">
+  <div class="menu-head"><p class="group">On this page</p><button type="button" class="close" autofocus>Close</button></div>
+  <nav aria-label="On this page">{{toc}}</nav>
+</dialog>
+<dialog id="Search"aria-label="Search the documentation">
   <div class="search-head">
     <input type="text" role="combobox" aria-label="Search the documentation" aria-expanded="false" aria-controls="Results" aria-autocomplete="list" placeholder="Search the documentation" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
     <button type="button" class="close">Close</button>

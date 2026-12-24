@@ -875,10 +875,47 @@ priv fn roll(mut seed: u64, below: u64) -> u64 {
     (seed >> 33) % below
 }
 
+/// Makes one random edit and returns 1, or fails when the edit can't be made. `nodes` are those that the
+/// edits pick from.
+priv fn change(mut s: Soup, mut nodes: Vec<Node>, mut seed: u64) -> u64 fails { EditError } {
+    let a = nodes[if roll(mut seed, 3) == 0 { nodes.len() - 1 } else { roll(mut seed, nodes.len()) }]
+    let b = nodes[if roll(mut seed, 3) == 0 { 0 } else { roll(mut seed, nodes.len()) }]
+    match roll(mut seed, 13) {
+        0 | 1 | 2 => {
+            let n = s.new_tag(["p", "b", "i"][roll(mut seed, 3)], [("class", "a")])
+            nodes.push(n)
+            s.append(b, n)?
+        }
+        3 | 4 => nodes.push(s.append_text(b, "z")?)
+        5 => s.append(b, a)?
+        6 => s.extract(a)
+        7 => s.insert_after(a, if roll(mut seed, 2) == 0 { [] } else { [b] })?
+        8 => s.replace_with(a, [b])?
+        9 => s.unwrap(a)?
+        10 => { if a != s.root() { s.decompose(a) } }
+        11 => nodes.push(s.copy_tree(a))
+        _ => {
+            // Goes on with a copy, sometimes one whose first node was moved to the end.
+            let fresh = Soup.new()
+            let kept = fresh.adopt(s, a)
+            assert fresh.to_html(kept) == s.to_html(a)
+            if roll(mut seed, 4) == 0 && fresh.first_child(kept) is .Some(first) { fresh.append(kept, first)? }
+            let want = fresh.to_html(kept)
+            fresh.append(fresh.root(), kept)?
+            assert fresh.to_html(fresh.root()) == want
+            s = move fresh
+            nodes = [s.root(), kept]
+            for n in s.descendants(s.root()) { nodes.push(n) }
+        }
+    }
+    1
+}
+
 test "searches agree with and without the lookup after any edits" {
     let seed: u64 = 7
+    let made: u64 = 0
     let used: u64 = 0
-    for round in 0..300u64 {
+    for _ in 0..300u64 {
         let page = ""
         for i in 0..roll(mut seed, 60) {
             page.push(["<p class=a>x", "<b id=i$i>", "</b>", "<i>t", "</p>", "</i>", "<br>", "y"][roll(mut seed, 8)])
@@ -887,43 +924,7 @@ test "searches agree with and without the lookup after any edits" {
         let nodes: Vec<Node> = [s.root()]
         for n in s.descendants(s.root()) { nodes.push(n) }
         for _ in 0..12u64 {
-            let a = nodes[if roll(mut seed, 3) == 0 { nodes.len() - 1 } else { roll(mut seed, nodes.len()) }]
-            let b = nodes[if roll(mut seed, 3) == 0 { 0 } else { roll(mut seed, nodes.len()) }]
-            // An edit that can't be made changes nothing, which is an answer too.
-            match roll(mut seed, 13) {
-                0 | 1 | 2 => {
-                    let n = s.new_tag(["p", "b", "i"][roll(mut seed, 3)], [("class", "a")])
-                    nodes.push(n)
-                    let _ = s.append(b, n) catch { _ => () }
-                }
-                3 | 4 => {
-                    let n = s.new_string("z")
-                    nodes.push(n)
-                    let _ = s.append(b, n) catch { _ => () }
-                }
-                5 => { let _ = s.append(b, a) catch { _ => () } }
-                6 => s.extract(a)
-                7 => { let _ = s.insert_after(a, if roll(mut seed, 2) == 0 { [] } else { [b] }) catch { _ => () } }
-                8 => { let _ = s.replace_with(a, [b]) catch { _ => () } }
-                9 => { let _ = s.unwrap(a) catch { _ => () } }
-                10 => { if a != s.root() { s.decompose(a) } }
-                11 => { nodes.push(s.copy_tree(a)) }
-                _ => {
-                    if s.cells[a.at].state is .Dead { continue }
-                    let fresh = Soup.new()
-                    let kept = fresh.adopt(s, a)
-                    assert fresh.to_html(kept) == s.to_html(a)
-                    if roll(mut seed, 4) == 0 {
-                        for n in fresh.children(kept) { fresh.extract(n); let _ = fresh.append(kept, n) catch { _ => () }; break }
-                    }
-                    let want = fresh.to_html(kept)
-                    fresh.append(fresh.root(), kept)?
-                    assert fresh.to_html(fresh.root()) == want
-                    s = move fresh
-                    nodes = [s.root(), kept]
-                    for n in s.descendants(s.root()) { nodes.push(n) }
-                }
-            }
+            made += change(mut s, mut nodes, mut seed) catch { .NoParent | .NotATag | .Cycle | .Decomposed => 0 }
             for top in [s.root(), nodes[roll(mut seed, nodes.len())]] {
                 let quick = answers(s, top)?
                 let sorted = s.sorted
@@ -934,7 +935,7 @@ test "searches agree with and without the lookup after any edits" {
             }
         }
     }
-    assert used > 100
+    assert made > 1500 && used > 1000
 }
 
 priv fn answers(s: Soup, top: Node) -> str fails { SelectorError } {

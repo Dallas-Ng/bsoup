@@ -88,6 +88,7 @@ says how the two are compared.
   3.12.5 does.
 - Regular expressions use the syntax of Blood's `regex` package.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
+- Writing HZ always turns `~` into `~~`. Python sometimes leaves one out, and then can't read the result.
 - The document's `next_element` is its first child. In Python it is `None`.
 - The document's first child has no `previous_element`. In Python an edit can give it the document.
 - When every encoding it could try is excluded, bsoup reads the bytes as UTF-8 and replaces what it can't

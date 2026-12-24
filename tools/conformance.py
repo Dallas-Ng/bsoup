@@ -7,6 +7,7 @@ Needs `blood`, and beautifulsoup4 installed.
 Prints every kind of disagreement with its smallest input, and exits 1 if there are any.
 """
 import argparse
+import codecs
 import copy
 import json
 import logging
@@ -693,6 +694,10 @@ def byte_answer(op, markup, args):
     if op == "encode":
         s = BeautifulSoup(markup, "html.parser")
         try:
+            if args[0] == "hz":
+                # Python drops half of a `~~` that its buffer has no room for, which one character at a time avoids.
+                e = codecs.getincrementalencoder("hz")("xmlcharrefreplace")
+                return (b"".join(map(e.encode, s.decode(eventual_encoding="hz"))) + e.encode("", True)).hex()
             return s.encode(args[0]).hex()
         except LookupError:
             return "!unsupported"

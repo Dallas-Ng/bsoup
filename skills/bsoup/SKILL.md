@@ -1,6 +1,6 @@
 ---
 name: bsoup
-description: Parse, search, edit and print HTML in Blood with the bsoup package, a port of Python's Beautiful Soup 4. Use when a Blood project scrapes a page, reads or changes HTML, runs CSS selectors, or depends on `bsoup`, or when porting Python code that imports `bs4`.
+description: Use this whenever Blood code has to deal with HTML - scraping a web page, pulling links, prices, tables or text out of markup, finding tags with CSS selectors, cleaning up or rewriting broken HTML, or porting Python that imports `bs4` or BeautifulSoup. Also use it when a project depends on `bsoup`, or before writing an HTML parser or regular expressions for HTML by hand. Not for downloading pages or running their JavaScript.
 ---
 
 # bsoup

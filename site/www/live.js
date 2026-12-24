@@ -65,50 +65,32 @@ function find(css) {
 
 const run = (html, css) => ({ ...parse(html), ...find(css) })
 
-// The playground. It keeps the page as bytes, since taking something out changes the tree for good.
-let page, taken
-const send = (text, use) => {
-  const bytes = encode(text)
-  return lend(bytes, at => use(at, bytes.length))
+// The playground. It keeps the page as bytes, to read again and again in the race.
+let page
+const look = s => {
+  const bytes = encode(s.css)
+  return lend(bytes, at => wasm.live_find(handle, at, bytes.length))
 }
-const wrong = why => ({ problem: read(300) || why })
-const look = s => s.by === 'css'
-  ? send(s.css, (at, length) => wasm.live_find(handle, at, length))
-  : send([s.tags, s.class, s.attr, s.value == null ? '' : '=', s.value ?? '', s.text].join('\0'), (at, length) => wasm.live_filter(handle, at, length))
 
-/** What a program with these settings would take from each match, as far as `limit`. */
-function take(s, limit, longest) {
-  const how = s.give === 'text' ? 'text' : `${s.give}\0${s.give === 'attr' ? s.name : s.escape}`
-  const [count, ...values] = read(send(how, (at, length) => wasm.live_take(handle, at, length, limit, longest)) >>> 0).split('\0')
+/** What a program with these settings would take from each match: the first 100, each cut to 2,000 bytes. */
+function take(s) {
+  const [count, ...values] = read(wasm.live_take(handle, s.give === 'html', 100, 2000) >>> 0).split('\0')
   return +count ? values : []
 }
 
-function play({ html, s, all }) {
+function play({ html, s }) {
   let got = {}
   if (html != null) {
     page = undefined
     got = parse(html)
     page = encode(html)
-    got.nodes = wasm.live_nodes(handle) >>> 0
-    taken = ''
   }
   if (!page) return { problem: 'There is no page yet.', lost: true }
-  if (s.without !== taken) {
-    // From the start again: what was taken out before may be wanted now.
-    if (taken) parse(decoder.decode(page))
-    taken = ''
-    if (s.without) {
-      const removed = send(s.without, (at, length) => wasm.live_remove(handle, at, length))
-      if (removed < 0) return { ...got, ...wrong('That selector isn’t valid.'), about: 'without' }
-      got.removed = removed
-      taken = s.without
-    }
-  }
   const from = now()
   const count = look(s)
   got.searched = [from, now()]
-  if (count < 0) return { ...got, ...wrong('That selector isn’t valid.'), about: 'find' }
-  return { ...got, count, values: all ? take(s, 0xffffffff, 0xffffffff) : take(s, 100, 2000) }
+  if (count < 0) return { ...got, problem: read(300) || 'That selector isn’t valid.', about: 'find' }
+  return { ...got, count, values: take(s) }
 }
 
 const measure = (job, runs, budget) => [...timing(job, runs, budget)].filter(took => took != null)

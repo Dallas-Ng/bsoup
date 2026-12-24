@@ -144,21 +144,12 @@ def check_scrape(folder, commit):
 
 
 # What the playground can be set to: see `program` in site/www/program.js. Each is run in both languages.
-SETTINGS = {"by": "css", "css": "", "tags": "", "class": "", "attr": "", "text": "", "without": "", "give": "text", "name": "", "escape": "minimal"}
 PLAYGROUND = [
-    {"css": "li > a[href]"},
-    {"css": "h2, li", "without": "script, .ad"},
-    {"css": "a[href*='$1\"']", "give": "attr", "name": "href"},
-    {"css": "*", "give": "attr", "name": "class"},
+    {"css": "li > a[href]", "give": "text"},
+    {"css": "h2, li", "give": "text"},
+    {"css": "a[href*='$1\"']", "give": "text"},
     {"css": "ul", "give": "html"},
-    {"css": "ul", "give": "html", "escape": "html5", "without": "b"},
-    {"css": "li", "give": "html", "escape": "raw"},
-    {"css": "ul", "give": "pretty"},
-    {"css": "ul", "give": "pretty", "escape": "html"},
-    {"by": "filter", "tags": "h2", "give": "html"},
-    {"by": "filter", "tags": "h1, a", "attr": "href", "give": "attr", "name": "href"},
-    {"by": "filter", "class": "new", "attr": "data-n=2"},
-    {"by": "filter", "text": "Caf\u00e9 $1", "give": "html", "without": "script"},
+    {"css": "a[href*='$1\"'], h2", "give": "html"},
 ]
 PLAYGROUND_PAGE = """<h1>Menu</h1><script>let x = "<b>"</script><h2 class="big new">Caf&eacute; $1</h2><p class=ad>Buy!
 <ul><li class=new data-n=2><a href='/a?b=$1"&amp;c'>Leek <b>&amp; pea</b></a><br><li data-n=3><a href=/x>5 &lt; 6 \u20ac</a></ul><a>none</a>"""
@@ -167,11 +158,10 @@ PLAYGROUND_PAGE = """<h1>Menu</h1><script>let x = "<b>"</script><h2 class="big n
 def check_playground(folder, commit):
     """The programs that the playground writes, in Blood and in Python: both have to print the same."""
     app = new_project(folder, commit)
-    settings = [SETTINGS | chosen for chosen in PLAYGROUND]
     # Under a name that every version of Node takes for a module.
     shutil.copy(ROOT / "site/www/program.js", folder / "program.mjs")
     (folder / "write.mjs").write_text(
-        f"import {{ program }} from './program.mjs'\nconsole.log(JSON.stringify({json.dumps(settings)}.map(program)))\n")
+        f"import {{ program }} from './program.mjs'\nconsole.log(JSON.stringify({json.dumps(PLAYGROUND)}.map(program)))\n")
     written = subprocess.run(["node", "write.mjs"], cwd=folder, capture_output=True, text=True)
     if written.returncode:
         sys.exit(f"site/www/program.js failed:\n{written.stderr}")

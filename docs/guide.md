@@ -5,7 +5,8 @@ Every area of bsoup, with samples that are run as tests. Each sample continues f
 - [Parse](#parse): [options](#keep-only-part-of-a-page), [bytes](#parse-bytes)
 - [Look around](#look-around): [move](#move-between-nodes), [attributes](#read-attributes), [text](#read-text)
 - [Search](#search): [CSS selectors](#css-selectors), [filters](#filters), [directions](#other-directions)
-- [Edit](#edit): [make](#make-nodes), [place](#place-nodes), [remove](#remove-nodes)
+- [Edit](#edit): [make](#make-nodes), [place](#place-nodes), [remove](#remove-nodes),
+  [for a long time](#edit-for-a-long-time)
 - [Print](#print): [formatters](#formatters), [encodings](#print-bytes)
 - [Errors](#errors)
 
@@ -51,7 +52,15 @@ assert r.text(r.root()) == "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"
 | --- | --- |
 | `from_encoding` | Tries this encoding first |
 | `exclude` | Doesn't try these |
+| `smart_quotes_to` | Turns the curly quotes of Windows-1252 into `.Ascii`, or entities: `.Xml` or `.Html`. Parsing turns an entity back into its quote, so those two are for `decode_markup_with`, which only decodes |
 | `parse` | The `ParseOptions` |
+
+Shift JIS, EUC, ISO-2022, GB 18030, Big5 and the other encodings of East Asia work too:
+
+```blood
+let j = bsoup.Soup.from_bytes(b"<meta charset=shift_jis><p>\x93\xfa\x96{", bsoup.ByteOptions {})?
+assert j.text(j.root()) == "\u{65e5}\u{672c}"
+```
 
 `s.contains_replacement_characters()` says whether something could not be decoded.
 
@@ -133,6 +142,14 @@ assert !bold.matches(s, p)
 
 Everything that Soup Sieve supports for HTML works, including `:is()`, `:not()`, `:has()`,
 `:nth-child(2n of S)`, `:-soup-contains()`, `:lang()`, `:dir()` and the form states.
+
+A pseudo-class of your own saves writing a long selector again. Its name starts with `:--`:
+
+```blood
+let custom: Vec<(str, str)> = [(":--big", "p.big, h1")]
+let big = bsoup.Selector.compile_custom("div > :--big", Map.new(), custom)?
+assert big.select(s, root).len() == 1
+```
 
 Put text you don't control through `bsoup.Selector.escape` before you build a selector from it.
 
@@ -233,6 +250,19 @@ An edit that can't work, such as putting a tag inside itself, fails with `EditEr
 
 `smooth` joins the neighbouring pieces of text that edits can leave behind.
 
+### Edit for a long time
+
+A `Soup` keeps what edits take out, because you may still hold a `Node` for it. A program that goes on
+editing one document can copy it to a new one now and then, and let the old one go. The nodes of the old
+one mean nothing in the new one.
+
+```blood
+let fresh = bsoup.Soup.new()
+let copy = fresh.adopt(s, root)
+fresh.append(fresh.root(), copy)?
+assert fresh.to_html(fresh.root()) == s.to_html(root)
+```
+
 ## Print
 
 | Call | Gives |
@@ -272,6 +302,6 @@ assert e.encode(e.root(), "latin-1", bsoup.DecodeOptions {})? == b"<p>caf\xe9<br
 | Error | From | When |
 | --- | --- | --- |
 | `ParseError` | `parse`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, or over 1 GB |
-| `UnsupportedEncoding` | `from_bytes`, `encode` | An encoding that bsoup can't read or write |
-| `SelectorError` | `query*`, `select*`, `Selector.compile` | A bad selector. It has the `reason`, and where: `at` |
+| `UnsupportedEncoding` | `from_bytes`, `encode` | An encoding that bsoup can't read or write, such as UTF-7 |
+| `SelectorError` | `query*`, `select*`, `Selector.compile*` | A bad selector. It has the `reason`, and where: `at` |
 | `EditError` | Most edits | An edit that can't work |

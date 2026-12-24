@@ -55,7 +55,7 @@ attributes and text, and the nodes it links to.
 
 | Option | What it does |
 | --- | --- |
-| `--suite bs4` | Runs one project's tests: `bs4` or `soupsieve` |
+| `--suite bs4` | Runs one project's tests: `bs4`, `soupsieve` or [`codecs`](#pythons-tests-of-east-asian-encodings) |
 | `-k decompose` | Runs the tests with this in their name |
 | `--update` | Writes the list and the tables of what is left out again |
 
@@ -73,16 +73,16 @@ too. In full means every call that bsoup has an equivalent of.
 | Tests | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
 | All of them | 905 | 830 |
-| Compared in full | 532 | 384 |
-| Compared in part | 58 | 392 |
-| Not compared | 307 | 54 |
+| Compared in full | 540 | 396 |
+| Compared in part | 54 | 392 |
+| Not compared | 303 | 42 |
 | Skip themselves | 8 | 0 |
 
 | Why something is left out | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
 | It needs lxml, html5lib or XML. bsoup only has the equivalent of `html.parser` | 230 | 380 |
 | It is about Python itself: its classes, functions, types, pickles or memory | 122 | 31 |
-| It uses an option or an encoding that bsoup doesn't have | 26 | 44 |
+| It uses an option or an encoding that bsoup doesn't have | 18 | 25 |
 | bsoup answers differently on purpose | 1 | 3 |
 
 <!-- /upstream -->
@@ -97,6 +97,16 @@ too. In full means every call that bsoup has an equivalent of.
 
 [`left_out.json`](../tools/upstream/left_out.json) names every one of these tests with the exact reason. The
 script writes these tables, and fails if a test drops out that isn't in the list, so none can go unnoticed.
+
+### Python's tests of East Asian encodings
+
+The same script takes the tests that Python 3.12.5 has for its East Asian encodings, and
+[runs them on bsoup](../tools/upstream/test_codecs.py) in place of Python's. They read and write sample texts,
+damaged ones too, and check about 186,000 characters against the published tables of 14 encodings.
+
+- Python's tests of its streams, its incremental codecs and error handlers written in Python are left out.
+  bsoup has nothing like them.
+- Python has no tests of its own for `iso2022_jp_1` and `iso2022_jp_ext`. The random comparison covers them.
 
 ## Tests in Blood
 

@@ -100,20 +100,56 @@ priv const IS_EDITABLE: u32 = 0x800
 priv const IS_CHECKED: u32 = 0x1000
 priv const IS_DISABLED: u32 = 0x2000
 
+/// A pseudo-class that `compile_custom` was given.
+priv struct CustomSelector {
+    // With the colon, in lower case and without escapes.
+    name: str
+    list: SelectorList
+    parts: u64
+}
+
+/// The name in `text`, such as `:--dish`, as `CustomSelector` has it.
+priv fn custom_name(text: str) -> str fails { SelectorError } {
+    let to = if peek(text, 0) == ':' { ident_end(text, 1) } else { NOWHERE }
+    let name = if to == text.len() { std.text.ascii_lower_str(css_unescape(text, 1, to)) } else { "" }
+    if !name.starts_with("--") { bad(0, "a name for a pseudo-class has to start with :--")? }
+    ":$name"
+}
+
 /// A compiled CSS selector. Compile once to use it on many documents.
 pub struct Selector {
     priv list: SelectorList
 }
 
-/// Compiles `text`. Everything Soup Sieve supports for HTML works, except custom selectors.
+/// Compiles `text`. Everything Soup Sieve supports for HTML works.
 pub fn Selector.compile(text: str) -> Selector fails { SelectorError } { Selector.compile_with(text, Map.new())? }
 
 /// `compile`, with the namespaces that prefixes such as `html|a` stand for. Every tag that this
 /// parser makes is in `http://www.w3.org/1999/xhtml`.
 pub fn Selector.compile_with(text: str, namespaces: Map<str, str>) -> Selector fails { SelectorError } {
+    Selector.compile_custom(text, namespaces, [])?
+}
+
+/// `compile_with`, with pseudo-classes of your own. After `(":--dish", "li.dish, dd")`, `ul > :--dish` means
+/// `ul > :is(li.dish, dd)`. A name has to start with `:--`, and may be used by the ones after it.
+pub fn Selector.compile_custom(text: str, namespaces: Map<str, str>, custom: Vec<(str, str)>) -> Selector fails { SelectorError } {
     let ids: u64 = NOTES_DISABLED + 2
+    let known: Vec<CustomSelector> = []
+    // All of them together may have as many parts as one selector.
+    let left = MAX_PARTS
+    for c in custom {
+        let name = custom_name(c.0.replace("\0", "\u{fffd}"))?
+        if known.any({ k => k.name == name }) { bad(0, "$name is defined twice")? }
+        let before = left
+        let list = try {
+            parse_selectors(c.1.replace("\0", "\u{fffd}"), .Plain, namespaces, known, mut ids, mut left)?
+        } catch {
+            SelectorError { at, reason } => fail SelectorError { at, reason: "$reason, in $name" }
+        }
+        known.push(CustomSelector { name, list, parts: before - left })
+    }
     let budget = MAX_PARTS
-    let list = parse_selectors(text.replace("\0", "\u{fffd}"), .Plain, namespaces, mut ids, mut budget)?
+    let list = parse_selectors(text.replace("\0", "\u{fffd}"), .Plain, namespaces, known, mut ids, mut budget)?
     // The default namespace applies even where no tag is written.
     if namespaces.get_cloned_str("") is .Some(uri) {
         for c in mut list.items {

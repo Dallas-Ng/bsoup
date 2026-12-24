@@ -7,10 +7,12 @@ import codecs
 import encodings.aliases
 import importlib
 import pkgutil
+import re
+import unicodedata
 from html.entities import html5
 from pathlib import Path
 
-from bs4.dammit import EntitySubstitution
+from bs4.dammit import EntitySubstitution, UnicodeDammit
 from soupsieve import bidi
 
 ROOT = Path(__file__).resolve().parent.parent / "src"
@@ -27,8 +29,7 @@ def array(name, ty, items, doc, per=8):
 
 
 def texts(name, items, doc):
-    """Strings as one run and the offset where each starts. On Blood 0.0.19, reading one element of
-    a const array of `str` could copy the whole array, which made each entity take 30 microseconds."""
+    """Strings as one run and the offset where each starts, which is smaller than an array of `str`."""
     starts = [0]
     for x in items:
         starts.append(starts[-1] + len(x.encode()))
@@ -80,8 +81,15 @@ SINGLE = ["ascii"] + [m for m in MODULES if is_single(m)]
 UNICODE = "utf_8 utf_8_sig utf_16 utf_16_le utf_16_be utf_32 utf_32_le utf_32_be".split()
 
 
+# The multi-byte ones, in the order of their ids. `src/cjk.blood` reads them all.
+CJK = """gb2312 gbk gb18030 hz big5 cp950 big5hkscs euc_kr cp949 johab iso2022_kr shift_jis cp932 euc_jp shift_jis_2004
+shift_jisx0213 euc_jis_2004 euc_jisx0213 iso2022_jp iso2022_jp_1 iso2022_jp_2 iso2022_jp_2004 iso2022_jp_3 iso2022_jp_ext""".split()
+# The sets of characters that the `iso2022` ones switch between, whose ids come next.
+SETS = "in_0208 in_0212 in_ks in_gb in_2004 in_2004_2 in_2000 in_2000_2".split()
+
+
 def charsets():
-    order = SINGLE + UNICODE
+    order = SINGLE + UNICODE + CJK
     high = []
     for c in SINGLE:
         for b in range(128):
@@ -112,12 +120,215 @@ def charsets():
     rows.sort()
     out = [HEAD + "namespace bsoup\n"]
     out.append(texts("CHARSET_ALIASES", [a for a, _ in rows], "Every charset name CPython knows, lower case with underscores, sorted."))
-    out.append(array("CHARSET_IDS", "u8", [str(i) for _, i in rows], "`CHARSET_IDS[i]` is the codec for alias `i`: a row of `CHARSET_HIGH`, then the `UTF_*` ids, or 255 when unsupported.", 16))
+    out.append(array("CHARSET_IDS", "u8", [str(i) for _, i in rows], "`CHARSET_IDS[i]` is the codec for alias `i`: a row of `CHARSET_HIGH`, then the ids below and in `cjk_data.blood`, or 255 when unsupported.", 16))
     out.append(array("CHARSET_HIGH", "u16", high, "Scalars for bytes 128..=255 of each single-byte charset, 128 to a row. `0xffff` is undefined."))
     for i, u in enumerate(UNICODE):
         out.append(f"priv const {u.upper()}: u8 = {len(SINGLE) + i}\n")
     out.append(f"priv const WINDOWS_1252: u8 = {SINGLE.index('cp1252')}\n")
+    for how in ("ascii", "xml", "html"):
+        dammit = UnicodeDammit(bytes(range(0x80, 0xa0)), ["windows-1252"], smart_quotes_to=how)
+        items = [dammit._sub_ms_char(re.match(b"(.)", bytes([b]))).decode() for b in range(0x80, 0xa0)]
+        out.append(texts(f"SMART_{how.upper()}", items, f'What bytes 128..=159 become with `smart_quotes_to="{how}"`.'))
     (ROOT / "charset_data.blood").write_text("\n".join(out))
+
+
+def reads(raw, codec):
+    try:
+        return raw.decode(codec)
+    except UnicodeDecodeError:
+        return None
+
+
+def cells(codec, lead=b""):
+    """What each pair of bytes stands for in `codec`, by `(first - 0x80) * 256 + second`."""
+    out = {}
+    for a in range(0x80, 0x100):
+        # A byte that means something alone doesn't start a pair.
+        if reads(lead + bytes([a]), codec) is None:
+            for b in range(256):
+                text = reads(lead + bytes([a, b]), codec)
+                if text is not None:
+                    out[(a - 0x80) * 256 + b] = text
+    return out
+
+
+def layer(name, new, old, doc):
+    """The cells of `new` that `old` doesn't have the same, as text that `lay` in `cjk.blood` reads."""
+    out, at, last, run = [], 0, None, 0
+
+    def flush():
+        nonlocal run
+        if run:
+            # Short runs are shorter as they are.
+            out.append(f"{run}+" if run > 3 else "".join(chr(last - run + 1 + k) for k in range(run)))
+        run = 0
+
+    for i in sorted(new.keys() | old.keys()):
+        text = new.get(i, "-")
+        if old.get(i) == text:
+            continue
+        assert text == "-" or not set(text) & set("0123456789_+-="), (name, i, text)
+        if i != at:
+            flush()
+            last = None
+            out.append(f"{i - at if i - at > 1 else ''}_")
+        if len(text) == 2 or text == "-":
+            flush()
+            last = None
+            out.append(text if text == "-" else "=" + text)
+        elif last is not None and ord(text) == last + 1:
+            last += 1
+            run += 1
+        else:
+            flush()
+            out.append(text)
+            last = ord(text)
+        at = i + 1
+    flush()
+    # Characters that print and keep still when text is normalised stay readable.
+    shown = "".join(c if " " <= c <= "~" or unicodedata.name(c, "").startswith(("CJK UNIFIED", "HANGUL SYLLABLE", "KATAKANA LETTER", "HIRAGANA LETTER"))
+                    and unicodedata.normalize("NFKC", c) == c else "\\u{%x}" % ord(c) for c in "".join(out))
+    return f'/// {doc}\npriv const {name}: str = "{shown}"\n'
+
+
+def reversed_cells(*grids):
+    """The first code of each character, as `reverse` in `cjk.blood` works it out."""
+    out = {}
+    for grid, mask in grids:
+        for i in sorted(grid):
+            out.setdefault(grid[i], ((i + 0x8000) & mask))
+    return out
+
+
+def cjk_charsets():
+    out = [HEAD + "namespace bsoup\n"]
+    first = len(SINGLE) + len(UNICODE)
+    out.append("\n".join(f"priv const {c.upper()}: u8 = {first + i}" for i, c in enumerate(CJK + SETS)) + "\n")
+
+    low = lambda grid: {i: t for i, t in grid.items() if i >> 8 >= 0x21 and i & 255 >= 0xa1}
+    jis = low(cells("euc_jp"))
+    more = cells("euc_jp", b"\x8f")
+    new1 = low(cells("euc_jis_2004"))
+    # The sets of JIS X 0213 one at a time, since EUC-JIS-2004 falls back to JIS X 0212 for the second.
+    def designated(codec, escape):
+        grid = {}
+        for a in range(0xa1, 0xff):
+            for b in range(0xa1, 0xff):
+                text = reads(escape + bytes([a & 127, b & 127]), codec)
+                if text is not None:
+                    grid[(a - 0x80) * 256 + b] = text
+        return grid
+    new2, old2 = designated("iso2022_jp_2004", b"\x1b$(P"), designated("iso2022_jp_3", b"\x1b$(P")
+    # The rest of the first edition is worked out in `cjk.blood`.
+    iso1 = designated("iso2022_jp_2004", b"\x1b$(Q")
+    assert new1 | {0x22b2: "~"} == iso1
+    gb = cells("gb2312")
+    gbk, gb18030 = cells("gbk"), cells("gb18030")
+    big5, cp950, hkscs = cells("big5"), cells("cp950"), cells("big5hkscs")
+    ks = cells("euc_kr")
+    ks |= {0x24d4: b"\xa4\xd4".decode("cp949")}
+    uhc, johab = cells("cp949"), cells("johab")
+    sjis = {c: cells(c) for c in ("shift_jis", "cp932", "shift_jis_2004", "shift_jisx0213")}
+
+    out.append(layer("JIS_X_0208", jis, {}, "JIS X 0208, as in EUC-JP. `lay` in `cjk.blood` says how to read this and the rest."))
+    out.append(layer("JIS_X_0212", more, {}, "JIS X 0212, as in EUC-JP after 0x8f."))
+    out.append(layer("JIS_X_0213_1", new1, jis, "What the first plane of JIS X 0213 adds to JIS X 0208."))
+    out.append(layer("JIS_X_0213_2", new2, {}, "The second plane of JIS X 0213."))
+    out.append(layer("CP932_MORE", sjis["cp932"], sjis["shift_jis"], "What Windows adds to Shift JIS."))
+    out.append(layer("GB_2312", gb, {}, "GB 2312, as in EUC-CN."))
+    out.append(layer("GBK_MORE", gbk, gb, "What GBK adds to GB 2312, or reads another way."))
+    out.append(layer("GB_18030_MORE", gb18030, gbk, "What GB 18030 adds to GBK in two bytes."))
+    out.append(layer("BIG_5", big5, {}, "Big5."))
+    out.append(layer("CP950_MORE", cp950, big5, "What Windows adds to Big5, or reads another way."))
+    out.append(layer("HKSCS_MORE", hkscs, big5, "What Hong Kong adds to Big5."))
+    out.append(layer("KS_X_1001", ks, {}, "KS X 1001, as in EUC-KR."))
+    out.append(layer("CP949_MORE", uhc, ks, "What Windows adds to KS X 1001."))
+    hangul = {i: t for i, t in johab.items() if i >> 8 < 0x58}
+    out.append(layer("JOHAB_HANGUL", hangul, {}, "The syllables of Johab, and their letters."))
+
+    # GB 18030 numbers the rest of the first plane in order, around what has two bytes.
+    firsts, bases, before = [], [], None
+    for n in range(39420):
+        raw = bytes([0x81 + n // 12600, 0x30 + n // 1260 % 10, 0x81 + n // 10 % 126, 0x30 + n % 10])
+        c = ord(raw.decode("gb18030"))
+        if before is None or c != before + 1:
+            firsts.append(c)
+            bases.append(n)
+        before = c
+    out.append(array("GB_18030_STARTS", "u16", [hex(c) for c in firsts], "First scalar of each run that GB 18030 writes in four bytes.", 12))
+    out.append(array("GB_18030_BASES", "u16", [str(n) for n in bases], "The number of each of `GB_18030_STARTS`, counting from the first four bytes there are.", 12))
+
+    # Where Python writes a character another way than the first code that reads as it.
+    keys, codes, starts = [], [], []
+
+    def differ(model, write):
+        # A yen sign and an overline have the places of these two in some.
+        for c in [0x5c, 0x7e, *range(0x80, 0xd800), *range(0xe000, 0x10000), *range(0x20000, 0x30000)]:
+            want, have = write(chr(c)), model.get(chr(c), 0)
+            if c < 0x80 and want == c:
+                continue
+            if want == have or want is None:
+                continue
+            assert c < 0x10000, hex(c)
+            keys.append(hex(c))
+            codes.append(hex(want))
+
+    def stateless(codec):
+        def write(c):
+            try:
+                raw = c.encode(codec)
+            except UnicodeEncodeError:
+                return 0
+            if len(raw) == 3:
+                assert raw[0] == 0x8f
+                return raw[1] << 8 | raw[2] & 127
+            # `cjk.blood` works these out: four bytes in GB 18030, and syllables spelt out in EUC-KR.
+            return int.from_bytes(raw, "big") if len(raw) < 3 else 0
+        return write
+
+    whole = 0xffff
+    kana = {0x0e00 + b: chr(0xfec0 + b) for b in range(0xa1, 0xe0)}
+    grids = {
+        "gb2312": [(gb, whole)], "gbk": [(gbk, whole)], "gb18030": [(gb18030, whole)], "big5": [(big5, whole)], "cp950": [(cp950, whole)],
+        "big5hkscs": [(hkscs, whole)], "euc_kr": [({i: t for i, t in ks.items() if i != 0x24d4}, whole)], "cp949": [(uhc, whole)],
+        "johab": [(johab, whole)], "euc_jp": [(jis | kana, whole), (more, 0xff7f)],
+        **{c: [(grid, whole)] for c, grid in sjis.items()},
+        "euc_jis_2004": [(new1 | kana, whole), (new2, 0xff7f), (cells("euc_jis_2004", b"\x8f"), 0xff7f)],
+        "euc_jisx0213": [(low(cells("euc_jisx0213")) | kana, whole), (old2, 0xff7f), (cells("euc_jisx0213", b"\x8f"), 0xff7f)],
+    }
+
+    def set_of(codec, mark):
+        """How `codec` writes a character in the set that `mark` picks, or `None` if it uses another."""
+        def write(c):
+            try:
+                raw = c.encode(codec)
+            except UnicodeEncodeError:
+                return 0
+            at = raw.find(mark)
+            if at < 0:
+                return None
+            at += len(mark) + (raw[at + len(mark)] == 14)
+            return raw[at] << 8 | raw[at + 1]
+        return write
+
+    seven = 0x7f7f
+    sets = {
+        "in_0208": ("iso2022_jp", b"\x1b$B", jis), "in_0212": ("iso2022_jp_1", b"\x1b$(D", more), "in_ks": ("iso2022_kr", b"\x1b$)C", ks),
+        "in_gb": ("iso2022_jp_2", b"\x1b$(A", gb), "in_2004": ("iso2022_jp_2004", b"\x1b$(Q", iso1), "in_2004_2": ("iso2022_jp_2004", b"\x1b$(P", new2),
+        "in_2000": ("iso2022_jp_3", b"\x1b$(O", designated("iso2022_jp_3", b"\x1b$(O")), "in_2000_2": ("iso2022_jp_3", b"\x1b$(P", old2),
+    }
+    for name in CJK + SETS:
+        starts.append(len(keys))
+        if name in grids:
+            differ(reversed_cells(*grids[name]), stateless(name))
+        elif name in sets:
+            codec, mark, grid = sets[name]
+            differ(reversed_cells((grid, seven)), set_of(codec, mark))
+    starts.append(len(keys))
+    out.append(array("UNLIKE_KEYS", "u16", keys, "Characters that Python writes another way than the first code that reads as them."))
+    out.append(array("UNLIKE_CODES", "u16", codes, "How it writes each of `UNLIKE_KEYS`: one byte or two, or 0 for not at all."))
+    out.append(array("UNLIKE_AT", "u32", [str(n) for n in starts], "Where those of each charset start, from the first id above.", 16))
+    (ROOT / "cjk_data.blood").write_text("\n".join(out))
 
 
 def bidirectional():
@@ -131,4 +342,5 @@ def bidirectional():
 
 entities()
 charsets()
+cjk_charsets()
 bidirectional()

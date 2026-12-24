@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Runs Beautiful Soup's and Soup Sieve's own tests against bsoup.
+"""Runs Beautiful Soup's, Soup Sieve's and Python's own tests against bsoup.
 
-usage: python tools/upstream.py [--suite bs4|soupsieve] [--update] [-k EXPRESSION]
+usage: python tools/upstream.py [--suite bs4|soupsieve|codecs] [--update] [-k EXPRESSION]
 
 Needs `blood`, and beautifulsoup4, soupsieve, pytest, lxml and html5lib installed.
 Downloads both projects' tests at the versions bsoup follows, and runs them unmodified. While they run,
-tools/upstream/recorder.py has bsoup answer the same calls. Exits 1 if an answer differs, if a test
+tools/upstream/recorder.py has bsoup answer the same calls. Python's tests of its East Asian encodings run
+on bsoup itself: see tools/upstream/test_codecs.py. Exits 1 if an answer differs, if a test
 fails, or if what was left out isn't what tools/upstream/left_out.json and docs/testing.md say. `--update`
 writes that file, and the tables in docs/testing.md.
 """
@@ -14,6 +15,7 @@ import collections
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -27,6 +29,25 @@ LIST = HERE / "left_out.json"
 SOURCES = {
     "bs4": ("beautifulsoup4", "4.15.0", "288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7", "bs4/tests"),
     "soupsieve": ("soupsieve", "4.1.6", "7bf8e1f92ffd3fffa5ed6e6bea5522ffebb7ea54e1d50e53552f3f5973bd6290", "tests"),
+}
+# The Python that bsoup follows, for the tests of its encodings.
+PYTHON = "https://www.python.org/ftp/python/3.12.5/Python-3.12.5.tgz", "38dc4e2c261d49c661196066edbfb70fdb16be4a79cc8220c224dfeb5636d405"
+# The published tables that those check with, from where they say. It has no https, so the hashes matter.
+TABLES = "http://www.pythontest.net/unicode/", {
+    "BIG5.TXT": "f7f83d802c624a73d01b9c68d97b2a178a7608fde52f4f7d4bf2bb668c0a86d2",
+    "BIG5HKSCS-2004.TXT": "ccb6fe7b243fe72fa76fc58e7e79c860f066cccc7de9ee5f08338407f48a0b77",
+    "CP932.TXT": "c9bc0b0cd42e0fbcb82a09635bb5abed86afbdd4abc9e76fa5716638217cb59f",
+    "CP936.TXT": "b86f601c575e9ab457380b6f7abef03c75499cc6075bdc8b4b27f3f2de74bf6a",
+    "CP949.TXT": "f57e6fef9d1ed44f445e319a8e1b879ce6b6064520ab571c341e47b892e32abc",
+    "CP950.TXT": "ed403857b05e07ecd5667c7eff6b25898cb1fefe2d06cfe718d82d631e6058b6",
+    "EUC-CN.TXT": "dfbe6f9676f0c6336cbb3e0fdbfa513f1c0dd54de7ffa694731b1e8650a1acd5",
+    "EUC-JISX0213.TXT": "73a52d41ef6afb044bdebf1970a97ebb4872a8719eba3c550ad4049a18012efb",
+    "EUC-JP.TXT": "3570b41a22b542be3f8bd9e3624ce8df9460d1396f17ec8ba4c43615d32f5e15",
+    "EUC-KR.TXT": "5868184f682d9d61fb7a61385d187d248c19e2b48c9054da63a4e98c95aadbf8",
+    "JOHAB.TXT": "298fcd7c904af23eb7e7f1c8e4b48080a4b4081e5d4ed2eac969a2d7492620b7",
+    "SHIFTJIS.TXT": "55d52f4e81e827582cc3f05184516b1f57342d5885e8e6c73db890f15372b65b",
+    "SHIFT_JISX0213.TXT": "45d5d4ba821925e72740f4ae23130f17e6bbf5be6de1d501709a64a8a75a5c78",
+    "gb-18030-2000.xml": "a0eccd5460cff9d5ea32194369971286c11af80fb1b09c4d9d77ff046e22b5cc",
 }
 PARSERS = ["test_fuzz", "test_html5lib", "test_lxml"]
 NOTHING = "nothing that bsoup has"
@@ -49,10 +70,9 @@ GROUPS = {
     ],
     "It uses an option or an encoding that bsoup doesn't have": [
         "a parser option: multi_valued_attributes", "a parser option: string_containers", "a parser option: store_line_numbers",
-        "a custom selector", "a Soup Sieve option", "an error that isn't about syntax", "a second list of encodings to try",
+        "custom selectors that Python has compiled already", "a Soup Sieve option", "an error that isn't about syntax", "a second list of encodings to try",
         "another way to handle encoding errors", "looking for a declared encoding with other options",
         "the text of chosen kinds, joined or stripped", "an encoding that bsoup doesn't have",
-        "smart_quotes_to, which is a listed difference",
     ],
     "bsoup answers differently on purpose": [
         "an escaped star, which is a listed difference", "no encoding left to try, which is a listed difference",
@@ -63,7 +83,7 @@ GROUP_OF = {why: group for group, reasons in GROUPS.items() for why in reasons}
 
 def download(url, digest, to):
     """Gets a file, unless it is there. Nothing in it runs or is kept before it matches `digest`."""
-    data = to.read_bytes() if to.exists() else subprocess.run(["curl", "-fsSL", "--retry", "5", "--max-time", "120", url], capture_output=True, check=True).stdout
+    data = to.read_bytes() if to.exists() else subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--max-time", "120", url], capture_output=True, check=True).stdout
     if hashlib.sha256(data).hexdigest() != digest:
         sys.exit(f"{to if to.exists() else url} isn't what was expected")
     to.write_bytes(data)
@@ -83,6 +103,22 @@ def fetch(suite):
     return folder / f"{name}-{version}"
 
 
+def fetch_codecs():
+    """The folder with Python's tests of its East Asian encodings, and the tables they check with."""
+    folder = ROOT / "build" / "upstream" / "python"
+    tables = folder / "tables"
+    tables.mkdir(parents=True, exist_ok=True)
+    url, digests = TABLES
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda f: download(url + f, digests[f], tables / f), digests))
+    with tarfile.open(download(*PYTHON, folder / "python.tgz")) as t:
+        for m in t:
+            m.name = m.name.partition("/Lib/")[2]
+            if re.match(r"test/(__init__\.py|support/|cjkencodings/|multibytecodec_support|test_codec(encodings|maps)_)", m.name):
+                t.extract(m, folder, filter="data")
+    return folder
+
+
 def run(job):
     """Runs some test files in one process, and returns what became of each test."""
     suite, folder, files, binary, only = job
@@ -91,6 +127,7 @@ def run(job):
     out = ROOT / "build" / "upstream" / f"{suite}-{files[0].stem}.json"
     out.unlink(missing_ok=True)
     env = os.environ | {"UPSTREAM_SUITE": suite, "UPSTREAM_PARSERS": parsers, "UPSTREAM_BINARY": str(binary), "UPSTREAM_RESULTS": str(out),
+                        "UPSTREAM_TABLES": str(ROOT / "build" / "upstream" / "python" / "tables"),
                         "PYTHONPATH": os.pathsep.join([str(HERE), str(folder)]), "PYTHONHASHSEED": "0"}
     command = [sys.executable, "-m", "pytest", "-p", "recorder", "-p", "no:cacheprovider", "-q", "--tb=short", *(["-k", only] if only else []), *files]
     r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
@@ -137,7 +174,7 @@ def tables(results):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=SOURCES)
+    ap.add_argument("--suite", choices=[*SOURCES, "codecs"])
     ap.add_argument("--update", action="store_true")
     ap.add_argument("-k", dest="only")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
@@ -145,7 +182,7 @@ def main():
     if a.update and a.only:
         ap.error("--update needs every test, so it doesn't go with -k")
     binary = build("conformance")
-    suites = [a.suite] if a.suite else list(SOURCES)
+    suites = [a.suite] if a.suite in SOURCES else [] if a.suite else list(SOURCES)
     jobs = []
     for suite in suites:
         folder = fetch(suite)
@@ -157,7 +194,9 @@ def main():
     if "bs4" in suites:
         # Not one of theirs, so it isn't in their numbers.
         jobs.append(("crashes", fetch("bs4"), [HERE / "test_crashes.py"], binary, a.only))
-    results, failed = {s: {} for s in [*suites, "crashes"]}, False
+    if a.suite in (None, "codecs"):
+        jobs.append(("codecs", fetch_codecs(), [HERE / "test_codecs.py"], binary, a.only))
+    results, failed = {s: {} for s in [*suites, "crashes", "codecs"]}, False
     with ThreadPoolExecutor(a.jobs) as pool:
         for job, (found, log) in zip(jobs, pool.map(run, jobs)):
             results[job[0]] |= found
@@ -190,6 +229,9 @@ def main():
     if crashes:
         print(f"Files from fuzzers: {len(crashes)}, {sum(r['status'] != 'same' or bool(r['why']) for r in crashes)} differ")
         failed |= any(r["status"] != "same" or r["why"] for r in crashes)
+    codecs = collections.Counter(r["status"] for r in results["codecs"].values())
+    if codecs:
+        print(f"Python's East Asian encodings: {codecs.total()} tests, {codecs.total() - codecs['same'] - codecs['skipped']} fail, {codecs['skipped']} skipped by the test itself")
     if len(suites) == len(SOURCES) and not a.only and not failed:
         text = DOCS.read_text()
         start, end = text.index(MARKS[0]) + len(MARKS[0]), text.index(MARKS[1])

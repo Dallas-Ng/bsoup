@@ -26,6 +26,8 @@ jobs:
     if: ${{ !inputs.only_check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # Only main can use this environment, which has the key below.
+    environment: release
     permissions:
       contents: write
     steps:
@@ -33,6 +35,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          # main only takes pull requests, except from a deploy key.
+          ssh-key: ${{ secrets.RELEASE_KEY }}
       - name: Commit, tag and publish
         env:
           BUMP: ${{ inputs.bump }}

@@ -5,7 +5,7 @@ import { attribute, program } from './program.js'
 import { ms, number, scraper } from './worker.js'
 
 const $ = id => document.getElementById(id)
-const source = $('source'), settings = $('settings'), form = settings.elements
+const source = $('m-page'), settings = $('settings'), form = settings.elements
 const ask = scraper()
 const now = () => performance.timeOrigin + performance.now()
 const took = ([from, to]) => to - from
@@ -45,10 +45,15 @@ let lent
 let page
 // Each search has a number, so that a slow answer to an old one is left out.
 let turn = 0, busy = false
-/** Says how the page is doing, over its HTML. */
-function say(text, wrong = false) {
+/** Says how the page is doing, in the bar over its HTML. */
+function say(text) {
   $('told').textContent = text
-  $('told').classList.toggle('wrong', wrong)
+  $('oops').replaceChildren()
+}
+/** Says what needs more room than the bar has: what went wrong, or what to press. */
+function tell(wrong, ...what) {
+  $('oops').replaceChildren(...what)
+  $('oops').classList.toggle('wrong', wrong)
 }
 
 // The first page has grey rows until it is here. After that what is on show stays until there is something to
@@ -77,7 +82,7 @@ function display() {
   $('shown').scrollTop = 0
   page.onShow = true
 }
-const settled = () => say(`${size(page.bytes)} of HTML${page.html.length > SHOWN ? `, the first ${number(SHOWN)} characters below` : ''}`)
+const settled = () => say(`${size(page.bytes)}${page.html.length > SHOWN ? ', the start below' : ''}`)
 
 let complaining
 /** Says what is wrong with a selector, once the typing has stopped: most are wrong until they are whole. */
@@ -109,14 +114,21 @@ function described(s) {
   return [s.tags || 'any tag', s.class && `class ${s.class}`, s.attr, s.text && `“${s.text}”`].filter(Boolean).join(', ')
 }
 
-/** Shows the parts of the forms that go with what is chosen. */
+// The kind of page that is open. The visitor's own is the one that can be edited.
+let kind = 'web'
+const named = ({ from }) => from.html != null ? 'Your HTML' : from.made ? `A shop, ${from.made}\u00a0MB` : from.file ?? from.page.replace(/^https?:\/\/|\/$/g, '')
+
+/** Shows the parts of the forms that go with what is chosen, and names the choices on the buttons. */
 function arrange() {
-  const from = source.elements.namedItem('from')
-  const kind = [...from].find(input => input.checked).value
-  for (const part of source.querySelectorAll('[data-from-is]')) part.hidden = part.dataset.fromIs !== kind
+  const s = chosen()
+  $('by-name').textContent = s.by === 'css' ? 'CSS' : 'Filter'
+  $('b-filter').textContent = described({ ...s, by: 'filter' })
+  $('give-name').textContent = { text: 'Text', attr: s.name, html: 'HTML', pretty: 'Indented' }[s.give] + (s.without ? `, no ${s.without}` : '')
+  if (page) $('name').textContent = named(page)
+  $('size').style.setProperty('--at', `${($('size').value - 1) / 49 * 100}%`)
   for (const part of settings.querySelectorAll('[data-by-is]')) part.hidden = part.dataset.byIs !== form.by.value
   for (const part of settings.querySelectorAll('[data-give-is]')) part.hidden = !part.dataset.giveIs.split(' ').includes(form.give.value)
-  $('cards').textContent = `${$('size').value} MB of cards`
+  $('cards').textContent = `${$('size').value}\u00a0MB`
   $('own').hidden = kind !== 'own'
   $('shown').hidden = kind === 'own'
 }
@@ -135,7 +147,8 @@ function turnTo(part) {
 /** What starts a download rests while one is under way. It isn't `disabled`, which would lose the focus. */
 function hold(on) {
   busy = on
-  for (const b of source.querySelectorAll('button')) on ? b.setAttribute('aria-disabled', true) : b.removeAttribute('aria-disabled')
+  // One's own HTML needs no download, and turning to it ends the one under way.
+  for (const b of source.querySelectorAll('button:not([data-own])')) on ? b.setAttribute('aria-disabled', true) : b.removeAttribute('aria-disabled')
 }
 source.addEventListener('click', event => {
   if (!event.target.closest('[aria-disabled]')) return
@@ -148,6 +161,9 @@ let coming
 /** Opens the page that `get` gives. `get` can end a step early by naming it; the last one is called `last`. */
 async function open(get, last, from) {
   if (busy) return
+  // What was typed just now is not what is wanted any more.
+  clearTimeout(typing)
+  source.hidePopover()
   hold(true)
   const pressed = now(), steps = []
   const step = name => steps.push({ name, to: now() })
@@ -161,6 +177,7 @@ async function open(get, last, from) {
     // What suits one of our own bits of HTML finds nothing in most pages. One that was typed stays.
     if (form.css.value === lent) form.css.value = 'h2'
     lent = undefined
+    kind = from.made ? 'made' : from.page ? 'web' : 'file'
   } catch (error) {
     if (mine.signal.aborted) return
     problem = error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message
@@ -171,11 +188,14 @@ async function open(get, last, from) {
     // The page before stays as it was. Without one there is still something to search.
     if (page) loaded()
     else {
+      kind = 'own'
+      $('own').value = OWN.menu
       page = { html: OWN.menu, from: { html: OWN.menu } }
       form.css.value = lent = BEST.menu
       await search()
     }
-    return say(problem, true)
+    if (!$('oops').firstChild) settled()
+    return tell(true, problem)
   }
   await search()
   turnTo('side')
@@ -254,7 +274,9 @@ const web = () => {
   const where = $('from').value.trim()
   return open(step => download(where, step), 'Download it', { page: where })
 }
+let typing
 const own = () => {
+  kind = 'own'
   coming?.abort()
   hold(false)
   // It is all here, so there is no way to show.
@@ -310,7 +332,7 @@ async function search() {
   if (got.problem) {
     if (got.about) $('sum').textContent = 'Nothing to show yet'
     else {
-      say(got.problem, true)
+      tell(true, got.problem)
       $('sum').textContent = 'bsoup can’t read this page'
     }
     $('many').textContent = ''
@@ -560,8 +582,7 @@ function write() {
   const run = language === 'blood' ? 'blood run app.main' : 'python3 main.py'
   let where = $('from').value.trim()
   if (!/^https?:\/\//i.test(where)) where = /^[\w-]+(\.[\w-]+)+([/:?#]|$)/.test(where) ? `https://${where}` : `https://en.wikipedia.org/wiki/${encodeURIComponent(where.replaceAll(' ', '_'))}`
-  const web = [...source.elements.namedItem('from')].find(input => input.checked).value === 'web'
-  $('command').textContent = web ? `curl --fail --location ${quoted(where)} | ${run}` : `${run} < page.html`
+  $('command').textContent = kind === 'web' ? `curl --fail --location ${quoted(where)} | ${run}` : `${run} < page.html`
 }
 
 // A link that opens the playground as it is now. What it has is after the #, which browsers don't send.
@@ -570,7 +591,7 @@ const PLAIN = { by: 'css', css: '*', tags: '', class: '', attr: '', text: '', wi
 const TABS = ['found', 'times', 'program']
 function link() {
   const s = chosen(), has = new URLSearchParams()
-  for (const [name, value] of Object.entries(page?.from ?? {})) has.set(name, value)
+  for (const [name, value] of Object.entries(page?.from ?? {})) if (name !== 'file') has.set(name, value)
   for (const [name, plain] of Object.entries(PLAIN)) {
     if (s[name] === plain) continue
     if (name === 'name' && s.give !== 'attr' || name === 'escape' && !/html|pretty/.test(s.give)) continue
@@ -594,17 +615,13 @@ function follow() {
     if (!form[name].value) form[name].value = plain
   }
   if (TABS.includes(has.get('tab'))) $(`t-${has.get('tab')}`).click()
-  const from = name => { source.querySelector(`[name=from][value=${name}]`).checked = true }
   if (has.has('html')) {
-    from('own')
     $('own').value = has.get('html')
     own()
   } else if (has.has('made')) {
-    from('made')
     $('size').value = has.get('made')
     made()
   } else if (has.has('page')) {
-    from('web')
     $('from').value = has.get('page')
     arrange()
     write()
@@ -614,7 +631,9 @@ function follow() {
       $('sum').textContent = 'This link has a page to get'
       loaded()
       turnTo('html')
-      say('Press “Get the page” to have your browser download it.')
+      say('')
+      $('name').textContent = has.get('page')
+      tell(false, 'Your browser downloads it when you say so.', make('button', { type: 'button', className: 'button', textContent: 'Get the page', onclick: web }))
     }
   } else {
     web()
@@ -628,40 +647,68 @@ source.onsubmit = event => {
   event.preventDefault()
   web()
 }
-source.addEventListener('change', event => {
-  if (event.target.name !== 'from') return
-  arrange()
-  write()
-  if (event.target.value === 'own') {
-    if (!$('own').value) {
-      $('own').value = OWN.menu
-      form.css.value = lent = BEST.menu
-    }
-    own()
-  }
-})
-/** A list of examples. It goes back to its name, so that the same one can be had again. */
-const picks = (id, job) => $(id).addEventListener('change', event => {
-  const { value } = event.target
-  event.target.value = ''
-  if (value) job(value)
-})
-picks('pages', value => {
-  // A select has no `aria-disabled` to stop it by.
-  if (busy) return
-  $('from').value = value
+for (const b of source.querySelectorAll('[data-page]')) b.onclick = () => {
+  $('from').value = b.dataset.page
   web()
-})
-picks('picks', value => {
-  form.css.value = value
-  search()
-})
+}
 for (const b of source.querySelectorAll('[data-own]')) b.onclick = () => {
   $('own').value = OWN[b.dataset.own]
   form.by.value = 'css'
   form.css.value = lent = BEST[b.dataset.own]
+  source.hidePopover()
   own()
+  turnTo('html')
 }
+for (const b of settings.querySelectorAll('[data-css]')) b.onclick = () => {
+  form.css.value = b.dataset.css
+  lent = undefined
+  $('m-picks').hidePopover()
+  search()
+}
+
+// The menus. The browser opens and closes them; this puts them by their buttons, and helps the keyboard.
+
+const sheets = matchMedia('(max-width: 800px)')
+for (const menu of $('playground').querySelectorAll('.menu')) {
+  const button = document.querySelector(`[popovertarget=${menu.id}]`)
+  menu.addEventListener('beforetoggle', ({ newState }) => {
+    button.classList.toggle('open', newState === 'open')
+    if (newState !== 'open') return
+    const { left, right, bottom } = button.getBoundingClientRect()
+    menu.style.top = `${bottom + 6}px`
+    if (button.dataset.side) menu.style.right = `${document.documentElement.clientWidth - right}px`
+    else menu.style.left = `${left}px`
+    menu.style.maxHeight = `${Math.max(200, innerHeight - bottom - 18)}px`
+  })
+  menu.addEventListener('toggle', ({ newState }) => {
+    // On a phone this would bring the keyboard up over the menu.
+    if (newState === 'open' && !sheets.matches) menu.querySelector('input:checked, input[type=text], button')?.focus()
+  })
+  menu.addEventListener('keydown', event => {
+    const { key, target } = event
+    if (key === 'Enter' && target.matches('input:not(#from)')) {
+      event.preventDefault()
+      return menu.hidePopover()
+    }
+    if (!/^Arrow(Up|Down)$/.test(key) || !target.matches('button')) return
+    event.preventDefault()
+    const all = [...menu.querySelectorAll('button')].filter(b => b.offsetParent)
+    all.at((all.indexOf(target) + (key === 'ArrowDown' ? 1 : -1)) % all.length).focus()
+  })
+}
+// They stand still while the page moves, so they go.
+addEventListener('scroll', () => {
+  if (!sheets.matches) $('playground').querySelector('.menu:popover-open')?.hidePopover()
+}, { passive: true })
+// A press on a way to search is all there is to do there. The arrow keys only pass through.
+$('m-by').addEventListener('click', event => {
+  if (!event.detail || !event.target.closest('.item')) return
+  setTimeout(() => {
+    $('m-by').hidePopover()
+    if (form.by.value === 'filter') $('m-filter').showPopover()
+    else form.css.focus()
+  })
+})
 /** Runs `job` once the typing stops. */
 function pause(job) {
   let waiting
@@ -670,8 +717,10 @@ function pause(job) {
     waiting = setTimeout(job, 150)
   }
 }
-// Not if another page was asked for since the last key.
-$('own').oninput = pause(() => $('own').hidden || own())
+$('own').oninput = () => {
+  clearTimeout(typing)
+  typing = setTimeout(own, 150)
+}
 $('from').oninput = write
 $('size').oninput = arrange
 $('make').onclick = made
@@ -682,7 +731,7 @@ $('file').onchange = () => {
   if (file) open(async () => {
     loading('Opening the file')
     return decode(new Uint8Array(await file.arrayBuffer()))
-  }, 'Open the file', {})
+  }, 'Open the file', { file: file.name })
   $('file').value = ''
 }
 
@@ -692,7 +741,6 @@ settings.onsubmit = event => {
 }
 const typed = pause(search)
 settings.addEventListener('input', event => {
-  if (event.target.id === 'picks') return
   if (event.target.name === 'css') lent = undefined
   event.target.type === 'text' ? typed() : search()
 })

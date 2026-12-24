@@ -118,29 +118,44 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .ruled { min-height: calc(var(--row) * var(--lines) + 1px); background: repeating-linear-gradient(transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)) }
 .rows b { font-weight: 400; color: var(--red) } .rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rows i { font-style: normal; color: var(--soft) } .rows .also { margin-left: 16px }
 
-/* The playground: where the page comes from along the top, its HTML on the left, and on the right what to take
-   from it and what came back. All of it is one screen tall, and what doesn't fit scrolls inside its own part. */
+/* The playground: the page's HTML on the left, and on the right what to take from it and what came back. Each side
+   has one bar, and the rest is in menus. All of it is one screen tall, and what doesn't fit scrolls inside its part. */
 #playground { height: clamp(560px, 100svh, 1080px); padding: 28px 0 } #playground > .wrap { display: flex; flex-direction: column; height: 100% }
-.intro { margin-bottom: 20px; align-items: center } .intro .lead { font-size: 17px; line-height: 1.4; text-wrap: balance }
-.bench { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 4fr) minmax(0, 5fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.intro { display: grid; gap: 8px; margin-bottom: 20px } .intro .lead { font-size: 17px; line-height: 1.4 }
+.bench { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 4fr) minmax(0, 5fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .bench > * { min-width: 0; min-height: 0 } .bench .panes { display: none }
-.source { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px 16px; padding: 14px 16px; border-bottom: 1px solid var(--line) }
-.source > [data-from-is] { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px 12px } .source label { margin: 0; white-space: nowrap } .source .button { flex: none; min-height: 44px }
-[data-from-is=web] input { flex: 1; min-width: 0 } .source .chips { margin: 0 } .slide { flex: 1; min-width: 0; height: 44px; accent-color: var(--mark) } [data-from-is=file] p { flex: 1; color: var(--soft) }
-.bench :is(input[type=text], select) { height: 44px; padding: 0 12px; font-size: 16px } .bench .chips button { min-height: 44px }
-select { width: 100%; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); font: 400 16px/1.3 var(--body) } .bench .picks { flex: none; width: 118px; border-color: var(--line); background: none; cursor: pointer; font-weight: 550; font-size: 15px }
 .unseen-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-/* The page itself. What is happening to it stands over it, in a line that is always there. */
-.html { position: relative; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--raised) }
-#told { padding: 11px 16px; color: var(--soft); font-size: 15px; line-height: 22px; background: var(--ground); border-bottom: 1px solid var(--line) } #told.wrong { color: var(--red) }
+.head { position: relative; flex: none; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--ground) }
+.html, .side { position: relative; display: flex; flex-direction: column } .html { border-right: 1px solid var(--line); background: var(--raised) }
+#told { flex: 1; min-width: 0; padding-right: 4px; color: var(--soft); font-size: 15px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#oops { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--ground); font-size: 15px; line-height: 1.45 } #oops:empty { display: none } #oops.wrong { color: var(--red) }
 .html > :is(pre, textarea) { flex: 1; min-height: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 0; background: none; overflow: auto; font: 400 14px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline-offset: -2px }
-textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-color: var(--mark) }
-.side { display: flex; flex-direction: column }
-.settings { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line) } .line { display: flex; gap: 10px } .line > .seg { flex: none }
-/* A field with its name inside, so that a line of them is no taller than the buttons beside it. */
-.in { position: relative; flex: 1 1 0; min-width: 0; margin: 0 } .in > span { position: absolute; top: 5px; left: 13px; font-size: 12px; line-height: 14px; font-weight: 550; color: var(--soft); pointer-events: none } .settings .in :is(input, select) { height: 48px; padding: 17px 12px 0 } .settings .in select { padding-left: 8px }
-.settings .seg span { min-height: 48px } .bench .settings .picks { height: 48px } .fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px } #with { display: contents }
+textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-color: var(--mark) } .html > textarea:focus { outline: 0 }
+/* A button that opens a menu. */
+.pick { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font: 600 15px/1 var(--body); white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s }
+.pick > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 } .pick::after { content: ""; flex: none; width: 10px; height: 6px; background: var(--soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
+.pick:is(:hover, .open) { background: var(--raised); border-color: var(--edge) } #b-page { max-width: 70% }
+/* The search: how to look, what for, and examples, as one box. */
+.search { flex: 1; min-width: 0; display: flex; height: 40px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised) } .search:focus-within { border-color: var(--mark) }
+.search > .pick { flex: none; height: 38px; border: 0; border-radius: 7px } .search > .pick:is(:hover, .open) { background: var(--line) } .search > .pick:first-child { border-right: 1px solid var(--line); border-radius: 7px 0 0 7px }
+.search > :is(input[type=text], .what) { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; background: none; color: var(--ink); font: 400 16px/38px var(--mono); text-align: left } .search > input[type=text]:focus { outline: 0 } .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer }
+.search > .pick:last-child { color: var(--soft); font-weight: 550 }
+/* The menus. On a phone each is a sheet over the page: see below. */
+.menu { position: fixed; inset: auto; margin: 0; width: 260px; max-width: calc(100vw - 24px); padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: #1d2025; color: var(--ink); box-shadow: 0 16px 48px #000b; overflow: auto; overscroll-behavior: contain; opacity: 0; transform: translateY(-4px); transition: opacity .14s var(--out), transform .14s var(--out), display .14s allow-discrete, overlay .14s allow-discrete }
+.menu:popover-open { opacity: 1; transform: none } @starting-style { .menu:popover-open { opacity: 0; transform: translateY(-4px) } }
+.item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 38px; margin: 0; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: 500 15px/1.3 var(--body); text-align: left; cursor: pointer } .item:is(:hover, :focus-visible, :has(:focus-visible)) { background: #2b2f37 } .item:focus-visible { outline-offset: -2px }
+.item i { margin-left: auto; font-style: normal; color: var(--soft); font-size: 14px; white-space: nowrap } .item code { font-size: 14px } .item input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.item:has(input)::after { content: ""; flex: none; width: 14px; height: 11px } .item:has(:checked)::after { background: var(--red); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 11'%3E%3Cpath d='M1 5.5l4 4L13 1' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
+.menu fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } .menu .title { display: block; padding: 10px 10px 6px; color: var(--soft); font-size: 13px; font-weight: 550; line-height: 1.3 }
+.menu .field-of { display: block; margin: 0; padding: 8px 10px; color: var(--soft); font-size: 14px; font-weight: 550 } .menu input[type=text] { display: block; height: 40px; margin-top: 6px; padding: 0 12px; background: var(--ground); border-color: var(--line); font-size: 16px } .menu input[type=text]:focus { outline: 0; border-color: var(--mark) }
+.menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--line) }
+#m-page { width: 520px } .get { display: flex; gap: 8px; padding: 0 10px 10px } .get input[type=text] { flex: 1; min-width: 0; margin: 0 } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px }
+.size { display: flex; align-items: center; gap: 14px; padding: 4px 10px 8px } .size label { flex: none; margin: 0; font-size: 15px; font-weight: 500 } .size .quiet { border-color: var(--edge) }
+.size input { flex: 1; min-width: 0; height: 40px; margin: 0; appearance: none; background: none; cursor: pointer } .size input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--mark) 0 0) 0 / var(--at, 18%) 100% no-repeat var(--edge) } .size input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--mark) 0 0) 0 / var(--at, 18%) 100% no-repeat var(--edge) }
+.size input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink) } .size input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink) }
+#m-filter { width: 340px } #m-give { width: 300px } @media (min-width: 801px) { #m-give .item { min-height: 34px } #m-give .title { padding-top: 8px } }
 .out { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 0; container-type: inline-size } .out > [role=tabpanel] { flex: 1; min-height: 0; margin-top: 10px; padding-bottom: 14px; overflow-y: auto } .out > #p-found { display: flex; flex-direction: column; padding: 0 }
+.picks { flex: none; display: flex; gap: 8px } #b-give { max-width: 200px } .out .tabs { margin: 4px 0 0 }
 /* One choice out of a few, side by side. */
 .seg { display: flex; width: fit-content; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0 } .seg legend { padding: 0; margin-bottom: 8px; font-weight: 600 }
 .seg label { position: relative; margin: 0 0 0 -1px } .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
@@ -148,16 +163,16 @@ textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-c
 .seg label:first-of-type { margin-left: 0 } .seg label:first-of-type span { border-radius: 8px 0 0 8px } .seg label:last-of-type span { border-radius: 0 8px 8px 0 }
 .seg input:checked + span { background: var(--raised); color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .seg input:focus-visible + span { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1 } .seg label:hover span { color: var(--ink) }
 .fine { margin-top: 14px; color: var(--soft); font-size: 15px }
-.over { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px } .over > div:first-child { min-width: 0 } .out .tabs { margin: 0 } #fine { min-height: 3em }
+.over { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px } .over > div:first-child { min-width: 0 } #fine { min-height: 3em }
 /* Before the first page: grey rows where its HTML and the results go. After that, what is on show stays, a
    little paler, until there is something to take its place. The script waits a moment before it says so. */
 .first .html > pre::before, .first #p-found::after, .out:not(.none) #times:empty::after { content: ""; position: absolute; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='168' fill='%232b2e34'%3E%3Crect x='0' y='15' width='22' height='12' rx='3'/%3E%3Crect x='40' y='15' width='210' height='12' rx='3'/%3E%3Crect x='0' y='57' width='22' height='12' rx='3'/%3E%3Crect x='40' y='57' width='330' height='12' rx='3'/%3E%3Crect x='0' y='99' width='22' height='12' rx='3'/%3E%3Crect x='40' y='99' width='150' height='12' rx='3'/%3E%3Crect x='0' y='141' width='22' height='12' rx='3'/%3E%3Crect x='40' y='141' width='270' height='12' rx='3'/%3E%3C/svg%3E") 0 0 repeat-y }
-.first .html > pre::before { inset: 52px 16px 0 } .first #p-found { position: relative } .first #p-found::after { inset: 0 } .first .takes::after { visibility: hidden }
+.first .html > pre::before { inset: 68px 16px 0 } .first #p-found { position: relative } .first #p-found::after { inset: 0 } .first .takes::after { visibility: hidden }
 .out:not(.none) #times:empty { position: relative; height: 274px } .out:not(.none) #times:empty::after { inset: 20px 0 }
-.waiting #told::after { content: ""; position: absolute; left: 0; top: 44px; width: 30%; height: 2px; background: var(--mark) }
+.waiting .html > .head::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 2px; background: var(--mark) } .html { overflow: hidden }
 .html > pre, .out { transition: opacity .2s var(--out) } .waiting :is(.html > pre, .out) { opacity: .45 }
 .quiet { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; transition: border-color .15s } .quiet:hover { border-color: var(--edge) }
-.source [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default; transition: opacity .2s .2s }
+.menu [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default; transition: opacity .2s .2s }
 /* Ruled to the bottom, however few there are. */
 .takes::after { content: ""; flex: 1 0 0; background: repeating-linear-gradient(transparent 0 41px, var(--line) 41px 42px) }
 .takes { list-style: none; counter-reset: take; flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; overflow: auto; border-top: 1px solid var(--line); font: 400 14px/1.5 var(--mono) }
@@ -250,18 +265,16 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .about { max-width: 62ch }
   /* The links go below what they are about. The script then moves them there, for the Tab key. */
   .row:has(.go) { row-gap: 16px } .row > .about:has(> .go) { display: contents } .about > :not(.go) { max-width: 62ch }
-  .intro { gap: 8px } .source { flex-direction: column; align-items: stretch } .source > [data-from-is] { flex: none }
-  .settings .line { flex-wrap: wrap } .settings .picks { order: 1; flex: 1 } .settings .in, .fields { order: 2; flex: 1 0 100% } .fields { grid-template-columns: 1fr 1fr; gap: 8px }
-  .line > #give { flex: 1 0 100% } #give label { flex: 1 } #give span { justify-content: center } #give ~ .in { flex: 1 1 40% }
   .row .go { order: 1 } .row:has(.go) > .about + * { margin-top: 16px }
 }
 /* Too narrow for the parts side by side, so one shows at a time. */
 @media (max-width: 800px) {
   #playground { padding: 18px 0 } .intro { margin-bottom: 14px } .intro .lead { font-size: 16px }
-  .bench { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) }
+  .bench { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) }
   .bench .panes { display: flex; width: 100%; max-width: none; border-bottom: 1px solid var(--line) } .panes label { flex: 1; margin: 0 } .bench .panes span { justify-content: center; border: 0; border-radius: 0; gap: 6px } .panes b { font-weight: 550; color: var(--red) }
-  .html { border: 0 } .side { grid-row: 2 / 4 }
-  .bench:has(.panes [value=side]:checked) :is(.source, .html), .bench:has(.panes [value=html]:checked) .side { display: none }
+  .html { border: 0 }
+  .menu, #m-page, #m-filter, #m-give { inset: 11svh 12px auto !important; width: auto; max-width: none; max-height: 78svh !important; padding: 8px } .menu::backdrop { background: #000a } .item { min-height: 44px }
+  .bench:has(.panes [value=side]:checked) .html, .bench:has(.panes [value=html]:checked) .side { display: none }
 }
 @media (max-width: 800px) and (max-height: 740px) { .intro .lead { display: none } }
 /* The results are as wide as the settings leave them, whatever the window is. */
@@ -281,8 +294,9 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .field { padding-right: 162px }
   @media (max-width: 374px) { .trip .far { display: none } }
   .facts { grid-template-columns: minmax(0, 1fr) }
-  .source, .settings { padding: 12px } .settings, .line { gap: 8px } .out { padding: 12px 12px 0 } .sum { font-size: 19px }
-  .source > [data-from-is] { flex-wrap: wrap } [data-from-is=web] input { flex: 1 0 100% } [data-from-is=web] .button, .slide { flex: 1 } [data-from-is=file] p { flex: 1 0 100% } [data-from-is=made] label { width: 100% }
+  #b-give { max-width: 112px } #b-copy { width: 40px; justify-content: center; padding: 0 } #b-copy > span { display: none }
+  #b-copy::after { width: 18px; height: 18px; background: var(--ink); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Crect x='6' y='6' width='10' height='10' rx='2'/%3E%3Cpath d='M12 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h.5'/%3E%3C/svg%3E") }
+  .out { padding: 12px 12px 0 } .sum { font-size: 19px }
   .seg span { min-height: 44px; padding-inline: clamp(7px, 2.6vw, 12px) } .quiet { min-height: 44px }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 }  .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
@@ -296,7 +310,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 }
 @media (prefers-reduced-motion: no-preference) {
   .first .html > pre::before, .first #p-found::after, #times:empty::after { animation: wait 1.4s ease-in-out infinite }
-  .waiting #told::after { animation: pass 1.1s ease-in-out infinite }
+  .waiting .html > .head::after { animation: pass 1.1s ease-in-out infinite }
   /* A match is marked as if with a pen. */
   h1 em.fresh::before, h1 em.fresh::after { animation: draw .7s var(--out) .25s backwards }
   .fresh:is(a, b, i, em, code, span):not(h1 em), .fresh > .ink { animation: mark .7s var(--out) backwards, letters .7s linear backwards } .fresh:is(h2, h3, th) { animation: letters .7s linear backwards }
@@ -584,113 +598,106 @@ assert s.text(s.root()) == "Суп"
 
 <section id="playground">
   <div class="wrap">
-    <div class="row intro">
+    <div class="intro">
       <h2>Playground</h2>
-      <p class="lead">Give bsoup a page, choose what to take from it, and see what comes back and how fast. It all runs in your browser.</p>
+      <p class="lead">Search any page with bsoup, in your browser.</p>
     </div>
     <div class="bench first" id="bench">
       <fieldset class="seg panes"><legend class="unseen-text">Part of the playground</legend>
         <label><input type="radio" name="pane" value="html"><span>Page</span></label>
         <label><input type="radio" name="pane" value="side" checked><span>Results <b id="many"></b></span></label>
       </fieldset>
-      <form class="source" id="source">
-        <fieldset class="seg"><legend class="unseen-text">Where the page comes from</legend>
-            <label><input type="radio" name="from" value="web" checked><span>Web page</span></label>
-            <label><input type="radio" name="from" value="own"><span>Your HTML</span></label>
-            <label><input type="radio" name="from" value="file"><span>File</span></label>
-            <label><input type="radio" name="from" value="made"><span>Made up</span></label>
-        </fieldset>
-        <div data-from-is="web">
-          <input type="text" id="from" inputmode="url" value="https://bsoup.dallasng.me/" placeholder="Address, or a Wikipedia article" aria-label="Address, or the name of a Wikipedia article" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <select class="picks" id="pages" aria-label="Pages that let your browser read them">
-            <option value="">Examples</option>
-            <option value="https://bsoup.dallasng.me/">This page</option>
-            <option value="Soup">Wikipedia: Soup</option>
-            <option value="https://www.rfc-editor.org/rfc/rfc9110.html">HTTP standard, 1 MB</option>
-            <option value="https://tc39.es/ecma262/">JavaScript standard, 8 MB</option>
-            <option value="https://html.spec.whatwg.org/">HTML standard, 16 MB</option>
-          </select>
-          <button class="button" type="submit">Get the page</button>
-        </div>
-        <div data-from-is="own" hidden>
-          <div class="chips" role="group" aria-label="HTML to start from">
-            <button type="button" data-own="menu">A menu</button>
-            <button type="button" data-own="broken">Broken tags</button>
-            <button type="button" data-own="table">A table</button>
-          </div>
-        </div>
-        <div data-from-is="file" hidden>
-          <p>Save a page from any site and open it here. It stays on your device.</p>
-          <button class="button" type="button" id="open">Open a file</button>
-          <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" aria-label="A page to open" hidden>
-        </div>
-        <div data-from-is="made" hidden>
-          <label for="size">A shop with <output id="cards" for="size"></output></label>
-          <input class="slide" type="range" id="size" min="1" max="50" value="10">
-          <button class="button" type="button" id="make">Make the page</button>
-        </div>
-      </form>
       <div class="html">
-        <p id="told" role="status">bsoup is getting ready</p>
+        <div class="head">
+          <button type="button" class="pick" id="b-page" popovertarget="m-page"><span id="name">bsoup.dallasng.me</span></button>
+          <p id="told" role="status">bsoup is getting ready</p>
+        </div>
+        <form class="menu" id="m-page" popover aria-label="Open a page">
+          <label class="title" for="from">Address, or a Wikipedia article</label>
+          <div class="get"><input type="text" id="from" inputmode="url" value="https://bsoup.dallasng.me/" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button" type="submit">Get</button></div>
+          <hr>
+          <div class="two">
+            <div role="group" aria-labelledby="g-pages"><span class="title" id="g-pages">Examples</span>
+              <button type="button" class="item" data-page="https://bsoup.dallasng.me/">This page</button>
+              <button type="button" class="item" data-page="Soup">Soup <i>Wikipedia</i></button>
+              <button type="button" class="item" data-page="https://www.rfc-editor.org/rfc/rfc9110.html">HTTP spec <i>1 MB</i></button>
+              <button type="button" class="item" data-page="https://tc39.es/ecma262/">JS spec <i>8 MB</i></button>
+              <button type="button" class="item" data-page="https://html.spec.whatwg.org/">HTML spec <i>16 MB</i></button>
+            </div>
+            <div role="group" aria-labelledby="g-own"><span class="title" id="g-own">Your own</span>
+              <button type="button" class="item" data-own="menu">Write HTML</button>
+              <button type="button" class="item" data-own="broken">Broken tags</button>
+              <button type="button" class="item" data-own="table">A table</button>
+              <button type="button" class="item" id="open">Open a file</button>
+              <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" aria-label="A page to open" hidden>
+            </div>
+          </div>
+          <hr>
+          <div class="size"><label for="size">A made-up shop, <output id="cards" for="size"></output></label><input type="range" id="size" min="1" max="50" value="10"><button class="quiet" type="button" id="make">Make it</button></div>
+        </form>
+        <div id="oops" role="status"></div>
         <pre id="shown" tabindex="0" aria-label="The HTML of the page"></pre>
         <textarea id="own" aria-label="Your HTML, as broken as you like" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></textarea>
       </div>
       <div class="side">
-      <form class="settings" id="settings">
-        <div class="line">
-          <fieldset class="seg"><legend class="unseen-text">Find with</legend>
-            <label><input type="radio" name="by" value="css" checked><span>CSS</span></label>
-            <label><input type="radio" name="by" value="filter"><span>Filter</span></label>
-          </fieldset>
-          <div id="with" data-by-is="css">
-            <label class="in"><span>Find</span><input type="text" name="css" value="h2" aria-describedby="got" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
-            <select class="picks" id="picks" aria-label="Selectors to try">
-              <option value="">Examples</option>
-              <option>h2</option>
-              <option>a[href]</option>
-              <option>p:has(&gt; a)</option>
-              <option>tr:nth-child(2) td</option>
-            </select>
-          </div>
-          <div class="fields" data-by-is="filter" hidden>
-            <label class="in"><span>Tags</span><input type="text" name="tags" value="h2, h3" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label class="in"><span>Class</span><input type="text" name="class" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label class="in"><span>Attribute</span><input type="text" name="attr" placeholder="rel=next" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label class="in"><span>Whole text</span><input type="text" name="text" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          </div>
+      <form class="head" id="settings">
+        <div class="search">
+          <button type="button" class="pick" popovertarget="m-by"><span id="by-name">CSS</span></button>
+          <input type="text" name="css" value="h2" placeholder="A CSS selector" aria-label="CSS selector" aria-describedby="got" data-by-is="css" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" class="what" id="b-filter" popovertarget="m-filter" data-by-is="filter" hidden></button>
+          <button type="button" class="pick" popovertarget="m-picks" data-side="right" data-by-is="css"><span>Examples</span></button>
         </div>
-        <div class="line">
-          <fieldset class="seg" id="give"><legend class="unseen-text">Give back</legend>
-            <label><input type="radio" name="give" value="text" checked><span>Text</span></label>
-            <label><input type="radio" name="give" value="attr"><span>Attribute</span></label>
-            <label><input type="radio" name="give" value="html"><span>HTML</span></label>
-            <label><input type="radio" name="give" value="pretty"><span>Indented</span></label>
+        <fieldset class="menu" id="m-by" popover><legend class="unseen-text">Find with</legend>
+            <label class="item"><input type="radio" name="by" value="css" checked>CSS selector</label>
+            <label class="item"><input type="radio" name="by" value="filter">Filter</label>
+        </fieldset>
+        <div class="menu" id="m-picks" popover role="group" aria-label="Selectors to try">
+              <button type="button" class="item" data-css="h2"><code>h2</code> <i>headings</i></button>
+              <button type="button" class="item" data-css="a[href]"><code>a[href]</code> <i>links</i></button>
+              <button type="button" class="item" data-css="p:has(&gt; a)"><code>p:has(&gt; a)</code> <i>with a link in</i></button>
+              <button type="button" class="item" data-css="tr:nth-child(2) td"><code>tr:nth-child(2) td</code> <i>2nd row</i></button>
+        </div>
+        <div class="menu" id="m-filter" popover role="group" aria-label="Filter">
+          <label class="field-of">Tags<input type="text" name="tags" value="h2, h3" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of">Class<input type="text" name="class" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of">Attribute<input type="text" name="attr" placeholder="href or rel=next" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of">Whole text<input type="text" name="text" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        </div>
+        <div class="menu" id="m-give" popover>
+          <fieldset><legend class="title">Give back</legend>
+            <label class="item"><input type="radio" name="give" value="text" checked>Text</label>
+            <label class="item"><input type="radio" name="give" value="attr">An attribute</label>
+            <label class="item"><input type="radio" name="give" value="html">HTML</label>
+            <label class="item"><input type="radio" name="give" value="pretty">Indented HTML</label>
           </fieldset>
-          <label class="in" data-give-is="attr" hidden><span>Which one</span><input type="text" name="name" value="href" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label class="in" data-give-is="html pretty" hidden><span>Entities</span>
-            <select name="escape">
-              <option value="minimal">Only &amp;, &lt; and &gt;</option>
-              <option value="html">A name wherever there is one</option>
-              <option value="html5">The same, in the style of HTML5</option>
-              <option value="raw">None, so it may not be valid</option>
-            </select>
-          </label>
-          <label class="in" id="out-first"><span>Take out first</span><input type="text" name="without" placeholder="script, style" aria-describedby="got" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of" data-give-is="attr" hidden>Which attribute<input type="text" name="name" value="href" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <fieldset data-give-is="html pretty" hidden><legend class="title">Entities</legend>
+            <label class="item"><input type="radio" name="escape" value="minimal" checked>Only &amp;, &lt; and &gt;</label>
+            <label class="item"><input type="radio" name="escape" value="html">Names where there are any</label>
+            <label class="item"><input type="radio" name="escape" value="html5">Names, as in HTML5</label>
+            <label class="item"><input type="radio" name="escape" value="raw">None <i>may not be valid</i></label>
+          </fieldset>
+          <hr>
+          <label class="field-of">Take out first<input type="text" name="without" placeholder="script, style" aria-describedby="got" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         </div>
       </form>
       <div class="out" data-tabs id="out">
         <div class="over">
           <div><p class="sum" id="sum"></p><p class="got" id="got" role="status"></p></div>
-          <button type="button" class="quiet" id="json" hidden>Copy JSON</button>
+          <div class="picks">
+            <button type="button" class="pick" id="b-give" popovertarget="m-give" data-side="right"><span id="give-name">Text</span></button>
+            <button type="button" class="pick" id="b-copy" popovertarget="m-copy" data-side="right" aria-label="Copy"><span>Copy</span></button>
+          </div>
         </div>
-        <div class="over">
+        <div class="menu" id="m-copy" popover role="group" aria-label="Copy">
+          <button type="button" class="item" id="share">Link to this search</button>
+          <button type="button" class="item" id="json" hidden>Results as JSON</button>
+        </div>
           <div class="tabs" role="tablist" aria-label="What to look at">
             <button type="button" role="tab" id="t-found" aria-controls="p-found" aria-selected="true"><span>Results</span></button>
             <button type="button" role="tab" id="t-times" aria-controls="p-times" aria-selected="false" tabindex="-1"><span>Speed</span></button>
             <button type="button" role="tab" id="t-program" aria-controls="p-program" aria-selected="false" tabindex="-1"><span>Code</span></button>
           </div>
-          <button type="button" class="quiet" id="share">Copy link</button>
-        </div>
         <div role="tabpanel" id="p-found" aria-labelledby="t-found">
           <ol class="takes" id="results" tabindex="0" aria-label="What was found"></ol>
         </div>

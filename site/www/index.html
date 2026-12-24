@@ -42,6 +42,9 @@ p { text-wrap: pretty } p a { white-space: nowrap }
 
 nav { display: flex; align-items: center; gap: 28px; padding: 20px 0 }
 nav a { text-decoration: none; font-weight: 550; font-size: 16px; padding: 10px 0 } nav a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
+nav .star { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; transition: background .15s, transform .16s var(--out) }
+nav .star:hover { text-decoration: none } nav .star:active { transform: scale(.97) }
+.star path { fill: transparent; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; transition: fill .15s, stroke .15s }
 .name { font: 500 20px/1 var(--mono); letter-spacing: -.03em } nav .name { margin-right: auto }
 
 /* Every part of the page stands on the same two columns: what it is, then the thing itself. */
@@ -152,7 +155,7 @@ thead th:last-child { text-align: right; padding-right: 0 } thead > tr > * { bor
 .next em, .go a { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; color: var(--red) }
 .next em::after, .go a::after { content: ""; width: 18px; height: 12px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 6h16M11 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .16s var(--out) }
 /* A tap would leave these on. */
-@media (hover: hover) and (pointer: fine) { .button:hover, .copy button:hover { background: #ff5a6e } .trip button:hover { background: #343841 } .trip .button:hover { background: #ff5a6e } .next a:hover { border-color: var(--mark); background: #1d2025 } .next a:hover em::after, .go a:hover::after { transform: translateX(4px) } }
+@media (hover: hover) and (pointer: fine) { .star:hover { background: var(--raised) } .star:hover path { fill: var(--mark); stroke: var(--mark) } .button:hover, .copy button:hover { background: #ff5a6e } .trip button:hover { background: #343841 } .trip .button:hover { background: #ff5a6e } .next a:hover { border-color: var(--mark); background: #1d2025 } .next a:hover em::after, .go a:hover::after { transform: translateX(4px) } }
 
 /* Goes along while the visitor steps through the matches. */
 .trip { position: fixed; z-index: 4; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: #23262c; box-shadow: 0 12px 40px #000a; transition: opacity .2s, transform .25s var(--out), visibility .2s }
@@ -180,7 +183,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
 @media (min-width: 961px) { .stay { position: sticky; top: 32px } }
 @media (max-width: 680px) {
   .wrap { width: calc(100% - 32px) }
-  nav { gap: 20px; padding: 10px 0 } nav .far { display: none }
+  nav { gap: 20px; padding: 10px 0 } nav .far { display: none } nav .star { min-height: 44px }
   .lead { font-size: 18px }
   pre { font-size: 13px; padding: 16px }
   .copy pre { padding: 14px 16px 64px } .copy button { top: auto; bottom: 11px }
@@ -223,7 +226,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
 /* Without movement: colours and fades stay. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
-  :is(button, .next a):active, .trip, .next em::after, .go a::after { transform: none !important }
+  :is(button, .next a, .star):active, .trip, .next em::after, .go a::after { transform: none !important }
 }
 </style>
 </head>
@@ -238,7 +241,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
     <a class="far" href="#scrape">Try it</a>
     <a class="far" href="#tests">Tests</a>
     <a href="#start">Get started</a>
-    <a href="https://github.com/Dallas-Ng/bsoup">GitHub</a>
+    <a class="star" href="https://github.com/Dallas-Ng/bsoup"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.95 4.1 4.45.58-3.27 3.1.83 4.42L8 11.65 4.04 13.8l.83-4.42L1.6 6.28l4.45-.58z"/></svg><span>Star<span class="far"> on GitHub</span></span></a>
   </nav>
 </header>
 <main id="main">

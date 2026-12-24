@@ -1105,5 +1105,5 @@ def pytest_runtest_makereport(item, call):
 
 
 def pytest_sessionfinish():
-    with open(os.environ["UPSTREAM_RESULTS"], "w") as f:
+    with open(os.path.join(os.environ["UPSTREAM_RESULTS"], f"{os.getpid()}.json"), "w") as f:
         json.dump(results, f, indent=1, sort_keys=True)

@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run
+# /// script
+# requires-python = "==3.12.5"
+# dependencies = ["beautifulsoup4==4.15.0", "soupsieve==4.1.6"]
+# ///
 """Compares bsoup with Python's Beautiful Soup on random documents.
 
-usage: python tools/conformance.py [--cases N] [--seed N] [--suite NAME]
+usage: uv run tools/conformance.py [--cases N] [--seed N] [--suite NAME...]
 
-Needs `blood`, and beautifulsoup4 installed.
+Needs `blood`. uv installs the Python and the packages named above.
 Prints every kind of disagreement with its smallest input, and exits 1 if there are any.
 """
 import argparse
@@ -745,12 +749,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=100000, help="per suite")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--suite", choices=SUITES)
+    ap.add_argument("--suite", nargs="+", choices=SUITES)
     ap.add_argument("--show", type=int, default=3)
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
-    binary = build("conformance")
-    names = [a.suite] if a.suite else list(SUITES)
+    binary = build("conformance", lto="off")
+    names = a.suite or list(SUITES)
     per = a.cases // a.jobs + 1
     jobs = [(binary, name, f"{a.seed}/{k}", per) for name in names for k in range(a.jobs)]
     counts, bad, failed = dict.fromkeys(names, 0), {n: {} for n in names}, False
@@ -770,6 +774,8 @@ def main():
             items.sort(key=lambda x: len(x[0]) + len(str(x[1])))
             for markup, args, want, have in items[:a.show]:
                 print(f"  {op} {markup!r} {args or ''}\n    python {want!r}\n    blood  {have!r}")
+    if not failed:
+        print("ok: bsoup agrees with Beautiful Soup on every case")
     sys.exit(failed)
 
 

@@ -36,15 +36,15 @@ jobs:
           echo "bsoup uses Blood $ours, the latest is $latest, and its issue is ${issue:-not open yet}" >> "$GITHUB_STEP_SUMMARY"
           if [[ $latest == "$ours" || ( -n $issue && $GITHUB_EVENT_NAME == schedule ) ]]; then exit; fi
           printf 'version=%s\nissue=%s\n' "$latest" "$issue" >> "$GITHUB_OUTPUT"
-  test:
+  check:
     needs: look
     if: needs.look.outputs.version
     uses: ./.github/workflows/ci.yml
     with:
       blood: ${{ needs.look.outputs.version }}
   tell:
-    needs: [look, test]
-    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.test.result) }}
+    needs: [look, check]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.check.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -55,7 +55,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.look.outputs.version }}
           ISSUE: ${{ needs.look.outputs.issue }}
-          RESULT: ${{ needs.test.result }}
+          RESULT: ${{ needs.check.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [[ $RESULT == success ]]; then

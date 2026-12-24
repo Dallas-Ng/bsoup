@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run
+# /// script
+# requires-python = "==3.12.5"
+# dependencies = ["beautifulsoup4==4.15.0", "soupsieve==4.1.6", "pytest==9.2.0", "pytest-xdist==3.9.0", "lxml==6.2.1", "html5lib==1.1"]
+# ///
 """Runs Beautiful Soup's, Soup Sieve's and Python's own tests against bsoup.
 
-usage: python tools/upstream.py [--suite bs4|soupsieve|codecs] [--update] [-k EXPRESSION]
+usage: uv run tools/upstream.py [--suite bs4|soupsieve|crashes|codecs] [--update] [-k EXPRESSION]
 
-Needs `blood`, and beautifulsoup4, soupsieve, pytest, lxml and html5lib installed.
+Needs `blood`. uv installs the Python and the packages named above.
 Downloads both projects' tests at the versions bsoup follows, and runs them unmodified. While they run,
 tools/upstream/recorder.py has bsoup answer the same calls. Python's tests of its East Asian encodings run
 on bsoup itself: see tools/upstream/test_codecs.py. Exits 1 if an answer differs, if a test
@@ -16,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -119,22 +124,24 @@ def fetch_codecs():
     return folder
 
 
-def run(job):
-    """Runs some test files in one process, and returns what became of each test."""
-    suite, folder, files, binary, only = job
+def run(suite, folder, files, binary, only, processes):
+    """Runs some test files, and returns what became of each test."""
     # Beautiful Soup's tests use lxml if it is there. Only the tests of other parsers get to see it.
     parsers = "1" if files[0].stem in PARSERS else ""
-    out = ROOT / "build" / "upstream" / f"{suite}-{files[0].stem}.json"
-    out.unlink(missing_ok=True)
+    # Each process writes what it ran to a file of its own.
+    out = ROOT / "build" / "upstream" / "results"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
     env = os.environ | {"UPSTREAM_SUITE": suite, "UPSTREAM_PARSERS": parsers, "UPSTREAM_BINARY": str(binary), "UPSTREAM_RESULTS": str(out),
                         "UPSTREAM_TABLES": str(ROOT / "build" / "upstream" / "python" / "tables"),
                         "PYTHONPATH": os.pathsep.join([str(HERE), str(folder)]), "PYTHONHASHSEED": "0"}
-    command = [sys.executable, "-m", "pytest", "-p", "recorder", "-p", "no:cacheprovider", "-q", "--tb=short", *(["-k", only] if only else []), *files]
+    command = [sys.executable, "-m", "pytest", "-p", "recorder", "-p", "no:cacheprovider", "-n", str(processes), "--maxschedchunk", "1", "-q", "--tb=short", *(["-k", only] if only else []), *files]
     r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
     # 5 is no tests in these files.
-    if r.returncode not in (0, 1, 5) or not out.exists():
+    found = [json.loads(f.read_text()) for f in out.iterdir()]
+    if r.returncode not in (0, 1, 5) or not found:
         return {}, r.stdout + r.stderr
-    return json.loads(out.read_text()), r.stdout if r.returncode == 1 else ""
+    return dict(collections.ChainMap(*found)), r.stdout if r.returncode == 1 else ""
 
 
 def left_out(results):
@@ -172,37 +179,42 @@ def tables(results):
     return "\n".join(out + ["", ""])
 
 
+def columns(table, suites):
+    """What a table from `tables` says about these suites."""
+    keep = [1] + [2 + list(SOURCES).index(s) for s in suites]
+    rows = [line.split("|") for line in table.split("\n")]
+    return [[row[k] for k in keep] if len(row) == 5 else row for row in rows]
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=[*SOURCES, "codecs"])
+    ap.add_argument("--suite", choices=[*SOURCES, "crashes", "codecs"])
     ap.add_argument("--update", action="store_true")
     ap.add_argument("-k", dest="only")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
     if a.update and a.only:
         ap.error("--update needs every test, so it doesn't go with -k")
-    binary = build("conformance")
+    binary = build("conformance", lto="off")
     suites = [a.suite] if a.suite in SOURCES else [] if a.suite else list(SOURCES)
     jobs = []
     for suite in suites:
         folder = fetch(suite)
-        files = sorted((folder / SOURCES[suite][3]).rglob("test_*.py"), key=lambda f: -f.stat().st_size)
-        alone = [[f] for f in files if f.stem in PARSERS]
-        files = [f for f in files if [f] not in alone]
-        shards = [files[i::a.jobs] for i in range(min(a.jobs, len(files)))] + alone
-        jobs += [(suite, folder, shard, binary, a.only) for shard in shards]
-    if "bs4" in suites:
+        files = sorted((folder / SOURCES[suite][3]).rglob("test_*.py"))
+        parsers = [f for f in files if f.stem in PARSERS]
+        jobs += [(suite, folder, group) for group in ([f for f in files if f not in parsers], parsers) if group]
+    if a.suite in (None, "crashes"):
         # Not one of theirs, so it isn't in their numbers.
-        jobs.append(("crashes", fetch("bs4"), [HERE / "test_crashes.py"], binary, a.only))
+        jobs.append(("crashes", fetch("bs4"), [HERE / "test_crashes.py"]))
     if a.suite in (None, "codecs"):
-        jobs.append(("codecs", fetch_codecs(), [HERE / "test_codecs.py"], binary, a.only))
+        jobs.append(("codecs", fetch_codecs(), [HERE / "test_codecs.py"]))
     results, failed = {s: {} for s in [*suites, "crashes", "codecs"]}, False
-    with ThreadPoolExecutor(a.jobs) as pool:
-        for job, (found, log) in zip(jobs, pool.map(run, jobs)):
-            results[job[0]] |= found
-            if log:
-                failed = True
-                print(log)
+    for job in jobs:
+        found, log = run(*job, binary, a.only, a.jobs)
+        results[job[0]] |= found
+        if log:
+            failed = True
+            print(log)
     known = json.loads(LIST.read_text()) if LIST.exists() else {}
     for suite in suites:
         name, version, *_ = SOURCES[suite]
@@ -232,17 +244,19 @@ def main():
     codecs = collections.Counter(r["status"] for r in results["codecs"].values())
     if codecs:
         print(f"Python's East Asian encodings: {codecs.total()} tests, {codecs.total() - codecs['same'] - codecs['skipped']} fail, {codecs['skipped']} skipped by the test itself")
-    if len(suites) == len(SOURCES) and not a.only and not failed:
+    if suites and not a.only and not failed:
         text = DOCS.read_text()
         start, end = text.index(MARKS[0]) + len(MARKS[0]), text.index(MARKS[1])
-        table = "\n" + tables(results)
-        if a.update:
+        table = "\n" + tables({s: results.get(s, {}) for s in SOURCES})
+        if a.update and len(suites) == len(SOURCES):
             DOCS.write_text(text[:start] + table + text[end:])
-        elif text[start:end] != table:
+        elif not a.update and columns(text[start:end], suites) != columns(table, suites):
             failed = True
             print("The tables in docs/testing.md are out of date. Run this again with --update.")
     if a.update and not failed:
         LIST.write_text(json.dumps(known, indent=1, ensure_ascii=False) + "\n")
+    if not failed:
+        print("ok: bsoup gives the answers that the tests expect")
     sys.exit(failed)
 
 

@@ -1,8 +1,7 @@
 # Runs every check, side by side. To add one, add a row to the matrix.
 name: ci
+# A merge doesn't run it again: the pull request did, and a release does.
 on:
-  push:
-    branches: [main]
   pull_request:
     # "edited" is for the title.
     types: [opened, reopened, synchronize, edited]

@@ -87,17 +87,19 @@ input[type=text], .field { width: 100%; height: 56px; padding: 0 16px; border: 1
 input[type=text]:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 
 /* What bsoup found on this page. A heading is marked line by line, around its words: see `ink`. */
-.hit { --pen: var(--mark); --word: var(--on); outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 2px }
+/* The paint is a picture with the rough edges of the mark in the heading (see `rough`). It has no size of its
+   own, so its edges stay as rough on a short word as on a long line. */
+.hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='r' x='-5%25' y='-30%25' width='110%25' height='160%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .16' numOctaves='2' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='7' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3Crect x='1.5' y='1.5' style='width:calc(100%25 - 3px);height:calc(100%25 - 3px)' fill='%23f23b53' filter='url(%23r)'/%3E%3C/svg%3E"); --pen: var(--mark); --word: var(--on); outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 2px }
 .hit:is(a, b, i, em, code, span, h2, h3, th) { outline: 0; color: var(--word) !important } .hit:is(a, b, i, em, code, span, h2, h3, th) * { color: inherit !important } code.hit::before { color: inherit !important }
-.hit:is(a, b, i, em, code, span), .hit > .ink { background: linear-gradient(var(--pen), var(--pen)) no-repeat 0 100% / 100% var(--tall, 100%) }
-/* Under the letters, where an outline would go over their tails. */
-.hit:is(a, b, i, em, code, span) { box-shadow: 0 0 0 2px var(--pen); -webkit-box-decoration-break: clone; box-decoration-break: clone }
-.ink { padding-inline: .12em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone } :is(h2, h3):has(> .ink) { margin-inline: -.12em } th > .ink { margin-inline: -.12em }
-h2 { --tall: 1.09em }
+.hit:is(a, b, i, em, code, span), .hit > .ink { background: var(--paint) no-repeat 0 var(--sit, 100%) / 100% var(--tall, 100%) }
+/* Room for the paint beside the letters, which moves nothing. */
+.hit:is(a, b, i, em, code, span):not(h1 em, .next a) { padding-inline: 5px; margin-inline: -5px; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+.ink { padding-inline: .12em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone } :is(h2, h3):has(> .ink) { margin-inline: -.12em } th > .ink { padding-inline: 5px; margin-inline: -5px }
+h2 { --tall: 1.09em } nav a, .lists a { --tall: 1.6em; --sit: 50% }
 .hit.at:not(h2, h3, th), .hit.at > .ink { outline: 3px solid var(--ink); outline-offset: 2px }
 h1 em { position: relative; isolation: isolate; display: inline-block; line-height: .98; padding: 0 .09em .05em; margin: 0 -.09em 0 -.05em }
 /* The marker and the dark letters lie over the pale ones, so both can be drawn from left to right. */
-h1 em.hit { background: none; outline: 0; box-shadow: none; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
+h1 em.hit { background: none; outline: 0; color: inherit !important } h1 em.hit::before { content: ""; position: absolute; inset: .02em 0 0; background: var(--mark); filter: url(#rough) }
 h1 em.hit::after { content: "anything"; content: "anything" / ""; position: absolute; inset: 0; padding: inherit; color: var(--on) }
 
 .bar { position: relative } .bar .button { position: absolute; top: 8px; right: 8px }
@@ -143,7 +145,7 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .bar-of { display: flex; align-items: center; white-space: nowrap }
 .bar-of::before { content: ""; height: 22px; flex: 0 0 auto; width: calc((100% - 88px) * var(--of)); min-width: 3px; background: #4a4f59 }
 .bar-of > b { font-weight: 550; line-height: 22px; margin-left: 10px } .than { color: var(--soft); font-size: 15px; text-align: right }
-/* A mark beside a bar is as tall as the bar. */ .bar-of .hit { border-radius: 0; box-shadow: -4px 0 var(--pen), 4px 0 var(--pen) }
+/* A mark beside a bar is as tall as the bar. */ .lib .bar-of > b.hit { margin-left: 5px }
 .us .bar-of::before { background: var(--mark) } .us .who, .us .bar-of > b { font-weight: 750 } .them .bar-of::before { background: var(--soft) }
 
 .fix { display: grid; grid-template-columns: 172px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line) }
@@ -187,7 +189,8 @@ footer .small { padding: clamp(20px, 2.4vw, 32px) 0 max(28px, env(safe-area-inse
 .lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px } .lists h3 { margin-bottom: 8px; font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase }
 .lists a { display: block; width: fit-content; padding: 8px 0; font-size: 18px; font-weight: 600; line-height: 1.35; text-decoration: none } .lists a:hover { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 2px }
 footer :focus-visible { outline-color: var(--on) }
-footer .hit { --pen: var(--on); --word: var(--mark); color: var(--word) !important } footer .hit:not(h3, a) { background: var(--on) }
+.next a.hit { background: var(--paint) no-repeat 0 100% / 100% 100%; border-color: transparent }
+footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='r' x='-5%25' y='-30%25' width='110%25' height='160%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .16' numOctaves='2' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='7' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3Crect x='1.5' y='1.5' style='width:calc(100%25 - 3px);height:calc(100%25 - 3px)' fill='%2315171b' filter='url(%23r)'/%3E%3C/svg%3E"); --pen: var(--on); --word: var(--mark); color: var(--word) !important } footer .hit:not(h3, a) { background: var(--on) }
 .big { display: block; margin: clamp(20px, 3vw, 40px) 0 0 -.066em; height: .93em; font-size: 36.4cqw; font-weight: 800; line-height: .78; letter-spacing: -.065em; text-decoration: none; white-space: nowrap }
 
 @media (max-width: 960px) {
@@ -211,7 +214,7 @@ footer .hit { --pen: var(--on); --word: var(--mark); color: var(--word) !importa
   .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 48px !important } .flow .zoom span { grid-row: 2; padding: 8px 0 2px } .flow .in { padding: 0 0 6px !important } .flow .in i { height: 28px !important; border-width: 1px }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 }  .who i { display: inline; margin-left: 4px }
   .fix { grid-template-columns: minmax(0, 1fr) } .fix.head { display: none } .before::before, .after::before { display: inline-block; width: 62px; color: var(--soft); font: 400 14px/1 var(--body) } .before::before { content: "Page" } .after::before { content: "bsoup" }
-  .fix code { padding-left: 62px } .fix code::before { margin-left: -62px }
+  .fix code { padding-left: 62px } .fix code.before.hit { padding-left: 67px } .fix code::before { margin-left: -62px }
   .tabs { gap: 0 16px } .tabs button { font-size: 13px; letter-spacing: 0 }
   thead { display: none } tr { display: grid; grid-template-columns: 1fr auto; padding: 14px 0; border-top: 1px solid var(--line) } tr:last-child { border-bottom: 1px solid var(--line) } th, td, tr:last-child > * { padding: 0; border: 0 } td:nth-child(2) { grid-column: 1 / -1; grid-row: 2 }
   .job td:last-child { width: auto; white-space: nowrap } .job code { font-size: 14px } .steps li { padding-left: 32px } .steps li > .copy { margin-left: -32px } .steps .blood { white-space: pre } .steps pre:has(.blood) { overflow-x: auto }
@@ -242,7 +245,7 @@ footer .hit { --pen: var(--on); --word: var(--mark); color: var(--word) !importa
 /* The letters turn dark once the pen is past most of them. A property of its own, since an animation can't
    change an `!important` colour. */
 @property --word { syntax: "<color>"; inherits: true; initial-value: #15171b }
-@keyframes letters { 0%, 25% { --word: var(--ink); box-shadow: none } 60% { --word: var(--on) } }
+@keyframes letters { 0%, 25% { --word: var(--ink) } 60% { --word: var(--on) } }
 @keyframes grow { from { transform: scaleX(0) } }
 @keyframes turn { to { transform: rotate(1turn) } }
 @keyframes wait { 50% { opacity: .35 } }

@@ -9,7 +9,7 @@ back a tree you can search, edit and print.
 - **Fast.** It reads a page [over 100 times faster](#speed) than Beautiful Soup.
 - **No capabilities.** It is written only in Blood, and can't touch your files or the network.
 
-Try it in your browser on the [landing page](https://dallas-ng.github.io/bsoup/).
+Try it in your browser on the [landing page](https://bsoup.dallasng.me/).
 
 ## Speed
 

@@ -11,7 +11,7 @@
 
 [[group]]
 title = "Start"
-pages = ["README", "getting-started", "from-python"]
+pages = ["README", "getting-started", "tutorial", "from-python"]
 
 [[group]]
 title = "Guide"
@@ -24,11 +24,12 @@ pages = [
     "editing",
     "printing",
     "errors",
+    "troubleshooting",
 ]
 
 [[group]]
 title = "Recipes"
-pages = ["recipes", "fetching"]
+pages = ["recipes", "fetching", "test-your-scraper"]
 
 [[group]]
 title = "Agents"

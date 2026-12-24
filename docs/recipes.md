@@ -34,26 +34,21 @@ The [examples](../examples/README.md) have whole programs to run.
 
 ## Collect links and make them absolute
 
-`query_attr` collects the values, and you join each to the site's address.
+`query_attr` collects the values, and `std.url.resolve` joins each to the address of the page.
 
 ```blood
-let base = "https://shop.example"
 let links: Vec<str> = []
-for href in s.query_attr("a[href]", "href")? {
-    if href.starts_with("http://") || href.starts_with("https://") {
-        links.push(href.clone())
-    } else if href.starts_with("//") {
-        links.push("https:$href")
-    } else if href.starts_with("/") {
-        links.push("$base$href")
-    }
+for href in s.query_attr("a", "href")? {
+    let url = try { std.url.resolve("https://shop.example/fruit/", href)? } catch { std.Malformed { .. } => continue }
+    if url.scheme == "https" || url.scheme == "http" { links.push(url.text.clone()) }
 }
-assert links == ["https://shop.example/", "https://cdn.example/list", "https://other.example/"]
+assert links == [
+    "https://shop.example/", "https://cdn.example/list", "https://other.example/", "https://shop.example/fruit/?page=2",
+]
 ```
 
-This is not a full URL resolver. It drops relative links such as `about.html`, `../up`, `?page=2` and
-`#top`, ignores `<base href>`, and doesn't encode or tidy anything. See
-[examples/links.blood](../examples/links.blood).
+The check of the scheme leaves out `mailto:` and `javascript:` links. If the page has a `<base href>`, join
+to that instead. [examples/links.blood](../examples/links.blood) picks links by their attributes.
 
 ## Read a table into rows
 
@@ -85,7 +80,7 @@ assert s.attr(link, "href") == .Some("?page=2")
 ```
 
 When there is no such link, `next` is `None` and you are on the last page. The address may be relative,
-as here.
+as here. The [tutorial](tutorial.md) follows such links from page to page.
 
 ## Read a definition list
 

@@ -94,7 +94,8 @@ test "a page's title and links are read" {
 }
 ```
 
-The test answers the request itself, so it runs without the network.
+The test answers the request itself, so it runs without the network. The [tutorial](tutorial.md) builds a
+program that goes from page to page.
 
 ## Be a good guest
 

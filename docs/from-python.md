@@ -166,8 +166,8 @@ Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 
 ## Differences
 
-The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [Testing](testing.md)
-says how the two are compared.
+The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [How bsoup is
+tested](testing.md) says how the two are compared.
 
 ### Left out
 

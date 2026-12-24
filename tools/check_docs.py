@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
+# Pages that build a project: a title on a block names the file it adds to.
+PROJECTS = ["docs/tutorial.md", "docs/test-your-scraper.md"]
 # Every page with samples. Fetching has a program of its own, which is checked separately.
 DOCS = [
     page for page in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").glob("*.md"))
@@ -40,6 +42,15 @@ def blood(*args, cwd):
 def samples(path):
     """The samples of a page. One with a title, such as part of a file, doesn't run."""
     return re.findall(r"```blood\n(.*?)```", (ROOT / path).read_text(), re.S)
+
+
+def project_files(path):
+    """The files that a page builds, each from its blocks in order."""
+    files = {}
+    for name, block in re.findall(r'^```\w+ title="([\w./-]+)"\n(.*?)^```', (ROOT / path).read_text(), re.S | re.M):
+        files[name] = f"{files[name]}\n{block}" if name in files else block
+    assert {"main.blood", "main_tests.blood"} <= files.keys(), f"{path} names {sorted(files)}"
+    return files
 
 
 def site_samples():
@@ -94,6 +105,17 @@ def main():
         print(blood("test", cwd=app).strip())
         if "--network" in sys.argv:
             print(blood("run", "app.main", cwd=app).strip())
+
+        # These have the same manifest, and tests that don't use the network either.
+        for page in PROJECTS:
+            for name, text in project_files(page).items():
+                file = app / name
+                file.parent.mkdir(exist_ok=True)
+                file.write_text(text)
+            print(blood("check", cwd=app).strip())
+            print(blood("test", cwd=app).strip())
+            if "--network" in sys.argv and "pub fn main()" in (app / "main.blood").read_text():
+                print(blood("run", "app.main", cwd=app).strip())
 
         # The example that is a project of its own, with this commit in place of the release.
         scrape = Path(d) / "scrape"

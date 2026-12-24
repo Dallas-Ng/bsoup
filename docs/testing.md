@@ -1,7 +1,9 @@
-# Testing
+# How bsoup is tested
 
 bsoup promises the same answers as Python's Beautiful Soup. This page says how that is checked, how to
-check it yourself, and what the checks can't show. For speed, see [Benchmarks](benchmarks.md).
+check it yourself, and what the checks can't show. To test
+a program of your own, see [Test your scraper](test-your-scraper.md). For speed, see
+[Benchmarks](benchmarks.md).
 
 ## Compare with Python
 

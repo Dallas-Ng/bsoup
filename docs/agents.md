@@ -112,7 +112,7 @@ blood test
 - **Ask for a test on a saved page.** It should assert on values you can see in the page, and on the
   number of results. A scraper that returns nothing passes a test that only loops.
 - **Stub the network.** `http.Client.Stub` answers requests inside a test. The
-  [fetching program](fetching.md#read-the-page) shows how.
+  [Test your scraper](test-your-scraper.md) shows how.
 - **Read what changed in `package.blood`.** Each capability granted there is something a dependency may
   now do.
 

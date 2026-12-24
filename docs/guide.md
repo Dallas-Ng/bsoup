@@ -103,5 +103,6 @@ These are the rules of Python's `html.parser`. [Parsing](parsing.md#broken-marku
 | [Editing](editing.md) | Changing, making, moving and removing nodes |
 | [Printing](printing.md) | Markup, indented markup, formatters, bytes |
 | [Errors](errors.md) | What can fail, and how to handle it |
+| [Troubleshooting](troubleshooting.md) | Why a search finds nothing, or the wrong thing |
 
 `blood map bsoup --docs`, in a project that uses bsoup, lists every call.

@@ -89,7 +89,8 @@ To show several ways to do one thing in one box with tabs, write their code bloc
 give each a title: ```` ```sh title="Terminal" ````. GitHub shows them one below the other, without titles.
 
 Every ```` ```blood ```` sample runs as part of its page's test. One that can't, such as a part of `package.blood`,
-needs a title, which also keeps it out of the test.
+needs a title, which also keeps it out of the test. In the tutorial and in Test your scraper, a title names a
+file: the blocks for each file are joined in order, and the result is tested as a project.
 
 The build also writes the 404 page, `sitemap.xml` and the `llms.txt` files, and makes links to other sites
 open a new tab, so none of that is done by hand.

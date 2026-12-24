@@ -212,7 +212,7 @@ assert why == "unknown pseudo-class :frist-child at 2"
 ```
 
 A selector that is valid but matches nothing is not an error. If one finds less than you expect, look at
-the tree with `prettify`: see [broken markup](parsing.md#broken-markup).
+the tree with `prettify`: see [Troubleshooting](troubleshooting.md#a-search-finds-nothing).
 
 ## Limits
 

@@ -31,10 +31,11 @@ Neither `<li>` was closed, and the page still reads.
 
 | You | Read |
 | --- | --- |
-| Are new to bsoup | [Getting started](getting-started.md), then [How bsoup works](guide.md) |
+| Are new to bsoup | [Getting started](getting-started.md), then the [tutorial](tutorial.md) and [How bsoup works](guide.md) |
 | Know Beautiful Soup | [Coming from Python](from-python.md) |
 | Work with a coding agent | [Use bsoup with a coding agent](agents.md) |
 | Have a job to do | [Recipes](recipes.md) and [Reading a page from the web](fetching.md) |
+| Are stuck | [Troubleshooting](troubleshooting.md) |
 | Feed pages to a model | [Prepare web pages for a model](pages-for-models.md) |
 | Want to look up a call | The [reference](https://bsoup.dallasng.me/docs/api-parse/), or `blood map bsoup --docs` in your project |
 

@@ -73,8 +73,9 @@ article summary, .toc-inline summary { cursor: pointer; color: var(--ink); font-
 html.js .page-tools > * + * { border-left: 1px solid var(--line) }
 .page-tools > :focus-visible { outline-offset: -2px } .page-tools .done { color: var(--ink) }
 .code-tools { display: flex; gap: 2px }
-.code-tools button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); transition: color .15s, background .15s, transform .16s var(--out) }
-.code-tools button:active { transform: scale(.94) } .code-tools :is([aria-pressed=true], .done) { color: var(--ink) } .code-tools [aria-pressed=true] { background: var(--line) }
+.code-tools button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); transition: color .15s, background .15s }
+/* Only the icon gives way to a press: the tooltip is part of the button, and would move with it. */
+.code-tools button::before, .open-contents svg { transition: transform .16s var(--out) } .code-tools button:active::before, .open-contents:active svg { transform: scale(.88) } .code-tools :is([aria-pressed=true], .done) { color: var(--ink) } .code-tools [aria-pressed=true] { background: var(--line) }
 :is(.page-tools > *, .code-tools button) { position: relative }
 /* The tooltip is the button's name. It also says what a press did, which is all a touch screen shows. */
 :is(.page-tools > *, .code-tools button, .open-contents)::after { content: attr(aria-label); position: absolute; z-index: 2; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: 0 4px 16px #0008; color: var(--ink); font: 550 13px/1 var(--body); white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden }
@@ -151,8 +152,8 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 #Contents nav { padding: 8px 8px 8px 0 }
 #Contents li a { padding-block: 7px; overflow-wrap: anywhere } #Contents .l3 a { padding-left: 28px }
 /* Level with the page's title, in the space the layout leaves on the right. */
-.open-contents { position: fixed; z-index: 2; right: max(24px, env(safe-area-inset-right)); top: calc(var(--bar) + 70px); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); box-shadow: 0 4px 16px #0008; transition: background .15s, transform .16s var(--out) }
-.open-contents svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round } .open-contents:active { transform: scale(.96) }
+.open-contents { position: fixed; z-index: 2; right: max(24px, env(safe-area-inset-right)); top: calc(var(--bar) + 70px); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); box-shadow: 0 4px 16px #0008; transition: background .15s }
+.open-contents svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round }
 .open-contents::after { right: calc(100% + 8px) } body button.open-contents[aria-expanded=true]::after { visibility: hidden } body:not(:has(#Contents a)) .open-contents { display: none }
 .menu-more { padding: 4px 22px 32px } .menu-more a { display: inline-block; padding: 10px 0 }
 
@@ -199,5 +200,5 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   *, *::before, *::after { transition: none !important }
-  :is(button, .star, .pager a):active, .pager em::before, .pager em::after { transform: none !important }
+  :is(button, .star, .pager a):active, button:active svg, button:active::before, .pager em::before, .pager em::after { transform: none !important }
 }

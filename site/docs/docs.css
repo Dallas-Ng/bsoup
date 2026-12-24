@@ -34,7 +34,7 @@ h1, h2, h3, h4, p, pre, ul, ol { margin: 0 }
 .open-search:active, .star:active, .close:active, .open-menu:active { transform: scale(.97) }
 .open-menu { display: none; width: 44px; min-height: 44px; padding: 0; justify-content: center; border: 0; margin-left: -10px }
 
-.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); grid-template-areas: "side main"; gap: 0 clamp(32px, 4vw, 48px); max-width: 1224px; margin-inline: auto; padding: 0 88px 0 24px }
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); grid-template-areas: "side main"; gap: 0 clamp(32px, 4vw, 48px); max-width: 1216px; margin-inline: auto; padding: 0 80px 0 24px }
 main { grid-area: main; min-width: 0; padding: 40px 0 32px }
 .side { grid-area: side; position: sticky; top: var(--bar); align-self: start; max-height: calc(100dvh - var(--bar)); overflow-y: auto; overscroll-behavior: contain; padding: 40px 8px 32px 0; line-height: 1.4 }
 .group { font: 500 13px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--soft) }
@@ -150,8 +150,8 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 @starting-style { #Contents[open] { translate: 100% } }
 #Contents li a { padding-block: 8px; font-size: 15px; overflow-wrap: anywhere } #Contents .l3 a { padding-left: 28px }
 /* Level with the page's title, in the space the layout leaves on the right. */
-.open-contents { position: fixed; z-index: 2; right: max(24px, env(safe-area-inset-right)); top: calc(var(--bar) + 66px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: 0 4px 16px #0008; transition: background .15s, transform .16s var(--out) }
-.open-contents svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round } .open-contents:active { transform: scale(.96) }
+.open-contents { position: fixed; z-index: 2; right: max(24px, env(safe-area-inset-right)); top: calc(var(--bar) + 70px); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); box-shadow: 0 4px 16px #0008; transition: background .15s, transform .16s var(--out) }
+.open-contents svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round } .open-contents:active { transform: scale(.96) }
 .open-contents::after { right: calc(100% + 8px) } body:not(:has(#Contents a)) .open-contents { display: none }
 .menu-more { padding: 4px 22px 32px } .menu-more a { display: inline-block; padding: 10px 0 }
 

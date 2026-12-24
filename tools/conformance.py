@@ -858,7 +858,7 @@ def broken_doctype(markup):
     """Whether something is wrong inside the DOCTYPE. lxml mostly ends the document there, and bsoup doesn't: a
     listed difference."""
     whole = "|".join(re.escape(x) for x in XML_SUBSETS)
-    return "<!DOCTYPE" in markup and "[" in markup and not re.search(rf"({whole})\s*>", markup)
+    return "<!DOCTYPE" in markup and "[" in markup and not re.search(rf"({whole})[ \t\r\n]*>", markup)
 
 
 CSS_SPACES = [f'xmlns="{XHTML}"', f'xmlns="{XHTML}" xmlns:o="urn:other"', f'xmlns:h="{XHTML}" xmlns:o="urn:other"', 'xmlns="urn:other"', 'xmlns="http://www.w3.org/2000/svg"', ""]
@@ -906,13 +906,34 @@ def xml_byte_cases(r):
     return [("xml bytes", raw, [named if r.random() < 0.3 and declared else "", "", ""])]
 
 
+def same_names(markup):
+    """Whether a tag may have three attributes with one name but for their prefixes. If the prefixes then go, bsoup
+    can keep the value of another one: a listed difference."""
+    for tag in re.findall("<[^>]*", markup) if ":" in markup else []:
+        names = re.findall(r"(?:[\w.-]+:)?([\w.-]+)\s*=", tag)
+        if any(names.count(x) > 2 for x in set(names)):
+            return True
+    return False
+
+
 class RepairBuilder(LXMLTreeBuilderForXML):
-    """Notices when a tag ends that has another one in it, whose start tag was broken."""
-    broken = False
+    """Notices when a tag ends that has another one in it, whose start tag was broken, and when lxml drops the text
+    before a `]]>`."""
+    # What lxml does with a broken tag can depend on where one of these ends: a listed difference.
+    CHUNK_SIZE = 1 << 30
+    broken = lost = False
+
+    def data(self, data):
+        self.lost |= data.startswith("]>")
+        super().data(data)
 
     def end(self, name):
         self.broken |= self.soup.currentTag.name.split(":")[-1] != name.split("}")[-1].split(":")[-1]
         super().end(name)
+
+    def close(self):
+        self.broken |= len(self.nsmaps) > 1
+        super().close()
 
 
 # libxml2 takes the `\r` for a part of a name that isn't two names with a colon in between.
@@ -921,14 +942,16 @@ JOINED_NAME = re.compile(r":[\w.·-]*\r")
 
 def xml_answer(op, markup, args):
     if op.startswith("repair "):
-        if loses_text(markup) or broken_doctype(markup) or JOINED_NAME.search(markup):
+        if loses_text(markup.replace("]]>", "")) or broken_doctype(markup) or JOINED_NAME.search(markup):
             return None
         try:
             builder = RepairBuilder()
             only = SoupStrainer(search(args)[0]) if op == "repair part" else None
             s = BeautifulSoup(markup, builder=builder, parse_only=only)
-            spaces = re.findall(r"""xmlns[:\w]*\s*=\s*(["'].*?["'])""", markup)
-            if (builder.broken or len(builder.nsmaps) > 1) and len(set(spaces)) < len(spaces):
+            if builder.lost or same_names(markup):
+                return None
+            spaces = [html.unescape(x[1]) for x in re.findall(r"""xmlns[:\w]*\s*=\s*(["'])(.*?)\1""", markup)]
+            if builder.broken and len(set(spaces)) < len(spaces):
                 return None  # Beautiful Soup may still use a prefix of a broken tag, and forget another one.
             return dump(s) if only else ask_tree(s, op[7:], args)
         except bs4.ParserRejectedMarkup:
@@ -942,7 +965,7 @@ def xml_answer(op, markup, args):
         return "!rejected"
     if JOINED_NAME.search(markup):
         return None
-    if loses_entities(markup):
+    if loses_entities(markup) or same_names(markup):
         return None
     if op == "part":
         name, attrs, kw = search(args)

@@ -254,7 +254,7 @@ priv fn special(mut b: Builder, kind: Kind, from: u64, to: u64) {
 priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, start: u64) -> bool {
     flush(mut b, .Text)
     let k = name.to_u64()
-    if !admits(b, name, NO_NAME, from) {
+    if b.stack.len() == 1 && !admits(b, name, NO_NAME, from) {
         b.soup.attrs.truncate(from)
         return false
     }
@@ -279,10 +279,8 @@ priv fn Builder.open_tag(mut b: Builder, name: u32, from: u64, start: u64) -> bo
     true
 }
 
-/// Whether `ParseOptions.only` lets a tag in, with the attributes that `soup.attrs` has from `from` on.
-@inline
+/// Whether `ParseOptions.only` lets an outermost tag in, with the attributes that `soup.attrs` has from `from` on.
 priv fn admits(b: Builder, name: u32, prefix: u32, from: u64) -> bool {
-    if b.stack.len() != 1 { return true }
     let .Some(f) = b.options.only else { return true }
     let attrs = [Attr {
         name: b.soup.attr_names.texts[b.soup.attrs[i].name.to_u64()].clone()

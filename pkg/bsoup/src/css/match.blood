@@ -158,7 +158,8 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     if single {
         let only = sel.list.items[0]
         if !only.tag.is_empty() && (s.xml || !s.tag_names.mixed_case) {
-            name = known_name(s.tag_names, if s.xml { only.exact_tag } else { only.tag })
+            // Not one `known_name` of either, which would copy the name.
+            name = if s.xml { known_name(s.tag_names, only.exact_tag) } else { known_name(s.tag_names, only.tag) }
             if name == NIL { return out }
         }
         if m.scope == n.at { deepest = steps_from_scope(only) }
@@ -413,7 +414,7 @@ priv fn grow_notes(mut m: Matcher, id: u64, at: u32, what: u32) -> bool {
 
 // Moving between tags
 
-@inline
+@inline(always)
 priv fn is_template(s: Soup, at: u32) -> bool { s.tags[s.cells[at].name.to_u64()].is_template && is_html_tag(s, at) }
 
 /// Whether the tag at `at` is one of HTML, as all are but those of XML.

@@ -213,6 +213,9 @@ tested](testing.md) says how the two are compared.
   everything after a mistake inside a DOCTYPE. bsoup keeps these.
 - When the start tag that a repair broke off declares a namespace, Beautiful Soup may go on using its prefix. In bsoup the
   declaration ends with the tag.
+- Beautiful Soup hands lxml 512 characters at a time, and what is made of a broken tag can depend on where they end. In
+  bsoup it doesn't.
+- When three attributes of a tag get the same name because their prefixes go, bsoup may keep the value of another one.
 - A number for half a surrogate pair becomes U+FFFD in a repair. Beautiful Soup rejects the markup.
 - XML in bytes that aren't valid in its encoding is read with the next guess, as HTML is. Beautiful Soup
   replaces them.

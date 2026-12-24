@@ -615,7 +615,7 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
         p.usual = space
     }
     // A prefix that nothing declares is dropped.
-    let name = tag_name_id(mut p.build.soup, if colon == 0 { src[(i + 1)..to] } else { src[(colon + 1)..to] })
+    let name = tag_name_id(mut p.build.soup, src[((if colon == 0 { i } else { colon }) + 1)..to])
     let cell = open_xml(mut p.build, name, from, PREFIXED + space)
     let tag = OpenTag { from: i.to_u32() + 1, to: to.to_u32(), bindings: p.before.to_u32(), scope, cell }
     if peek(src, k) == '/' && peek(src, k + 1) == '>' {
@@ -637,7 +637,7 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
 priv fn open_xml(mut b: Builder, name: u32, from: u64, rest: u32) -> u32 {
     flush(mut b, .Text)
     let cell = Cell { kind: .Tag, name, state: .Void, at: from.to_u32(), rest }
-    if !admits(b, name, prefix_of(b.soup, cell), from) {
+    if b.stack.len() == 1 && !admits(b, name, prefix_of(b.soup, cell), from) {
         b.soup.attrs.truncate(from)
         return NIL
     }

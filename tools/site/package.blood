@@ -8,4 +8,6 @@ Package {
         Dep { name: "toml", source: .Blood, caps: [] }
     ]
     caps: [.Env, .Fs, .Net, .Process, .Stdio]
+    // The preview replaces itself when its own source changes.
+    ffi: .Some { value: Ffi { symbols: ["execve"] } }
 }

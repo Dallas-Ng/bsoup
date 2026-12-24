@@ -1,11 +1,14 @@
 /// Serves the site while you write: `blood run site.preview.main`, or `-- 8001` for another port. When
-/// a source changes, the site is built again and the pages that are open reload. Only this machine can
-/// reach it.
+/// a source changes, the site is built again and the pages that are open reload. When this program or
+/// the builder changes, it compiles itself and carries on as the new one. Only this machine can reach it.
 namespace site.preview
 
 priv const LISTENER: u64 = 0xffff_ffff
 /// A request longer than this isn't from a browser that reads a page.
 priv const LONGEST: u64 = 65536
+
+/// Where the program that takes over is.
+priv const NEXT: str = "build/site-preview"
 
 /// Reloads the page once the site isn't the one it came from. It asks again and again, since a browser
 /// keeps six connections to one host, and pages that each held one would leave none for the next.
@@ -25,8 +28,10 @@ check()
 priv struct Built {
     /// The path of each source, and when it changed.
     priv sources: str = ""
-    /// The same for the builder, as it was at the start. This program can't change into a newer one.
+    /// The same for the builder, as it was when this program started.
     priv builder: str = ""
+    /// Whether a newer program is ready to take over.
+    priv renewed: bool = false
     /// What stopped the build, or empty.
     priv problem: str = ""
     /// Another name for each state of the sources.
@@ -42,7 +47,7 @@ pub struct Answer {
     pub location: str = ""
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.ProcSys, std.sys.Stdio } {
     let args = std.os.args()
     let port: u64 = try {
         if args.is_empty() { 8000 } else { std.num.parse_u64(args[0])? }
@@ -61,7 +66,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, 
     }
 }
 
-priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } fails { site.Stop, std.sys.IoError, std.Malformed } {
+priv fn serve(port: u16) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.ProcSys, std.sys.Stdio } fails { site.Stop, std.sys.IoError, std.Malformed } {
     let listener = try {
         std.os.into_raw(std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), std.sys.ListenOptions {})?)
     } catch {
@@ -95,10 +100,18 @@ priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, st
                 let path = target(std.bytes.to_str(request.view_of()) ?? "")
                 // Only a page is worth the look: what it loads was built with it.
                 if path == "/_version" || std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built)? }
-                let _ = send(client, reply(built, path)?)
+                // A page that asks while this program is replaced would reload too soon. Unanswered, it asks again.
+                if !(built.renewed && path == "/_version") { let _ = send(client, reply(built, path)?) }
             }
             std.sys.Poll.deregister(mut poll, client) ?? ()
             std.sys.Net.close_quiet(std.os.from_raw(client))
+            if built.renewed {
+                // What is open would stay open in the new program, and keep the port.
+                for other in asked.keys() { std.sys.Net.close_quiet(std.os.from_raw(other)) }
+                std.sys.Net.close_quiet(std.os.from_raw(listener))
+                std.sys.Poll.close(mut poll)?
+                take_over(port)?
+            }
         }
     }
 }
@@ -107,7 +120,11 @@ priv fn reply(built: Built, path: str) -> Answer needs { std.sys.Fs } fails { st
     if path == "/_reload.js" { return Answer { status: "200 OK", kind: kind_of(path), body: std.bytes.of_str(RELOAD) } }
     if path == "/_version" { return Answer { status: "200 OK", kind: "text/plain", body: std.bytes.of_str(built.version) } }
     let a = if built.problem.is_empty() { answer(site.OUT, path)? } else { broken(built.problem) }
-    if std.text.starts_with(a.kind, "text/html") { a.body = std.bytes.of_str(reloading(std.bytes.to_str(a.body)?, built.version)) }
+    if std.text.starts_with(a.kind, "text/html") {
+        let page = std.bytes.to_str(a.body)?
+        // While this program is replaced, nobody is there to answer for the script.
+        a.body = std.bytes.of_str(if built.renewed { std.text.replace(page, "</head>", "<meta http-equiv=\"refresh\" content=\"1\"></head>") } else { reloading(page, built.version) })
+    }
     a
 }
 
@@ -116,8 +133,36 @@ pub fn reloading(page: str, version: str) -> str {
     std.text.replace(page, "</head>", "<script src=\"/_reload.js?$version\"></script>\n</head>")
 }
 
+/// Becomes the program in `NEXT`: the same process, so Ctrl C still reaches it.
+priv fn take_over(port: u16) -> () needs { std.sys.Env, std.sys.ProcSys } fails { site.Stop } {
+    try {
+        std.sys.exec_replace(NEXT, [NEXT.clone(), "$port"], std.sys.Env.snapshot())?
+    } catch {
+        std.os.Errno { .. } => fail site.Stop { message: "can't run $NEXT. Run the preview again." }
+    }
+}
+
+/// Compiles this program as it is now into `NEXT`.
+priv fn renew() -> () needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { site.Stop, std.sys.IoError } {
+    site.say("tools/site/ has changed: compiling the preview again")?
+    while true {
+        let before = ""
+        look("tools/site", mut before)?
+        let cmd = std.sys.command("blood")
+        // Under another name first, since the program in `NEXT` may be this one.
+        for a in ["build", "site.preview.main", "-o", "$NEXT.new", "--no-color"] { std.sys.arg(mut cmd, a) }
+        let done = std.sys.Process.run_status(cmd)?
+        if !(done.status is .Code(0)) { fail site.Stop { message: "tools/site/ doesn't compile:\n\n${done.stdout}${done.stderr}" } }
+        let after = ""
+        look("tools/site", mut after)?
+        // A file saved in the meantime may have been missed.
+        if before == after { break }
+    }
+    std.sys.Fs.rename("$NEXT.new", NEXT)?
+}
+
 /// Builds the site again if a source changed.
-priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let now = ""
     for folder in ["docs", "site", "skills", "src"] { look(folder, mut now)? }
     for file in ["CHANGELOG.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md"] { note(file, mut now)? }
@@ -131,13 +176,19 @@ priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Stdio } fail
     std.enc.push_hex_in(mut built.version, digest, 8, .Lower)
     built.sources = now
     built.problem = try {
-        if builder != built.builder { fail site.Stop { message: "tools/site/ has changed. Stop the preview with Ctrl C and run it again." } }
-        site.docs()?
-        ""
+        if builder != built.builder {
+            renew()?
+            built.renewed = true
+            "The preview is starting again."
+        } else {
+            site.docs()?
+            ""
+        }
     } catch {
         site.Stop { message } => message
+        std.sys.IoError { path, kind } => "$path: $kind"
     }
-    if !built.problem.is_empty() { std.sys.Stdio.eprintln(built.problem) }
+    if !built.problem.is_empty() && !built.renewed { std.sys.Stdio.eprintln(built.problem) }
 }
 
 /// Adds a source. One that has just gone is left out: an editor that saves makes files for a moment.

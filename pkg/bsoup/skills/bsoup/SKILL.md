@@ -38,6 +38,8 @@ for a in s.query("li.new > a[href]")? {
 | `s.attr_list(n, "class")` for the classes | Splitting `attr(n, "class")` |
 | `if s.select_one(root, "h1")? is .Some(h) { ... }` | Indexing a `Vec` that may be empty: `[0]` traps |
 | `s.clean_text(n)` for tidy text | `s.text(n)` when words in separate tags must not run together |
+| `s.block_text(n)` for the text of a page or article, a line for each block | `s.clean_text(n)`, which splits `bak<b>ing</b>` and loses the paragraphs |
+| `s.table_rows(table)` for the cells of a table, spans filled in | Loops over `tr` and `td` |
 | `s.query(".dish.new")?` for tags with both classes | `with_class("dish").with_class("new")`, which finds either |
 | `s.find_next_sibling(n, bsoup.Filter.any())` for the next tag | `s.next_sibling(n)`, which is often a line break |
 | `s.set_attr_list(n, "class", ["dish", "hot"])` | `s.set_attr(n, "class", "dish hot")`, which `with_class("dish")` misses |
@@ -97,6 +99,7 @@ Name them in the function's `fails { ... }`.
 - No `<html>`, `<head>` or `<body>` is added, so don't select through them unless the page has them.
 - Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
 - `with_string` compares the whole string, spaces and case included. `:-soup-contains` finds part of one.
+- `s.table_rows(n)` takes the `<table>` itself. For the document it gives no rows.
 - There is no XML mode.
 
 ## Check your work

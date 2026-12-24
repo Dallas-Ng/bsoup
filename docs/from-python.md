@@ -79,6 +79,8 @@ program.
 | `tag.string` | `s.string(n)` |
 | `tag.get_text()`, `tag.text` | `s.text(n)` |
 | `tag.get_text(" ", strip=True)` | `s.clean_text(n)` |
+| No equivalent: a line for each block | `s.block_text(n)` |
+| `pandas.read_html`, for the cells of one table | `s.table_rows(n)` |
 | `tag.get_text(separator, strip=True)` | `s.text_with(n, TextOptions { separator, strip: true })` |
 | `tag.stripped_strings` | `s.stripped_strings(n)` |
 | `tag.sourceline`, `tag.sourcepos` | `s.position(n)` |

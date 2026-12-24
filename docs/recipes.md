@@ -62,7 +62,7 @@ if s.query_one("table")? is .Some(table) {
 
 - A cell with a `colspan` or `rowspan` is repeated in every place it covers, so columns stay in line.
 - Rows can differ in length. A row without cells is empty.
-- The text of a table inside a cell is part of that cell.
+- The text of a table inside a cell is part of that cell. Rows in a `<template>` are left out.
 - It reads a table whose `</td>` and `</tr>` tags are missing too.
 
 A page can ask for a huge table with a few spans. Past a limit that ordinary tables don't reach, a cell is

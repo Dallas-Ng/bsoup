@@ -1,0 +1,386 @@
+/// The pages of docs/site.toml, and the files written from them.
+namespace site
+
+
+/// One page: where it comes from, and what is in it.
+pub struct Page {
+    pub name: str
+    pub group: str
+    pub source: str
+    /// The files to edit to change it.
+    pub edit: Vec<str>
+    pub folder: str
+    pub url: str
+    pub markdown: str
+    pub front: str
+    pub text: str
+    pub headings: Vec<Heading>
+    pub ids: Vec<str>
+    pub title: str
+    pub summary: str
+}
+
+/// An entry of docs/site.toml.
+priv struct Listed {
+    priv name: str
+    priv source: str
+    priv title: Option<str>
+    priv summary: Option<str>
+    /// The files of a reference page.
+    priv from: Vec<str>
+}
+
+priv struct Loaded {
+    priv groups: Vec<str>
+    priv pages: Vec<Page>
+    priv wrong: Vec<str>
+    priv notes: Vec<str>
+}
+
+/// What a build did.
+pub struct Built {
+    pub pages: u64
+    pub notes: Vec<str>
+}
+
+priv fn listed(entry: toml.Value) -> Listed fails { Stop } {
+    if entry is .Str { v } {
+        return Listed { name: v.clone(), source: "docs/$v.md", title: .None, summary: .None, from: [] }
+    }
+    let .Some(name) = entry.get_str("page") else { fail Stop { message: "docs/site.toml: a page without a name" } }
+    let from: Vec<str> = []
+    if entry.get_array("source") is .Some(files) {
+        for f in files {
+            if f is .Str { v } { from.push(v.clone()) }
+        }
+    }
+    Listed {
+        name: name.clone()
+        source: entry.get_str("file") ?? "docs/$name.md"
+        title: entry.get_str("title")
+        summary: entry.get_str("summary")
+        from
+    }
+}
+
+priv fn page(entry: Listed, group: str, text: str, move edit: Vec<str>) -> Page fails { bsoup.ParseError } {
+    let front = ""
+    if std.text.starts_with(text, "---\n") {
+        let close = std.bytes.find(text, 3, text.len(), b"\n---\n")
+        if close < text.len() { front = text[0..close + 5].clone() }
+    }
+    let body = text[front.len()..text.len()].clone()
+    let s = prose(body)?
+    let found = headings(s)
+    let ids = [h.id.clone() for h in found]
+    // Anchors written by hand, in raw HTML.
+    let whole = tree(body)?
+    for n in whole.descendants(whole.root()) {
+        if !whole.is_tag(n) { continue }
+        for key in ["id", "name"] {
+            if whole.attr(n, key) is .Some(v) { ids.push(v.to_owned()) }
+        }
+    }
+    let title = entry.title.clone() ?? if found.is_empty() { entry.name.clone() } else { found[0].text.clone() }
+    let summary = entry.summary.clone() ?? first_paragraph(s) ?? title.clone()
+    let name = entry.name.clone()
+    let folder = if name == "README" { "docs" } else { "docs/$name" }
+    Page {
+        markdown: if name == "README" { "docs/index.md" } else { "docs/$name.md" }
+        url: "$folder/"
+        folder
+        name
+        group: group.clone()
+        source: entry.source.clone()
+        edit
+        front
+        text: body
+        headings: found
+        ids
+        title
+        summary
+    }
+}
+
+/// The pages of docs/site.toml, in their groups, with what is missing.
+priv fn load() -> Loaded
+    needs { std.sys.Fs }
+    fails { Stop, std.sys.IoError, std.Malformed, toml.Error, regex.Refused, bsoup.ParseError }
+{
+    let out = Loaded { groups: [], pages: [], wrong: [], notes: [] }
+    let named: Vec<str> = []
+    let config = toml.parse(std.sys.Fs.read_text("docs/site.toml")?)?
+    let .Some(groups) = config.get_array("group") else { fail Stop { message: "docs/site.toml has no groups" } }
+    for group in groups {
+        let title = group.get_str("title") ?? ""
+        out.groups.push(title.clone())
+        for value in group.get_array("pages") ?? [] {
+            let entry = listed(value)?
+            named.push(entry.source.clone())
+            if !entry.from.is_empty() {
+                let files = ["src/$s.blood" for s in entry.from]
+                let missing = false
+                for f in files {
+                    if !std.sys.Fs.exists(f)? {
+                        out.wrong.push("${entry.name}: $f is missing")
+                        missing = true
+                    }
+                }
+                if missing { continue }
+                let written = reference(entry.title ?? entry.name.clone(), entry.summary.clone() ?? "", entry.from)?
+                let note = "${entry.name}: ${written.count} items"
+                if !written.bare.is_empty() { note.push(", no comment on ${std.text.join(written.bare, ", ")}") }
+                out.notes.push(note)
+                out.pages.push(page(entry, title, written.text, move files)?)
+            } else if std.sys.Fs.exists(entry.source)? {
+                let edit: Vec<str> = [entry.source.clone()]
+                out.pages.push(page(entry, title, std.sys.Fs.read_text(entry.source)?, move edit)?)
+            } else {
+                out.wrong.push("${entry.name}: ${entry.source} is missing")
+            }
+        }
+    }
+    let files = [e.name.clone() for e in std.sys.Fs.list("docs")? if std.text.ends_with(e.name, ".md")]
+    files.sort()
+    for f in files {
+        if !named.contains("docs/$f") { out.wrong.push("docs/$f is not named in docs/site.toml") }
+    }
+    out
+}
+
+/// The summary cut to whole sentences, for a search engine.
+pub fn description(text: str) -> str {
+    if std.text.char_count(text) <= 160 { return text.clone() }
+    let first = 0u64
+    let end = 0u64
+    for i in 0..text.len() - 1 {
+        let b = text.byte(i)
+        if (b == '.' || b == '!' || b == '?') && text.byte(i + 1) == ' ' {
+            if first == 0 { first = i + 1 }
+            if i + 1 <= char_end(text, 160) { end = i + 1 }
+        }
+    }
+    if end == 0 { end = first }
+    if end > 0 && end <= char_end(text, 200) { return text[0..end].clone() }
+    "${whole_words(text[0..char_end(text, 157)].clone())}..."
+}
+
+priv fn fill(template: str, values: std.Map<str, str>) -> str fails { regex.Refused } {
+    let found = matcher(r"\{\{(\w+)\}\}")?
+    let out = ""
+    let done = 0u64
+    loop {
+        let .Some(c) = found.captures_at(template, done) else { break }
+        let (from, to) = bounds(c, 0)
+        out.push(template[done..from])
+        out.push(values.get(group(c, template, 1)) ?? "")
+        done = to
+    }
+    out.push(template[done..template.len()])
+    out
+}
+
+/// The list of the page's sections.
+priv fn contents(p: Page) -> str {
+    let rows = ""
+    let count = 0u64
+    for h in p.headings {
+        if h.level != 2 && h.level != 3 { continue }
+        count += 1
+        rows.push("<li class=\"l${h.level}\"><a href=\"#${h.id}\">${escape(h.text, true)}</a></li>")
+    }
+    if count < 2 { "" } else { "<ul>$rows</ul>" }
+}
+
+priv fn sidebar(groups: Vec<str>, pages: Vec<Page>, current: str, folder: Option<str>) -> str {
+    let out = ""
+    for title in groups {
+        let rows = ""
+        for p in pages {
+            if p.group != title { continue }
+            let here = if p.name == current { " aria-current=\"page\"" } else { "" }
+            rows.push("<li><a href=\"${relative(p.url, folder)}\"$here>${escape(p.title, true)}</a></li>")
+        }
+        out.push("<p class=\"group\">${escape(title, true)}</p><ul>$rows</ul>")
+    }
+    out
+}
+
+/// What goes around an article.
+priv struct Frame {
+    priv template: str
+    priv groups: Vec<str>
+}
+
+/// What one document puts into the template.
+priv struct Sheet {
+    /// The name of the page it is, for the sidebar. Empty when it is none of them.
+    priv current: str
+    /// Where its links start from. Without a folder, from the site's root.
+    priv folder: Option<str>
+    priv article: str
+    priv toc: str
+    priv title: str
+    priv summary: str
+    priv head: str
+}
+
+/// A whole document around an article.
+priv fn shell(frame: Frame, pages: Vec<Page>, sheet: Sheet) -> str fails { regex.Refused } {
+    let values: std.Map<str, str> = std.Map.new()
+    values.insert("title", escape(sheet.title, true))
+    values.insert("description", escape(description(sheet.summary), true))
+    values.insert("head", sheet.head.clone())
+    values.insert("assets", relative("docs/", sheet.folder))
+    values.insert("fonts", relative("fonts/", sheet.folder))
+    values.insert("home", relative("", sheet.folder))
+    values.insert("docs", relative("docs/", sheet.folder))
+    values.insert("agents", relative("docs/agents/", sheet.folder))
+    values.insert("changelog", relative("docs/changelog/", sheet.folder))
+    values.insert("llms", relative("llms.txt", sheet.folder))
+    values.insert("sidebar", sidebar(frame.groups, pages, sheet.current, sheet.folder))
+    values.insert("article", sheet.article.clone())
+    values.insert("toc", if sheet.toc.is_empty() { "" } else { "<p class=\"group\">On this page</p>${sheet.toc}" })
+    fill(frame.template, values)?
+}
+
+priv fn card(pages: Vec<Page>, at: u64, label: str, class: str, folder: str) -> str {
+    let url = relative(pages[at].url, .Some(folder.clone()))
+    "<a class=\"$class\" href=\"$url\"><em>$label</em><b>${escape(pages[at].title, true)}</b></a>"
+}
+
+/// The HTML of page `n`.
+priv fn document(frame: Frame, pages: Vec<Page>, n: u64, mut links: Links) -> str
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError, bsoup.EditError }
+{
+    let p = pages[n].source.clone()
+    let s = prepare(pages[n].text, p, mut links)?
+    let folder = pages[n].folder.clone()
+    let title = ""
+    for child in s.children(s.root()) {
+        if s.kind(child) is .Text && std.text.trim(s.data(child)).is_empty() { continue }
+        if s.is_tag(child) && s.name(child) == "h1" {
+            title = "${s.to_html(child)}\n"
+            s.extract(child)
+        }
+        break
+    }
+    let first = if pages[n].headings.is_empty() { "" } else { pages[n].headings[0].text.clone() }
+    if pages[n].title != first { title = "<h1>${escape(pages[n].title, true)}</h1>\n" }
+    let toc = contents(pages[n])
+    let markdown = relative(pages[n].markdown, .Some(folder.clone()))
+    let edits = pages[n].edit
+    let edit = if edits.len() == 1 {
+        "<a href=\"$REPO/edit/main/${edits[0]}\">Edit this page</a>"
+    } else {
+        "Edit this page: ${std.text.join(["<a href=\"$REPO/edit/main/$f\">$f</a>" for f in edits], ", ")}"
+    }
+    let cards = ""
+    if n > 0 { cards.push(card(pages, n - 1, "Previous", "previous", folder)) }
+    if n + 1 < pages.len() { cards.push(card(pages, n + 1, "Next", "next", folder)) }
+    let article = "<p class=\"group\">${escape(pages[n].group, true)}</p>\n$title<div class=\"page-tools\"><button type=\"button\" class=\"copy-page js-only\" data-markdown=\"$markdown\">Copy page</button><a href=\"$markdown\">View as Markdown</a></div>\n"
+    if !toc.is_empty() { article.push("<details class=\"toc-inline\"><summary>On this page</summary>$toc</details>\n") }
+    article.push(s.to_html(s.root()))
+    article.push("<p class=\"edit\">$edit</p>\n<nav class=\"pager\" aria-label=\"Previous and next\">$cards</nav>\n")
+    let name = "${pages[n].title} | bsoup docs"
+    let url = "$SITE${pages[n].url}"
+    let summary = escape(description(pages[n].summary), true)
+    let head = "<link rel=\"canonical\" href=\"$url\">\n<link rel=\"alternate\" type=\"text/markdown\" href=\"$markdown\">\n<meta property=\"og:title\" content=\"${escape(name, true)}\">\n<meta property=\"og:description\" content=\"$summary\">\n<meta property=\"og:type\" content=\"article\">\n<meta property=\"og:url\" content=\"$url\">\n<meta property=\"og:image\" content=\"${SITE}card.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">"
+    shell(frame, pages, Sheet {
+        current: pages[n].name.clone()
+        folder: .Some(folder)
+        article
+        toc
+        title: name
+        summary: pages[n].summary.clone()
+        head
+    })?
+}
+
+/// Left out of llms-full.txt: long, and no help in writing a program.
+priv fn in_full(name: str) -> bool { name != "benchmarks" && name != "changelog" && name != "security" }
+
+/// Writes the documentation, llms.txt, the sitemap and the 404 page into `out`. Fails with every
+/// problem at once, and then writes none of them.
+pub fn build(out: str) -> Built
+    needs { std.sys.Fs }
+    fails { Stop, std.sys.IoError, std.Malformed, toml.Error, regex.Refused, bsoup.ParseError, bsoup.EditError }
+{
+    let Loaded { groups, pages, wrong, notes } = load()?
+    let targets = [Target {
+        source: p.source.clone()
+        url: p.url.clone()
+        markdown: p.markdown.clone()
+        folder: p.folder.clone()
+        ids: p.ids.clone()
+    } for p in pages]
+    let links = Links.new(move targets)
+    let frame = Frame { template: std.sys.Fs.read_text("site/docs/page.html")?, groups: groups.clone() }
+    let files: Vec<(str, str)> = []
+    let twins: Vec<str> = []
+    let search: Vec<Entry> = []
+    for n in 0..pages.len() {
+        files.push(("${pages[n].url}index.html", document(frame, pages, n, mut links)?))
+        let same = twin(pages[n].front, pages[n].text, pages[n].source, mut links)?
+        files.push((pages[n].markdown.clone(), same.clone()))
+        twins.push(same)
+        for entry in sections(pages[n])? { search.push(entry.clone()) }
+    }
+
+    // The landing page's own links into the documentation.
+    let landing = std.sys.Fs.read_text("site/www/index.html")?
+    let into_docs = matcher(r#"href="(docs/[^"]*)""#)?
+    let from = 0u64
+    loop {
+        let .Some(c) = into_docs.captures_at(landing, from) else { break }
+        let (_, to) = bounds(c, 0)
+        from = to
+        let _ = links.for_html("$SITE${group(c, landing, 1)}", "site/www/index.html")?
+    }
+    if !wrong.is_empty() || !links.broken.is_empty() {
+        // A missing page breaks every link to it, so those come first.
+        let problems = wrong.clone()
+        for line in links.broken { problems.push(line.clone()) }
+        fail Stop { message: "The documentation can't be built:\n  ${std.text.join(problems, "\n  ")}" }
+    }
+
+    let llms = "${std.text.trim_end(std.sys.Fs.read_text("site/www/llms.txt")?)}\n"
+    for title in groups {
+        llms.push("\n## $title\n\n")
+        for p in pages {
+            if p.group == title { llms.push("- [${p.title}]($SITE${p.markdown}): ${p.summary}\n") }
+        }
+    }
+    files.push(("llms.txt", llms))
+    let full: Vec<str> = []
+    for n in 0..pages.len() {
+        let twin: view str = twins[n]
+        if in_full(pages[n].name) {
+            full.push("${std.text.trim_end(twin[pages[n].front.len()..twin.len()])}\n")
+        }
+    }
+    files.push(("llms-full.txt", std.text.join(full, "\n")))
+    let urls = "<url><loc>$SITE</loc></url>\n"
+    for p in pages { urls.push("<url><loc>$SITE${p.url}</loc></url>\n") }
+    files.push(("sitemap.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n$urls</urlset>\n"))
+    let lost = "<p class=\"group\">Error 404</p>\n<h1>Page not found</h1>\n<p>There is no page at this address. It may have moved.</p>\n<p><a href=\"/docs/\">Read the documentation</a>, <button type=\"button\" class=\"link js-only\" data-search>search it</button>, or go to the <a href=\"/\">front page</a>.</p>\n"
+    let nowhere = Sheet {
+        current: ""
+        folder: .None
+        article: lost
+        toc: ""
+        title: "Page not found | bsoup docs"
+        summary: "There is no page at this address."
+        head: "<meta name=\"robots\" content=\"noindex\">"
+    }
+    files.push(("404.html", shell(frame, pages, nowhere)?))
+    files.push(("docs/search.json", std.json.encode(search)))
+
+    for (name, text) in files { write("$out/$name", text)? }
+    for name in ["docs.css", "docs.js"] {
+        std.sys.Fs.write("$out/docs/$name", std.sys.Fs.read("site/docs/$name")?)?
+    }
+    copy_tree("docs/images", "$out/docs/images")?
+    Built { pages: pages.len(), notes: notes.clone() }
+}

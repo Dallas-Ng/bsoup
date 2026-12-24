@@ -1,0 +1,12 @@
+/// `site`: builds the landing page and the documentation into build/site.
+Package {
+    name: "site"
+    entry: "site.main"
+    deps: [
+        Dep { name: "bsoup" }
+        Dep { name: "md", source: .Blood, caps: [] }
+        Dep { name: "regex", source: .Blood, caps: [] }
+        Dep { name: "toml", source: .Blood, caps: [] }
+    ]
+    caps: [.Env, .Fs, .Process, .Stdio]
+}

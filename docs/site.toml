@@ -1,4 +1,4 @@
-# The pages of the documentation site, in the order of its sidebar. tools/build_docs.py reads this.
+# The pages of the documentation site, in the order of its sidebar. tools/site reads this.
 #
 # To add a page, write docs/NAME.md and name it here. Its title is its first heading and its summary is
 # the paragraph below that. The build stops if a page is missing here, or if a link goes nowhere.

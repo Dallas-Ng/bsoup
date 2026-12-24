@@ -12,7 +12,7 @@ each kind of change. They are the same for people and for agents.
 | `examples/` | Short programs with tests, and a scraper to copy |
 | `skills/` | The skill for agents that use the package |
 | `site/` | The site: the landing page in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
-| `tools/` | Scripts, listed below |
+| `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
 
 | Script in `tools/` | What it does |
 | --- | --- |
@@ -20,8 +20,6 @@ each kind of change. They are the same for people and for agents.
 | `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
-| `build_site.py` | [Builds the site](#the-site) |
-| `build_docs.py`, `highlight.py` | Turn the Markdown into the documentation, and colour its code |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
 | `gen_tables.py` | Writes `src/**/*_data.blood` from Python's own tables |
 
@@ -62,16 +60,16 @@ Fill in every section of the pull request template.
 
 ## The site
 
+To preview it, from the root of the repository:
+
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -r tools/requirements.txt
-.venv/bin/python tools/build_site.py
+blood run site.main -- --docs
 python3 -m http.server -d build/site
 ```
 
-The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it needs `wasm-ld`:
-`brew install lld`, or name one in `BLOOD_WASM_LD`. To work on the documentation alone, without Blood or
-`wasm-ld`, run `tools/build_docs.py` in place of `tools/build_site.py`.
+`tools/site/` builds it. The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, and
+`--docs` leaves that part out. To build the whole site, run `blood run site.main`, which needs `wasm-ld`:
+`brew install lld`, or name one in `BLOOD_WASM_LD`.
 
 The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
 `///` comments in `src/`. To add a page, write `docs/NAME.md` and name it in

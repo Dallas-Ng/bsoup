@@ -1,0 +1,122 @@
+namespace site
+
+test "slugs follow GitHub, and repeats get a number" {
+    let used: Vec<str> = []
+    assert slug("Find `a` & b, now!", mut used) == "find-a--b-now"
+    assert slug("Errors", mut used) == "errors"
+    assert slug("Errors", mut used) == "errors-1"
+    assert slug("errors", mut used) == "errors-2"
+    assert slug("Café ½ (x_y)!", mut used) == "café-½-x_y"
+}
+
+test "the highlighter colours words, strings, comments and numbers" {
+    assert colour("blood", "let n = f(Vec, \"a<\") // 1")
+        == "<span class=\"k\">let</span> n <span class=\"p\">=</span> <span class=\"f\">f</span><span class=\"p\">(</span><span class=\"t\">Vec</span><span class=\"p\">,</span> <span class=\"s\">\"a&lt;\"</span><span class=\"p\">)</span> <span class=\"c\">// 1</span>"
+    assert colour("blood", "'\\'' 'a 12.5")
+        == "<span class=\"s\">'\\''</span> <span class=\"p\">'</span>a <span class=\"t\">12.5</span>"
+    assert colour("python", "x = 'ab' # y") == "x <span class=\"p\">=</span> <span class=\"s\">'ab'</span> <span class=\"c\"># y</span>"
+    assert colour("sh", "cd a#b && git log # why") == "<span class=\"k\">cd</span> a#b &amp;&amp; <span class=\"k\">git</span> log <span class=\"c\"># why</span>"
+    assert colour("text", "a < b") == "a &lt; b"
+    assert colour_samples("<p>&amp;</p><code class=\"sh\">cd &amp;&amp;</code>")? == "<p>&amp;</p><code class=\"sh\"><span class=\"k\">cd</span> &amp;&amp;</code>"
+}
+
+test "a signature keeps its fails and needs clauses" {
+    let text = "pub fn a(x: [u8; 2]) -> str\n    needs { std.sys.Fs }\n    fails { E }\n{\n    { x }\n}\n"
+    assert signature(text, 0)? == "pub fn a(x: [u8; 2]) -> str\n    needs { std.sys.Fs }\n    fails { E }"
+    assert signature("pub fn b(s: str = \"{\") { }", 0)? == "pub fn b(s: str = \"{\")"
+}
+
+test "private fields are left out, and the page says so" {
+    assert declaration("pub struct A { priv x: u8 }") == ("pub struct A { ... }", "Its fields are private.")
+    assert declaration("pub struct A { pub x: u8, priv y: u8 }") == ("pub struct A { pub x: u8 }", "Some of its fields are private.")
+    assert declaration("pub struct A {\n    /// X.\n    pub x: u8\n    // Why.\n    priv y: u8\n}")
+        == ("pub struct A {\n    /// X.\n    pub x: u8\n}", "Some of its fields are private.")
+    assert declaration("pub enum B { C, D }") == ("pub enum B { C, D }", "")
+}
+
+test "items come with their comments, and tests are left out" {
+    let found = items("/// Is `a<b` < c?\n@derive(Copy)\npub struct S { pub a: u8 }\n\n@test\npub fn t() {}\npub const N: u64 = 1\n")?
+    assert found.len() == 2
+    assert found[0].code == "@derive(Copy)\npub struct S { pub a: u8 }"
+    assert found[0].comment == "Is `a<b` \\< c?"
+    assert found[1].code == "pub const N: u64 = 1"
+}
+
+test "alerts become boxes, and code and tables are wrapped" {
+    provide { std.sys.MemFs } {
+        let links = Links.new([])
+        let s = prepare("> [!WARNING]\n> Hot.\n\n## A b\n\n| x |\n|--:|\n| 1 |\n\n```sh\ncd\n```\n", "a.md", mut links)?
+        let page = s.to_html(s.root())
+        assert page.contains("<div class=\"alert warning\"><p class=\"label\">Warning</p>")
+        assert page.contains("<p>Hot.</p>")
+        assert page.contains("<h2 id=\"a-b\">A b<a aria-label=\"Link to this section\" class=\"anchor\" href=\"#a-b\">#</a></h2>")
+        assert page.contains("<div class=\"table\"><table>")
+        assert page.contains("<td class=\"r\">1</td>")
+        assert page.contains("<div class=\"code\"><div class=\"code-head\"><span>sh</span>")
+        assert page.contains("<pre><code class=\"sh\"><span class=\"k\">cd</span></code></pre>")
+    }
+}
+
+priv fn two_pages() -> Vec<Target> {
+    [
+        Target { source: "docs/a.md", url: "docs/a/", markdown: "docs/a.md", folder: "docs/a", ids: ["top"] }
+        Target { source: "docs/b.md", url: "docs/b/", markdown: "docs/b.md", folder: "docs/b", ids: ["part"] }
+    ]
+}
+
+test "links are resolved for the HTML and for the Markdown, and code is left alone" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("docs/images")?
+        std.sys.Fs.make_dir_all("src")?
+        write("docs/b.md", "")?
+        write("docs/images/i.svg", "")?
+        write("src/x.blood", "")?
+        let links = Links.new(two_pages())
+        assert links.for_html("b.md#part", "docs/a.md")? == "../b/#part"
+        assert links.for_html("a.md#top", "docs/a.md")? == "#top"
+        assert links.for_html("../src/x.blood", "docs/a.md")? == "https://github.com/dallas-ng/bsoup/blob/main/src/x.blood"
+        assert links.for_html("../src", "docs/a.md")? == "https://github.com/dallas-ng/bsoup/tree/main/src"
+        assert links.for_html("images/i.svg", "docs/a.md")? == "../images/i.svg"
+        assert links.for_html("https://example.com/x", "docs/a.md")? == "https://example.com/x"
+        let text = "[b](b.md) `[b](b.md)` <img src=\"images/i.svg\">\n\n```sh\n[b](b.md)\n```\n\n[r]: b.md#part\n"
+        assert twin("", text, "docs/a.md", mut links)?
+            == "[b](https://bsoup.dallasng.me/docs/b.md) `[b](b.md)` <img src=\"https://raw.githubusercontent.com/dallas-ng/bsoup/main/docs/images/i.svg\">\n\n```sh\n[b](b.md)\n```\n\n[r]: https://bsoup.dallasng.me/docs/b.md#part\n"
+        assert links.broken.is_empty()
+    }
+}
+
+test "paths of the site are relative to the page" {
+    assert relative("docs/b/", .Some("docs/a")) == "../b/"
+    assert relative("docs/a/", .Some("docs/a")) == "./"
+    assert relative("", .Some("docs")) == "../"
+    assert relative("llms.txt", .Some("docs/a")) == "../../llms.txt"
+    assert relative("docs/", .None) == "/docs/"
+}
+
+test "a summary for a search engine ends with a sentence or a word" {
+    assert description("Short.") == "Short."
+    let long = "One. ${std.text.join(["word" for _ in 0..50], " ")}"
+    assert description(long) == "One."
+    let one = std.text.join(["word" for _ in 0..50], " ")
+    assert description(one).len() <= 160 && std.text.ends_with(description(one), "word...")
+}
+
+test "a build lists every problem at once, and writes no page" {
+    provide { std.sys.MemFs } {
+        for folder in ["docs", "site/docs", "site/www"] { std.sys.Fs.make_dir_all(folder)? }
+        write("docs/site.toml", "[[group]]\ntitle = \"Start\"\npages = [\"README\", \"gone\"]\n")?
+        write("docs/README.md", "# A\n\n[dead](nothing.md) [anchor](#nowhere) [same](#a)\n")?
+        write("docs/extra.md", "# Extra\n")?
+        write("site/docs/page.html", "{{article}}")?
+        write("site/www/index.html", "<a href=\"docs/\">ok</a> <a href=\"docs/none/\">no</a>")?
+        let said = try {
+            let _ = build("out")?
+            ""
+        } catch {
+            Stop { message } => message
+            _ => ?
+        }
+        assert said == "The documentation can't be built:\n  gone: docs/gone.md is missing\n  docs/extra.md is not named in docs/site.toml\n  docs/README.md: nothing.md: no such file\n  docs/README.md: #nowhere: no heading has that anchor\n  site/www/index.html: https://bsoup.dallasng.me/docs/none/: no such page"
+        assert !std.sys.Fs.exists("out/docs/index.html")?
+    }
+}

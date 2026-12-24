@@ -25,12 +25,11 @@ each kind of change. They are the same for people and for agents.
 
 ## Set up
 
-You need Blood 0.0.21. The scripts that compare with Python also need Python 3.12.5 and these:
+You need Blood 0.0.21, and [uv](https://docs.astral.sh/uv/) for the scripts that compare with Python. uv
+installs the Python and the packages that each script names at its top.
 
 ```sh
 blood pkg fetch
-python3 -m venv .venv
-.venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6 pytest==9.2.0 lxml==6.2.1 html5lib==1.1
 ```
 
 ## Send a change
@@ -41,12 +40,11 @@ python3 tools/check_docs.py
 ```
 
 Commit before the second line, since it installs your last commit in a new project. On a pull
-request, GitHub runs whatever your change can affect of this and
-[the comparison with Python](docs/testing.md#on-github).
+request, GitHub runs this and [the comparison with Python](docs/testing.md#on-github).
 
 ### Pull request titles
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and a check enforces it:
+Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and the `title` check enforces it:
 
 ```
 type(scope): summary
@@ -91,8 +89,12 @@ GitHub, choose `release` and "Run workflow", and say what kind it is:
 
 The workflow writes the new version in every file that names it and runs all the checks on the result.
 Then it pushes that commit with its tag, and publishes the release. If a check fails, nothing is
-published. "Only check" stops before publishing. Run the `site` workflow afterwards, so that the landing
+published. "Only check" stops before publishing. The push also starts the `site` workflow, so that the landing
 page gives the new version too.
+
+`main` only takes pull requests, so the workflow pushes with a deploy key, which the ruleset lets through.
+The private half is the secret `RELEASE_KEY` in the `release` environment. The ruleset lets every deploy
+key with write access through, so don't add another.
 
 Write what changed under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md) as you go. That
 becomes the text of the release, and without it there is no release.

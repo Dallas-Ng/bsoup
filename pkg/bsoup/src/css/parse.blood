@@ -338,7 +338,7 @@ priv fn parse_attribute(mut sel: Compound, src: str, i: u64, ns: Map<str, str>) 
     let name = std.text.ascii_lower_str(exact_name)
     let at = skip_css_space(src, to)
     if peek(src, at) == ']' {
-        sel.attrs.push(AttrTest { name, op: .Exists, value: "", ignore_case: false, exact_name, exact_value: "", folds: false, space: move space })
+        sel.attrs.push(AttrTest { name, op: .Exists, value: "", ignore_case: false, exact_name, exact_value: .None, space: move space })
         return at + 1
     }
     let op: AttrOp = match peek(src, at) {
@@ -359,17 +359,17 @@ priv fn parse_attribute(mut sel: Compound, src: str, i: u64, ns: Map<str, str>) 
     let value = css_value(src, value_from, value_to)
     let ignore_case = one_of(name, CASELESS_ATTRS)
     at = skip_css_space(src, value_to)
-    let folds = false
+    let flagged = false
     let flag = std.text.ascii_lower(peek(src, at))
     if flag == 'i' || flag == 's' {
         ignore_case = flag == 'i'
-        folds = ignore_case
+        flagged = true
         at = skip_css_space(src, at + 1)
     }
     if peek(src, at) != ']' { return NOWHERE }
-    let exact_value = if folds { std.text.ascii_lower_str(value) } else { value.clone() }
+    let exact_value: Option<str> = if ignore_case && !flagged { .Some(value.clone()) } else { .None }
     if ignore_case { value = std.text.ascii_lower_str(value) }
-    sel.attrs.push(AttrTest { name, op, value, ignore_case, exact_name, exact_value, folds, space: move space })
+    sel.attrs.push(AttrTest { name, op, value, ignore_case, exact_name, exact_value, space: move space })
     at + 1
 }
 

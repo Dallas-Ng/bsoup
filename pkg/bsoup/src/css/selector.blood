@@ -41,11 +41,10 @@ priv struct AttrTest {
     op: AttrOp
     value: str
     ignore_case: bool
-    // As they are written, for XML.
+    // As it is written, for XML.
     exact_name: str
-    exact_value: str
-    // Whether an `i` after the value says that case doesn't matter.
-    folds: bool
+    // The same for the value, if `ignore_case` comes from the name, which it doesn't in XML.
+    exact_value: Option<str>
     // `None` for a name without a prefix, which is compared with the attribute's whole name.
     space: Option<SpaceTest>
 }
@@ -70,15 +69,10 @@ priv struct TextTest {
 /// to be true of the element it relates to.
 priv struct Compound {
     id: u64 = 0
-    // Can never match, like `:hover`.
-    dead: bool = false
-    // The same, or for a tag outside HTML, which HTML has none of.
+    // Can never match, like `:hover`, or like a tag outside HTML, which HTML has none of.
     never: bool = false
     // Lower case, or empty for any.
     tag: str = ""
-    // As it is written, and its namespace, for XML.
-    exact_tag: str = ""
-    space: SpaceTest = .Any
     // Whether a tag or `*` was written.
     tagged: bool = false
     ids: Vec<str> = []
@@ -98,6 +92,11 @@ priv struct Compound {
     relation: Relation = .Itself
     // How many steps deep matching this can go, itself included.
     depth: u64 = 1
+    // For XML: the tag as it is written, its namespace, and whether nothing can match there either. They come last to
+    // keep what HTML needs close together.
+    exact_tag: str = ""
+    space: SpaceTest = .Any
+    dead: bool = false
 }
 
 /// Alternatives, as in `a, b`. When `negate`, an element matches if none of them holds.

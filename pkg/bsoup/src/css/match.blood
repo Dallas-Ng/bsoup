@@ -421,8 +421,11 @@ priv fn is_template(s: Soup, at: u32) -> bool { s.tags[s.cells[at].name.to_u64()
 priv fn is_html_tag(s: Soup, at: u32) -> bool { !s.xml || uri_of(s, at) == XHTML_URI }
 
 /// Whether the document is HTML or XHTML, which the pseudo-classes of HTML need. The first tag decides.
-priv fn is_html(mut m: Matcher, s: Soup) -> bool {
-    if !s.xml { return true }
+@inline
+priv fn is_html(mut m: Matcher, s: Soup) -> bool { !s.xml || is_xhtml(mut m, s) }
+
+@inline(never)
+priv fn is_xhtml(mut m: Matcher, s: Soup) -> bool {
     if m.xhtml == 0 {
         let top = top_of(s, m.start)
         if s.cells[top].kind is .Document { top = tag_from(s, s.cells[top].first) }
@@ -482,6 +485,7 @@ priv fn css_attr(s: Soup, at: u32, name: str) -> u64 {
     if s.xml || !s.attr_names.mixed_case { find_attr(s, at, name) } else { attr_in_any_case(s, at, name) }
 }
 
+@inline(never)
 priv fn attr_in_any_case(s: Soup, at: u32, name: str) -> u64 {
     if !(s.cells[at].kind is .Tag) { return NOWHERE }
     let (i, to) = bounds(attrs_of(s, s.cells[at]))
@@ -570,7 +574,7 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 /// `holds`, for a tag that is known to have the right name.
 priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if s.xml {
-        if c.dead || !in_space(mut m, s, at, c) { return false }
+        if !in_space(mut m, s, at, c) { return false }
     } else if c.never {
         return false
     }
@@ -631,13 +635,20 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 @inline
 priv fn has_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if c.tag.is_empty() { return true }
-    if s.xml { return m.number_of(s.tag_names, c.id, c.exact_tag) == s.cells[at].name + 1 }
-    if s.tag_names.mixed_case { return named(s, at, c.tag) }
+    if s.xml || s.tag_names.mixed_case { return has_written_name(mut m, s, at, c) }
     m.number_of(s.tag_names, c.id, c.tag) == s.cells[at].name + 1
 }
 
-/// Whether the tag at `at`, in XML, is in the namespace that `c` asks for.
+/// `has_name` where names have capitals.
+@inline(never)
+priv fn has_written_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
+    if s.xml { m.number_of(s.tag_names, c.id, c.exact_tag) == s.cells[at].name + 1 } else { named(s, at, c.tag) }
+}
+
+/// Whether the tag at `at`, in XML, is in the namespace that `c` asks for. None is for one that can't match.
+@inline(never)
 priv fn in_space(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
+    if c.dead { return false }
     match c.space {
         .Any => true
         .Nowhere => false
@@ -649,8 +660,9 @@ priv fn in_space(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 priv fn Matcher.uri_number(mut m: Matcher, s: Soup, id: u64, uri: str) -> u32 {
     if uri.is_empty() { return NO_URI }
     if id == 0 { return known_name(s.uris, uri) }
-    if m.uris.len() <= id { m.uris.reserve(id + 1 - m.uris.len()) }
-    while m.uris.len() <= id { m.uris.push(0) }
+    let need = id + 1
+    if m.uris.len() < need { m.uris.reserve(need - m.uris.len()) }
+    while m.uris.len() < need { m.uris.push(0) }
     // One more than the place, as in `names`.
     if m.uris[id] == 0 {
         let known = known_name(s.uris, uri)
@@ -694,6 +706,7 @@ priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
 }
 
 /// `attr_holds` in XML, where case matters and a prefix means something.
+@inline(never)
 priv fn xml_attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
     let missing = t.op is .NotEquals
     let .Some(space) = t.space else {
@@ -724,8 +737,7 @@ priv fn exact_holds(s: Soup, a: AttrCell, t: AttrTest) -> bool {
 }
 
 priv fn exact_value_holds(value: str, t: AttrTest) -> bool {
-    if t.folds { return compare(std.text.ascii_lower_str(value), t.op, t.exact_value) }
-    compare(value, t.op, t.exact_value)
+    if t.exact_value is .Some(want) { compare(value, t.op, want) } else { value_holds(value, t) }
 }
 
 /// Whether the attribute at `i` in `Soup.attrs`, or `NOWHERE`, passes `t`.

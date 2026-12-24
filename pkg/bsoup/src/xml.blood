@@ -62,6 +62,8 @@ priv struct XmlParser {
     // namespace.
     scope: u32 = NIL
     plain: u32 = NIL
+    // What `space_for` gives a tag without a prefix, until a namespace is declared or goes.
+    usual: u32 = NIL
     // The innermost binding of each prefix, by its place in `Soup.tag_names`, and to each of `Soup.uris`.
     by_prefix: Vec<u32> = []
     by_uri: Vec<u32> = []
@@ -231,13 +233,19 @@ priv fn is_xml_char(n: u64) -> bool {
     n <= 0x10ffff && !is_surrogate(n) && n != 0xfffe && n != 0xffff
 }
 
-/// Whether a name can have the character `c`, or start with it.
-priv fn is_name_char(c: u32, first: bool) -> bool {
-    if c < 0x80 {
-        let b = c.to_u8()
-        return std.text.is_ascii_alpha(b) || b == '_' || b == ':' || (!first && (std.text.is_ascii_alnum(b) || b == '-' || b == '.'))
-    }
-    if !first && (c == 0xb7 || (c >= 0x300 && c <= 0x36f) || c == 0x203f || c == 0x2040) { return true }
+// The bytes of ASCII that a name can have, a bit for each: those below 64, and the rest.
+priv const NAME_LOW: u64 = 0x7ff600000000000
+priv const NAME_HIGH: u64 = 0x7fffffe87fffffe
+
+/// Whether a name can start with the character at `i`.
+@inline
+priv fn starts_name(d: [u8], i: u64) -> bool {
+    let b = d[i]
+    if b < 0x80 { b == ':' || b >= 64 && (NAME_HIGH >> (b - 64)) & 1 != 0 } else { starts_wide_name(char_at(d, i)) }
+}
+
+/// Whether a name can start with `c`, which isn't ASCII.
+priv fn starts_wide_name(c: u32) -> bool {
     (c >= 0xc0 && c <= 0x2ff && c != 0xd7 && c != 0xf7) || (c >= 0x370 && c <= 0x1fff && c != 0x37e) || c == 0x200c || c == 0x200d
         || (c >= 0x2070 && c <= 0x218f) || (c >= 0x2c00 && c <= 0x2fef) || (c >= 0x3001 && c <= 0xd7ff)
         || (c >= 0xf900 && c <= 0xfdcf) || (c >= 0xfdf0 && c <= 0xfffd) || (c >= 0x10000 && c <= 0xeffff)
@@ -246,19 +254,27 @@ priv fn is_name_char(c: u32, first: bool) -> bool {
 /// The end of the name at `from`, which is `from` when there is none, and the colon after its prefix, or 0.
 priv fn xml_name(src: str, from: u64) -> (u64, u64) {
     let d: [u8] = src
+    if from >= d.len() || !starts_name(d, from) { return (from, 0) }
     let to = from
     let colons: u64 = 0
     let colon: u64 = 0
     while to < d.len() {
-        if !is_name_char(char_at(d, to), to == from) { break }
-        if d[to] == ':' {
+        let b = d[to]
+        if b >= 0x80 {
+            let c = char_at(d, to)
+            if !(starts_wide_name(c) || c == 0xb7 || (c >= 0x300 && c <= 0x36f) || c == 0x203f || c == 0x2040) { break }
+            to += scalar_len(b)
+            continue
+        }
+        if (if b < 64 { NAME_LOW >> b } else { NAME_HIGH >> (b - 64) }) & 1 == 0 { break }
+        if b == ':' {
             colons += 1
             colon = to
         }
-        to += scalar_len(d[to])
+        to += 1
     }
     // Anything but two names with a colon between them is one name.
-    if colons != 1 || colon == from || colon + 1 == to || !is_name_char(char_at(d, colon + 1), true) { colon = 0 }
+    if colon != 0 && (colons != 1 || colon == from || colon + 1 == to || !starts_name(d, colon + 1)) { colon = 0 }
     (to, colon)
 }
 
@@ -595,7 +611,11 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
     let from = p.build.soup.attrs.len()
     for a in p.attrs { p.settle_attr(src, a) }
     for a in p.declared { p.put_xml_attr(a) }
-    let space = p.space_for(p.bound(if colon == 0 { "" } else { src[(i + 1)..colon] }))
+    let space = if colon == 0 { p.usual } else { p.space_for(p.bound(src[(i + 1)..colon])) }
+    if space == NIL {
+        space = p.space_for(p.bound(""))
+        p.usual = space
+    }
     // A prefix that nothing declares is dropped.
     let name = tag_name_id(mut p.build.soup, if colon == 0 { src[(i + 1)..to] } else { src[(colon + 1)..to] })
     let kept = open_xml(mut p.build, name, from, PREFIXED + space)
@@ -677,6 +697,8 @@ priv fn XmlParser.close_unfinished(mut p: XmlParser, tag: OpenTag) {
 }
 
 priv fn XmlParser.forget(mut p: XmlParser, tag: OpenTag) {
+    if p.bindings.len() == tag.bindings { return }
+    p.usual = NIL
     while p.bindings.len() > tag.bindings {
         let b = p.bindings[p.bindings.len() - 1]
         p.by_prefix[b.prefix.to_u64()] = b.same_prefix
@@ -849,6 +871,7 @@ priv fn XmlParser.declare_listed(mut p: XmlParser, list: u64) {
 /// Makes the prefix at `name` in `Soup.tag_names` stand for the namespace at `uri` in `Soup.uris`, until the tag
 /// being read closes.
 priv fn XmlParser.bind(mut p: XmlParser, name: u32, uri: u32) {
+    p.usual = NIL
     while p.by_prefix.len() <= name.to_u64() { p.by_prefix.push(NIL) }
     while p.by_uri.len() <= uri.to_u64() { p.by_uri.push(NIL) }
     let at = p.bindings.len().to_u32()

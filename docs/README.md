@@ -5,7 +5,8 @@ search, edit and print.
 
 It is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/) and its CSS engine,
 [Soup Sieve](https://github.com/facelessuser/soupsieve), and aims to give the same answers as they do.
-You can try it in your browser on the [landing page](https://bsoup.dallasng.me/).
+You can try it in your browser in the [playground](https://bsoup.dallasng.me/#playground), which also writes
+what you did as a program.
 
 ## A first look
 

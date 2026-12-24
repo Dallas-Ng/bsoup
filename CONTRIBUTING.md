@@ -38,7 +38,7 @@ blood pkg fetch
 
 ```sh
 blood test && blood check && blood lint
-python3 tools/check_docs.py
+uv run tools/check_docs.py
 ```
 
 Commit before the second line, since it installs your last commit in a new project. On a pull

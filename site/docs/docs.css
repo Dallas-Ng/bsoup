@@ -69,10 +69,19 @@ article summary, .toc-inline summary { cursor: pointer; color: var(--ink); font-
 .anchor { margin-left: .35em; padding: 0 .2em; font-weight: 400; color: var(--soft); text-decoration: none; opacity: 0 }
 .anchor:focus-visible, :is(h2, h3, h4):hover .anchor { opacity: 1 }
 
-.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 14px 0 28px; font-size: 14px; color: var(--soft) }
-.page-tools button, .copy { min-height: 32px; min-width: 74px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--soft); font: 600 13px/1 var(--body); transition: color .15s, border-color .15s, transform .16s var(--out) }
-.page-tools button:active, .copy:active { transform: scale(.97) }
-.page-tools button { min-width: 100px; min-height: 36px } .page-tools a { padding: 6px 0 }
+/* One group of buttons, with a line between each two. */
+.page-tools { display: flex; width: fit-content; margin: 14px 0 28px; border: 1px solid var(--line); border-radius: 6px }
+.page-tools > * { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px; border: 0; background: none; color: var(--soft); font: 600 13px/1 var(--body); text-decoration: none; white-space: nowrap; transition: color .15s, background .15s }
+html.js .page-tools > * + * { border-left: 1px solid var(--line) }
+.page-tools > :focus-visible { outline-offset: -2px }
+.code-tools { display: flex; gap: 2px }
+.code-tools button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); transition: color .15s, background .15s, transform .16s var(--out) }
+.code-tools button:active { transform: scale(.94) } .code-tools :is([aria-pressed=true], .done) { color: var(--ink) } .code-tools [aria-pressed=true] { background: var(--line) }
+.code-tools button::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon) center / contain no-repeat }
+.wrap { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5h12M2 8h9.5a2.25 2.25 0 0 1 0 4.5H8M9.75 10.5l-2 2 2 2M2 12.5h2.5'/%3E%3C/svg%3E") }
+.copy { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5.5' y='5.5' width='8' height='8' rx='1.5'/%3E%3Cpath d='M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5'/%3E%3C/svg%3E") }
+.copy.done { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.25 3.25L13 5'/%3E%3C/svg%3E") }
+.code.wrapped pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .link { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 4px }
 
 .code { border-radius: 8px; background: var(--raised) }
@@ -133,9 +142,9 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 @media (hover: hover) {
   .open-search:hover, .close:hover, .open-menu:hover { background: var(--raised); color: var(--ink) } .open-search:hover { border-color: var(--edge) }
   .star:hover { background: var(--raised) } .star:hover path { fill: var(--mark); stroke: var(--mark) }
-  .bar > .agents:hover, footer a:hover, .page-tools a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
+  .bar > .agents:hover, footer a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
   .side a:hover, #Menu li a:hover, .toc a:hover, .toc-inline a:hover { color: var(--ink) }
-  .page-tools button:hover, .copy:hover { border-color: var(--edge); color: var(--ink) }
+  .page-tools > :hover, .code-tools button:hover { background: var(--raised); color: var(--ink) } .code-tools button:hover { background: var(--line) }
   .pager a:hover { border-color: var(--mark); background: #1d2025 } .pager .next:hover em::after { transform: translateX(4px) } .pager .previous:hover em::before { transform: translateX(-4px) }
 }
 @media (hover: none) { .anchor { opacity: .55 } }
@@ -155,6 +164,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 }
 @media (max-width: 600px) {
   article h1 { font-size: 34px } article h2 { font-size: 25px; margin-top: 44px }
+  .page-tools { display: grid; grid-template-columns: 1fr 1fr; width: auto } html.js .page-tools > :nth-child(odd) { border-left: 0 } html.js .page-tools > :nth-child(n + 3) { border-top: 1px solid var(--line) }
   pre { font-size: 13px; padding-inline: 16px } .code-head { padding-left: 16px }
   td:not(.r) { min-width: 11ch }
   .pager { grid-template-columns: minmax(0, 1fr) } .pager .next { grid-column: 1 }
@@ -162,7 +172,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
   #Search .close { padding-inline: 10px }
 }
 @media (max-width: 420px) { .star .far { display: none } }
-@media (pointer: coarse) { .copy, .page-tools button { min-height: 44px } .code-head { min-height: 52px } }
+@media (pointer: coarse) { .page-tools > * { min-height: 44px } .code-tools button { width: 44px; height: 44px } .code-head { min-height: 52px } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   *, *::before, *::after { transition: none !important }

@@ -13,42 +13,88 @@ addEventListener('DOMContentLoaded', () => {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   $('.open-search kbd').textContent = mac ? '⌘K' : 'Ctrl K'
 
-  // Copying. The button says what happened, and so does the live region.
+  // Copying. The button says what happened, and so does the live region. One with an icon shows a tick.
   const said = $('.said')
   const say = (button, word) => {
-    button.textContent = word
+    const icon = button.matches('.copy')
+    button.label ??= icon ? button.title : button.textContent
+    // The other buttons of the group stay where they are.
+    if (!icon) button.style.minWidth = `${button.offsetWidth}px`
+    const show = text => {
+      if (icon) {
+        button.title = text
+        button.setAttribute('aria-label', text)
+      } else button.textContent = text
+    }
+    show(word)
+    button.classList.toggle('done', word === 'Copied')
     said.textContent = word
     clearTimeout(button.back)
     button.back = setTimeout(() => {
-      button.textContent = button.label
+      show(button.label)
+      button.classList.remove('done')
       said.textContent = ''
     }, 2000)
   }
-  for (const button of $$('.copy, .copy-page')) button.label = button.textContent
-  for (const button of $$('.copy')) {
-    button.onclick = async () => {
-      const code = $('pre', button.closest('.code'))
-      try {
-        await navigator.clipboard.writeText(code.textContent)
-        say(button, 'Copied')
-      } catch {
-        getSelection().selectAllChildren(code)
-        say(button, 'Selected')
+  const copies = (selector, copy) => {
+    for (const button of $$(selector)) {
+      button.onclick = async () => {
+        try {
+          say(button, await copy(button) ?? 'Copied')
+        } catch {
+          say(button, 'Not copied')
+        }
       }
     }
   }
-  for (const button of $$('.copy-page')) {
+  copies('.copy', async button => {
+    const code = $('pre', button.closest('.code'))
+    try {
+      await navigator.clipboard.writeText(code.textContent)
+    } catch {
+      getSelection().selectAllChildren(code)
+      return 'Selected'
+    }
+  })
+
+  // The page as it reads: with its headings, links and tables where they can be pasted, or as plain text.
+  copies('.copy-page', async () => {
+    const page = $('article').cloneNode(true)
+    for (const extra of $$('.group, .page-tools, .toc-inline, .code-head, .anchor, .edit, .pager', page)) extra.remove()
+    for (const code of $$('pre code', page)) code.textContent = code.textContent
+    for (const a of $$('a', page)) a.setAttribute('href', a.href)
+    for (const img of $$('img', page)) img.setAttribute('src', img.src)
+    // Only what is on the page has lines, so it goes where nobody sees it for a moment.
+    const aside = element('div')
+    aside.className = 'said'
+    aside.append(page)
+    document.body.append(aside)
+    const text = page.innerText
+    aside.remove()
+    if (!window.ClipboardItem) return navigator.clipboard.writeText(text)
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([page.innerHTML], { type: 'text/html' }),
+      'text/plain': new Blob([text], { type: 'text/plain' }),
+    })])
+  })
+  copies('.copy-markdown', async button => {
+    const text = fetch(button.dataset.markdown).then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+    // Safari only lets the press that asked for it write, so hand it the text to come.
+    if (!window.ClipboardItem) return navigator.clipboard.writeText(await text)
+    const blob = text.then(t => new Blob([t], { type: 'text/plain' }))
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+  })
+  // A phone has a sheet for sharing. Elsewhere the link is copied.
+  for (const button of $$('.share')) {
     button.onclick = async () => {
-      const text = fetch(button.dataset.markdown).then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+      const url = location.origin + location.pathname
       try {
-        // Safari only lets the press that asked for it write, so hand it the text to come.
-        if (window.ClipboardItem) {
-          const blob = text.then(t => new Blob([t], { type: 'text/plain' }))
-          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
-        } else await navigator.clipboard.writeText(await text)
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: document.title, url })
+        await navigator.clipboard.writeText(url)
         say(button, 'Copied')
-      } catch {
-        say(button, 'Not copied')
+      } catch (error) {
+        // Closing the sheet is no failure.
+        if (error.name !== 'AbortError') say(button, 'Not copied')
       }
     }
   }
@@ -72,6 +118,12 @@ addEventListener('DOMContentLoaded', () => {
   new ResizeObserver(fit).observe($('main'))
   document.fonts.ready.then(fit)
   for (const details of $$('article details')) details.addEventListener('toggle', fit)
+  for (const button of $$('.wrap')) {
+    button.onclick = () => {
+      button.setAttribute('aria-pressed', button.closest('.code').classList.toggle('wrapped'))
+      fit()
+    }
+  }
 
   // Dialogs: the menu on a narrow screen, and search.
   const menu = $('#Menu')

@@ -257,11 +257,11 @@ priv fn alert(mut s: bsoup.Soup, quote: bsoup.Node) fails { bsoup.EditError } {
     }
 }
 
-/// A code sample with its language and a button to copy it.
+/// A code sample with its language, and buttons to wrap its lines and to copy it.
 pub fn code_block(language: str, source: str) -> str {
     let inside = std.text.trim_end(colour(language, source))
     let name = escape(language, true)
-    "<div class=\"code\"><div class=\"code-head\"><span>$name</span><button type=\"button\" class=\"copy js-only\">Copy</button></div><pre><code class=\"$name\">$inside</code></pre></div>"
+    "<div class=\"code\"><div class=\"code-head\"><span>$name</span><div class=\"code-tools js-only\"><button type=\"button\" class=\"wrap\" aria-pressed=\"false\" aria-label=\"Wrap lines\" title=\"Wrap lines\"></button><button type=\"button\" class=\"copy\" aria-label=\"Copy\" title=\"Copy\"></button></div></div><pre><code class=\"$name\">$inside</code></pre></div>"
 }
 
 priv fn wrap_code(mut s: bsoup.Soup, pre: bsoup.Node) fails { bsoup.ParseError, bsoup.EditError } {

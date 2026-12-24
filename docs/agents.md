@@ -39,7 +39,7 @@ Copy it again after you update bsoup.
 | An index of the documentation | <https://bsoup.dallasng.me/llms.txt> |
 | All of it in one file | <https://bsoup.dallasng.me/llms-full.txt> |
 | One page as Markdown | Add `.md` to its address: <https://bsoup.dallasng.me/docs/parsing.md> |
-| One page, pasted by you | "Copy page" at the top of each page |
+| One page, pasted by you | "Copy for agent" at the top of each page, which copies its Markdown |
 
 In a project that has bsoup, the agent can also ask Blood, which answers for the installed version:
 

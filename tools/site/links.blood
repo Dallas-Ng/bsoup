@@ -1,0 +1,291 @@
+/// Where each link goes, and which go nowhere.
+namespace site
+
+priv const SITE: str = "https://bsoup.dallasng.me/"
+priv const REPO: str = "https://github.com/dallas-ng/bsoup"
+priv const RAW: str = "https://raw.githubusercontent.com/dallas-ng/bsoup/main/"
+
+/// What a link can know about a page.
+pub struct Target {
+    /// The file it comes from.
+    pub source: str
+    pub url: str
+    /// Where its Markdown is served.
+    pub markdown: str
+    pub folder: str
+    /// The anchors it has.
+    pub ids: Vec<str>
+}
+
+pub struct Links {
+    pub targets: Vec<Target>
+    /// Each link that goes nowhere, once, with the reason.
+    pub broken: Vec<str> = []
+    priv slugs: std.Map<str, Vec<str>> = std.Map.new()
+}
+
+pub fn Links.new(move targets: Vec<Target>) -> Links { Links { targets } }
+
+/// A link leaves the repository, or goes to one of our pages or files.
+priv enum Found {
+    Away
+    Page { at: u64, anchor: str }
+    File { path: str, anchor: str }
+}
+
+/// Percent escapes turned back into what they stand for.
+priv fn unquote(text: str) -> str {
+    let out = ""
+    std.enc.push_percent_decode_lossy(mut out, text)
+    out
+}
+
+priv fn fault(mut l: Links, source: str, dest: str, why: str) {
+    let line = "$source: $dest: $why"
+    if !l.broken.contains(line.clone()) { l.broken.push(line) }
+}
+
+priv fn page_at(l: Links, key: str, by_source: bool) -> Option<u64> {
+    for i in 0..l.targets.len() {
+        let found = if by_source {
+            l.targets[i].source == key
+        } else {
+            l.targets[i].url == key || l.targets[i].markdown == key
+        }
+        if found { return .Some(i) }
+    }
+    .None
+}
+
+priv fn in_repository(mut l: Links, path: str, source: str, dest: str) -> Found needs { std.sys.Fs } fails { std.sys.IoError } {
+    if page_at(l, path, true) is .Some(at) { return .Page { at, anchor: "" } }
+    if std.text.starts_with(path, "..") || !std.sys.Fs.exists(if path.is_empty() { "." } else { path })? {
+        fault(mut l, source, dest, "no such file")
+        return .Away
+    }
+    .File { path: path.clone(), anchor: "" }
+}
+
+/// The folder a path is in, empty at the root.
+priv fn folder_of(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    parts.truncate(parts.len() - 1)
+    std.text.join(parts, "/")
+}
+
+/// The anchors of a Markdown file that is no page of ours.
+priv fn anchors(mut l: Links, path: str) -> Option<Vec<str>> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, bsoup.ParseError } {
+    if !std.text.ends_with(path, ".md") { return .None }
+    if l.slugs.contains_str(path.clone()) { return .Some(l.slugs.get(path.clone()) ?? []) }
+    let ids = [h.id.clone() for h in headings(prose(std.sys.Fs.read_text(path)?)?)]
+    l.slugs.insert(path.clone(), ids.clone())
+    .Some(ids)
+}
+
+priv fn find(mut l: Links, dest: str, source: str) -> Found
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError }
+{
+    let parts = std.text.splitn(dest, "#", 2)
+    let place = if parts.is_empty() { "" } else { parts[0].clone() }
+    let anchor = if parts.len() == 2 { unquote(parts[1]) } else { "" }
+    let ours = "$REPO/"
+    let in_repo = matcher("^(?:blob|tree)/main/(.*)")?
+    let found = Found.Away
+    if std.text.starts_with(place, "${SITE}docs/") {
+        let path = place[SITE.len()..place.len()].clone()
+        let .Some(at) = page_at(l, path, false) else {
+            fault(mut l, source, dest, "no such page")
+            return .Away
+        }
+        found = .Page { at, anchor: "" }
+    } else if std.text.starts_with(place, ours) && in_repo.captures_at(place[ours.len()..place.len()], 0) is .Some(c) {
+        let rest = place[ours.len()..place.len()].clone()
+        let path = unquote(group(c, rest, 1))
+        while std.text.ends_with(path, "/") { path = path[0..path.len() - 1].clone() }
+        found = in_repository(mut l, path, source, dest)?
+    } else if matcher("^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)")?.captures_at(place, 0) is .Some(_) {
+        return .Away
+    } else if place.is_empty() {
+        found = if page_at(l, source, true) is .Some(at) {
+            .Page { at, anchor: "" }
+        } else {
+            .File { path: source.clone(), anchor: "" }
+        }
+    } else {
+        let path = unquote(place)
+        let from = folder_of(source)
+        let joined = if std.text.starts_with(path, "/") {
+            path[1..path.len()].clone()
+        } else if from.is_empty() {
+            path
+        } else {
+            "$from/$path"
+        }
+        found = in_repository(mut l, std.path.normalize(joined), source, dest)?
+    }
+    match move found {
+        .Away => .Away
+        .Page { at, .. } => {
+            if !anchor.is_empty() && !l.targets[at].ids.contains(anchor.clone()) {
+                fault(mut l, source, dest, "no heading has that anchor")
+            }
+            .Page { at, anchor }
+        }
+        .File { path, .. } => {
+            if !anchor.is_empty() && anchors(mut l, path)? is .Some(ids) && !ids.contains(anchor.clone()) {
+                fault(mut l, source, dest, "no heading has that anchor")
+            }
+            .File { path, anchor }
+        }
+    }
+}
+
+/// A link to a path of the site, from a page in `folder`. Without a folder, from the site's root.
+pub fn relative(target: str, folder: Option<str>) -> str {
+    let .Some(here) = folder else { return "/$target" }
+    let found = std.path.relative(here, if target.is_empty() { "." } else { target })
+    if found.is_empty() { found = "." }
+    if target.is_empty() || std.text.ends_with(target, "/") {
+        if found == "." { "./" } else { "$found/" }
+    } else {
+        found
+    }
+}
+
+priv fn on_github(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let low = std.text.lower(path)
+    for end in [".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"] {
+        if std.text.ends_with(low, end) { return "$RAW$path" }
+    }
+    let kind = if std.sys.Fs.stat(if path.is_empty() { "." } else { path })?.kind is .Dir { "tree" } else { "blob" }
+    "$REPO/$kind/main/$path"
+}
+
+priv fn tail(anchor: str) -> str { if anchor.is_empty() { "" } else { "#$anchor" } }
+
+/// Where a link of the page from `source` goes in its HTML.
+pub fn Links.for_html(mut l: Links, dest: str, source: str) -> str
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError }
+{
+    match find(mut l, dest, source)? {
+        .Away => dest.clone()
+        .Page { at, anchor } => {
+            let here = page_at(l, source, true)
+            if !anchor.is_empty() && here is .Some(h) && h == at {
+                tail(anchor)
+            } else {
+                let folder = if here is .Some(h) { l.targets[h].folder.clone() } else { "" }
+                "${relative(l.targets[at].url, .Some(folder))}${tail(anchor)}"
+            }
+        }
+        .File { path, anchor } => {
+            if std.text.starts_with(path, "docs/images/") {
+                let folder = if page_at(l, source, true) is .Some(h) { l.targets[h].folder.clone() } else { "" }
+                relative(path, .Some(folder))
+            } else {
+                "${on_github(path)?}${tail(anchor)}"
+            }
+        }
+    }
+}
+
+/// The same, made absolute, so that the Markdown can be followed on its own.
+pub fn Links.for_markdown(mut l: Links, dest: str, source: str) -> str
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError }
+{
+    if std.text.starts_with(dest, "#") { return dest.clone() }
+    match find(mut l, dest, source)? {
+        .Away => dest.clone()
+        .Page { at, anchor } => "$SITE${l.targets[at].markdown}${tail(anchor)}"
+        .File { path, anchor } => "${on_github(path)?}${tail(anchor)}"
+    }
+}
+
+/// A finished document in which each link that leaves the site opens a tab of its own.
+pub fn new_tabs(html: str) -> str fails { regex.Refused } {
+    let outward = matcher(r#"<a [^>]*href="(https?://[^"]*)"[^>]*"#)?
+    let out = ""
+    let done = 0u64
+    loop {
+        let .Some(c) = outward.captures_at(html, done) else { break }
+        let (_, to) = bounds(c, 0)
+        out.push(html[done..to])
+        if !std.text.starts_with(group(c, html, 1), SITE) { out.push(" target=\"_blank\" rel=\"noopener\"") }
+        done = to
+    }
+    out.push(html[done..html.len()])
+    out
+}
+
+/// The offset after the code span that opens with the backticks from `from` to `to`: the next run of
+/// as many, before a blank line.
+priv fn code_span(text: str, from: u64, to: u64) -> Option<u64> {
+    let bytes: [u8] = text
+    let at = to
+    let blank = true
+    let lines = 0u64
+    while at < bytes.len {
+        if bytes[at] == '`' {
+            let end = at
+            while end < bytes.len && bytes[end] == '`' { end += 1 }
+            if end - at == to - from { return .Some(end) }
+            at = end
+            blank = false
+            continue
+        }
+        if bytes[at] == '\n' {
+            if blank && lines > 0 { return .None }
+            lines += 1
+            blank = true
+        } else if bytes[at] != ' ' && bytes[at] != '\t' {
+            blank = false
+        }
+        at += 1
+    }
+    .None
+}
+
+/// A stretch of Markdown that holds no code block, with its links made absolute outside code spans.
+priv fn absolute(text: str, source: str, mut l: Links) -> str
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError }
+{
+    let found = matcher(r#"(?m)(`+)|(\]\(\s*<?|\b(?:href|src)="|^ {0,3}\[[^\]\n]+\]:[ \t]*<?)([^)\s">]+)"#)?
+    let out = ""
+    let done = 0u64
+    let at = 0u64
+    loop {
+        let .Some(c) = found.captures_at(text, at) else { break }
+        let (from, to) = bounds(c, 0)
+        if c.get(1) is .Some(_) {
+            at = code_span(text, from, to) ?? to
+            continue
+        }
+        let (start, end) = bounds(c, 3)
+        out.push(text[done..start])
+        out.push(l.for_markdown(group(c, text, 3), source)?)
+        done = end
+        at = to
+    }
+    out.push(text[done..text.len()])
+    out
+}
+
+/// A page's Markdown with its links made absolute. Code is left as it is.
+pub fn twin(front: str, text: str, source: str, mut l: Links) -> str
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError }
+{
+    let out = front.clone()
+    let done = 0u64
+    for (from, to) in blocks(text).code {
+        out.push(absolute(text[done..from].clone(), source, mut l)?)
+        out.push(text[from..to])
+        done = to
+    }
+    out.push(absolute(text[done..text.len()].clone(), source, mut l)?)
+    out
+}

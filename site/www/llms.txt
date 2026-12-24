@@ -4,10 +4,4 @@
 
 Add it to a Blood 0.0.21 project: `blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup`
 
-## Docs
-
-- [Skill for coding agents](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/pkg/bsoup/skills/bsoup/SKILL.md): the API on one page, and common mistakes. Read this first.
-- [Guide](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/docs/guide.md): every area, with tested samples
-- [Coming from Python](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/docs/from-python.md): each Beautiful Soup call and what it is here
-- [Testing](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/docs/testing.md): how its answers are checked against Beautiful Soup
-- [Benchmarks](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/docs/benchmarks.md): every figure, how it was measured, and what it doesn't show
+Coding agents: read the [skill](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/pkg/bsoup/skills/bsoup/SKILL.md) first. It has the API on one page, and common mistakes.

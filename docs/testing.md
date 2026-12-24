@@ -1,7 +1,9 @@
-# Testing
+# How bsoup is tested
 
 bsoup promises the same answers as Python's Beautiful Soup. This page says how that is checked, how to
-check it yourself, and what the checks can't show. For speed, see [Benchmarks](benchmarks.md).
+check it yourself, and what the checks can't show. To test
+a program of your own, see [Test your scraper](test-your-scraper.md). For speed, see
+[Benchmarks](benchmarks.md).
 
 ## Compare with Python
 
@@ -42,7 +44,9 @@ Other releases of Python read a few broken pages differently.
 ## Beautiful Soup's and Soup Sieve's own tests
 
 [`tools/upstream.py`](../tools/upstream.py) downloads the tests that both projects wrote for themselves,
-and runs them unmodified on the real libraries. While a test runs, a
+and runs them unmodified on the real libraries.
+
+While a test runs, a
 [recorder](../tools/upstream/recorder.py) writes down every call it makes on a document, and what Python
 answered. bsoup then gets the same calls in the same order, and the test fails unless every answer is the
 same. After a parse and after every edit, the answer is the whole tree: each node's place, name,
@@ -123,7 +127,15 @@ python3 tools/check_docs.py
 ```
 
 This installs your last commit in a new project, then runs the README's program and every sample in the
-guides, the skill and the landing page. It also checks each repair that the landing page shows.
+documentation pages, the skill and the landing page. It also checks each repair that the landing page
+shows. The samples of one page run as one test, so a page starts by parsing its own document.
+
+```sh
+blood run site.main -- --docs
+```
+
+This builds the documentation site. It fails if a link or an anchor goes nowhere, a page is missing from
+the list, or no page uses a word that the site explains.
 
 ## On GitHub
 

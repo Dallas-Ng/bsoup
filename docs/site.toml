@@ -1,0 +1,60 @@
+# The pages of the documentation site, in the order of its sidebar. tools/site reads this.
+#
+# To add a page, write docs/NAME.md and name it here. Its title is its first heading and its summary is
+# the paragraph below that. The build stops if a page is missing here, or if a link goes nowhere.
+#
+# An entry is one of:
+#   "NAME"                                      docs/NAME.md, at /docs/NAME/
+#   { page = "NAME", file = "PATH" }            another Markdown file of the repository. It may have a
+#                                               title and a summary, in place of its own
+#   { page = "NAME", title, summary, source }   signatures and comments, taken from these files in pkg/bsoup/src/
+
+[[group]]
+title = "Start"
+pages = ["README", "getting-started", "tutorial", "from-python"]
+
+[[group]]
+title = "Guide"
+pages = [
+    "guide",
+    "parsing",
+    "navigating",
+    "css-selectors",
+    "filters",
+    "editing",
+    "printing",
+    "errors",
+    "troubleshooting",
+]
+
+[[group]]
+title = "Recipes"
+pages = ["recipes", "fetching", "test-your-scraper"]
+
+[[group]]
+title = "Agents"
+pages = [
+    "agents",
+    "pages-for-models",
+    { page = "skill", file = "pkg/bsoup/skills/bsoup/SKILL.md", title = "The skill", summary = "The page that a coding agent reads: the API, common mistakes and surprises. Read this first." },
+]
+
+[[group]]
+title = "Reference"
+pages = [
+    { page = "api-parse", title = "Parsing and encodings", summary = "Every public name that turns markup or bytes into a Soup.", source = ["parser", "encoding"] },
+    { page = "api-tree", title = "Tree, attributes and text", summary = "Every public name for looking around a parsed document.", source = ["tree"] },
+    { page = "api-search", title = "Search and filters", summary = "Every public name for finding nodes without CSS.", source = ["filter", "search"] },
+    { page = "api-css", title = "CSS selectors and queries", summary = "Every public name for finding nodes with CSS.", source = ["query", "css/match", "css/selector"] },
+    { page = "api-edit", title = "Editing", summary = "Every public name that changes the tree.", source = ["edit"] },
+    { page = "api-output", title = "Printing", summary = "Every public name that turns a tree back into markup.", source = ["output", "entity"] },
+]
+
+[[group]]
+title = "Project"
+pages = [
+    "testing",
+    "benchmarks",
+    { page = "changelog", file = "CHANGELOG.md" },
+    { page = "security", file = "SECURITY.md" },
+]

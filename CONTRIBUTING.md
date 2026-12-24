@@ -63,13 +63,15 @@ Fill in every section of the pull request template.
 To preview it, from the root of the repository:
 
 ```sh
-blood run site.main -- --docs
-python3 -m http.server -d build/site
+blood run site.preview.main
 ```
 
-`tools/site/` builds it. The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, and
-`--docs` leaves that part out. To build the whole site, run `blood run site.main`, which needs `wasm-ld`:
-`brew install lld`, or name one in `BLOOD_WASM_LD`.
+Open <http://localhost:8000/docs/>. When you change a page, reload it. If a link is broken, the page says
+which. For another port, add `-- 8001`.
+
+`tools/site/` builds it. The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, and the
+preview leaves that part out. To build the whole site, run `blood run site.main`, which needs `wasm-ld`:
+`brew install lld`, or name one in `BLOOD_WASM_LD`. With `-- --docs` it builds all but that part.
 
 The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
 `///` comments in `src/`. To add a page, write `docs/NAME.md` and name it in

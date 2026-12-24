@@ -1,9 +1,10 @@
 /// Builds the site, the landing page and the documentation, into build/site. Run it from the root of
 /// the repository: `blood run site.main`, or `blood run site.main -- --docs` to leave out live.wasm,
-/// which needs `wasm-ld` (from LLVM's lld, or name it in `BLOOD_WASM_LD`).
+/// which needs `wasm-ld` (from LLVM's lld, or name it in `BLOOD_WASM_LD`). To see it while you write, use
+/// `blood run site.preview.main`.
 namespace site
 
-priv const OUT: str = "build/site"
+pub const OUT: str = "build/site"
 
 /// What stops the build, said in full.
 pub struct Stop {
@@ -17,39 +18,23 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     } catch {
         Stop { message } => complain(message)
         std.sys.IoError { path, kind } => complain("$path: $kind")
-        std.Malformed { at } => complain("a file isn't valid UTF-8, at byte $at")
-        toml.Error { line, col, msg, .. } => complain("docs/site.toml:$line:$col: $msg")
-        regex.Refused { .. } => complain("a pattern in tools/site doesn't compile")
-        bsoup.ParseError { at } => complain("markup that can't be parsed, at byte $at")
-        bsoup.EditError.NoParent | bsoup.EditError.NotATag | bsoup.EditError.Cycle | bsoup.EditError.Decomposed => complain("tools/site made a tree that can't be")
     }
 }
 
-priv fn complain(message: str) -> u8 needs { std.sys.Stdio } {
+pub fn complain(message: str) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln(message)
     1
 }
 
-priv fn say(line: str) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn say(line: str) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
 }
 
-priv fn run(args: Vec<str>) -> ()
-    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
-    fails { Stop, std.sys.IoError, std.Malformed, toml.Error, regex.Refused, bsoup.ParseError, bsoup.EditError }
-{
+priv fn run(args: Vec<str>) -> () needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop, std.sys.IoError } {
     let docs_only = args.len() == 1 && args[0] == "--docs"
     if !args.is_empty() && !docs_only { fail Stop { message: "usage: blood run site.main -- [--docs]" } }
-    for needed in ["workspace.blood", "docs/site.toml", "site/www/index.html"] {
-        if !std.sys.Fs.exists(needed)? {
-            fail Stop { message: "Run this from the root of the repository: there is no $needed here." }
-        }
-    }
-    landing(OUT)?
     // Before the slow part, since it stops at a broken link.
-    let built = build(OUT)?
-    for note in built.notes { say("note: $note")? }
-    say("ok: ${built.pages} pages of documentation")?
+    docs()?
     if docs_only {
         say("ok: $OUT, without live.wasm")?
         return
@@ -57,6 +42,38 @@ priv fn run(args: Vec<str>) -> ()
     wasm()?
     let tenths = (size(OUT)? + 50000) / 100000
     say("ok: $OUT, ${tenths / 10}.${tenths % 10} MB")?
+}
+
+/// Everything but live.wasm. Whatever goes wrong is said in a `Stop`.
+pub fn docs() -> () needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let problem = try {
+        write_docs()?
+        return
+    } catch {
+        Stop { message } => message
+        std.sys.IoError { path, kind } => "$path: $kind"
+        std.Malformed { at } => "a file isn't valid UTF-8, at byte $at"
+        toml.Error { line, col, msg, .. } => "docs/site.toml:$line:$col: $msg"
+        regex.Refused { .. } => "a pattern in tools/site doesn't compile"
+        bsoup.ParseError { at } => "markup that can't be parsed, at byte $at"
+        bsoup.EditError.NoParent | bsoup.EditError.NotATag | bsoup.EditError.Cycle | bsoup.EditError.Decomposed => "tools/site made a tree that can't be"
+    }
+    fail Stop { message: problem }
+}
+
+priv fn write_docs() -> ()
+    needs { std.sys.Fs, std.sys.Stdio }
+    fails { Stop, std.sys.IoError, std.Malformed, toml.Error, regex.Refused, bsoup.ParseError, bsoup.EditError }
+{
+    for needed in ["workspace.blood", "docs/site.toml", "site/www/index.html"] {
+        if !std.sys.Fs.exists(needed)? {
+            fail Stop { message: "Run this from the root of the repository: there is no $needed here." }
+        }
+    }
+    landing(OUT)?
+    let built = build(OUT)?
+    for note in built.notes { say("note: $note")? }
+    say("ok: ${built.pages} pages of documentation")?
 }
 
 /// What live.js runs in a worker.

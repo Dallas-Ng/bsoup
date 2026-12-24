@@ -1,0 +1,189 @@
+/// Serves the site while you write: `blood run site.preview.main`, or `-- 8001` for another port. A page that
+/// you reload is built again if something changed. Only this machine can reach it.
+namespace site.preview
+
+priv const LISTENER: u64 = 0xffff_ffff
+/// A request longer than this isn't from a browser that reads a page.
+priv const LONGEST: u64 = 65536
+
+/// How many files the site is built from, and when the last one changed.
+@derive(Eq)
+priv struct Sources { priv files: u64, priv latest: i64 }
+
+/// The answer to a request.
+pub struct Answer {
+    pub status: str
+    pub kind: str
+    pub body: Vec<u8>
+    /// Where to go instead, if anywhere.
+    pub location: str = ""
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } {
+    let args = std.os.args()
+    let port: u64 = try {
+        if args.is_empty() { 8000 } else { std.num.parse_u64(args[0])? }
+    } catch {
+        _ => 0
+    }
+    if args.len() > 1 || port == 0 || port > 65535 { return site.complain("usage: blood run site.preview.main -- [PORT]") }
+    try {
+        serve(port.to_u16())?
+        0
+    } catch {
+        site.Stop { message } => site.complain(message)
+        std.sys.IoError { path, kind } => site.complain("$path: $kind")
+    }
+}
+
+priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } fails { site.Stop, std.sys.IoError } {
+    let listener = try {
+        std.os.into_raw(std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), std.sys.ListenOptions {})?)
+    } catch {
+        std.sys.IoError { kind, .. } => fail site.Stop { message: "can't use port $port: $kind. To use another: blood run site.preview.main -- 8001" }
+    }
+    let built = Sources { files: 0, latest: 0 }
+    let problem = ""
+    refresh(mut built, mut problem)?
+    site.say("http://localhost:$port/docs/ (Ctrl C stops it)")?
+
+    // A browser opens connections before it needs them, so none may hold up the others.
+    let poll = std.sys.Poll.open()?
+    std.sys.Poll.register(mut poll, listener, std.sys.Token { raw: LISTENER }, std.sys.Interest.of(.Readable))?
+    let asked: std.Map<i32, std.bytes.Bytes> = std.Map.new()
+    let ready: Vec<std.sys.PollEvent> = Vec.with_capacity(std.sys.POLL_BATCH)
+    while true {
+        let _ = std.sys.Poll.wait(mut poll, mut ready, .None)?
+        for i in 0..ready.len() {
+            if ready[i].token.raw == LISTENER {
+                accept(mut poll, listener, mut asked)
+                continue
+            }
+            let client = ready[i].token.raw.to_i32()
+            let .Some(held) = asked.remove(client) else { continue }
+            let request = move held
+            let more = receive(client, mut request)
+            if more && !has_ended(request) && request.len() < LONGEST {
+                asked.insert(client, move request)
+                continue
+            }
+            if has_ended(request) {
+                let path = target(std.bytes.to_str(request.view_of()) ?? "")
+                // Only a page is worth the wait: what it loads was built with it.
+                if std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built, mut problem)? }
+                send(client, if problem.is_empty() { answer(site.OUT, path)? } else { broken(problem) })
+            }
+            std.sys.Poll.deregister(mut poll, client) ?? ()
+            std.sys.Net.close_quiet(std.os.from_raw(client))
+        }
+    }
+}
+
+/// Builds the site again if a source changed. `problem` is then what stopped it, or empty.
+priv fn refresh(mut built: Sources, mut problem: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let now = Sources { files: 0, latest: 0 }
+    for folder in ["docs", "site", "skills", "src"] { look(folder, mut now)? }
+    for file in ["CHANGELOG.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md"] { note(file, mut now)? }
+    if now == built { return }
+    built = now
+    problem = try {
+        site.docs()?
+        ""
+    } catch {
+        site.Stop { message } => message
+    }
+    if !problem.is_empty() { std.sys.Stdio.eprintln(problem) }
+}
+
+priv fn note(path: str, mut found: Sources) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    found.files += 1
+    found.latest = std.num.max(found.latest, std.sys.Fs.stat(path)?.modified.ns)
+}
+
+priv fn look(folder: str, mut found: Sources) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list(folder)? {
+        let path = "$folder/${e.name}"
+        if e.kind is .Dir { look(path, mut found)? } else { note(path, mut found)? }
+    }
+}
+
+priv fn accept(mut poll: std.sys.Poller, listener: i32, mut asked: std.Map<i32, std.bytes.Bytes>) needs { std.sys.Net, std.sys.Poll } {
+    let from = std.os.from_raw(listener)
+    try {
+        let client = std.os.into_raw(std.sys.Net.accept(from)?)
+        asked.insert(client, std.bytes.Bytes.with_capacity(4096))
+        std.sys.Poll.register(mut poll, client, std.sys.Token { raw: client.to_u64() }, std.sys.Interest.of(.Readable))?
+    } catch {
+        // The visitor left already.
+        _ => ()
+    }
+    let _ = std.os.into_raw(move from)
+}
+
+/// Reads what has come. False when nothing more will.
+priv fn receive(client: i32, mut into: std.bytes.Bytes) -> bool needs { std.sys.Net } {
+    let from = std.os.from_raw(client)
+    let more = try { std.sys.Net.recv_upto(from, mut into, 4096)? > 0 } catch { _ => false }
+    let _ = std.os.into_raw(move from)
+    more
+}
+
+priv fn has_ended(request: std.bytes.Bytes) -> bool {
+    let bytes = request.view_of()
+    bytes.len >= 4 && bytes[bytes.len - 4] == '\r' && bytes[bytes.len - 3] == '\n' && bytes[bytes.len - 2] == '\r' && bytes[bytes.len - 1] == '\n'
+}
+
+priv fn send(client: i32, a: Answer) needs { std.sys.Net } {
+    let to = std.os.from_raw(client)
+    let go = if a.location.is_empty() { "" } else { "Location: ${a.location}\r\n" }
+    let head = "HTTP/1.1 ${a.status}\r\nContent-Type: ${a.kind}\r\nContent-Length: ${a.body.len()}\r\n${go}Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+    try {
+        std.sys.Net.send(to, head)?
+        std.sys.Net.send(to, a.body)?
+    } catch {
+        // The visitor left already.
+        _ => ()
+    }
+    let _ = std.os.into_raw(move to)
+}
+
+/// The path a request asks for, without its query. Empty if it isn't a GET.
+pub fn target(request: str) -> str {
+    let words = std.text.splitn(request, " ", 3)
+    if words.len() < 3 || words[0] != "GET" { return "" }
+    let path = ""
+    std.enc.push_percent_decode_lossy(mut path, std.text.splitn(words[1], "?", 2)[0])
+    path
+}
+
+/// The file of `folder` at a path, as GitHub Pages would serve it.
+pub fn answer(folder: str, path: str) -> Answer needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.text.starts_with(path, "/") && !std.text.starts_with(path, "//") && !std.text.split(path, "/").contains("..") && !path.contains("\0") {
+        let file = "$folder$path${if std.text.ends_with(path, "/") { "index.html" } else { "" }}"
+        if std.sys.Fs.exists(file)? {
+            if std.sys.Fs.stat(file)?.kind is .Dir {
+                let to = "$path/"
+                return Answer { status: "301 Moved Permanently", kind: "text/plain", body: [], location: to }
+            }
+            return Answer { status: "200 OK", kind: kind_of(file), body: std.sys.Fs.read(file)? }
+        }
+    }
+    let lost = "$folder/404.html"
+    let body = if std.sys.Fs.exists(lost)? { std.sys.Fs.read(lost)? } else { std.bytes.of_str("Not found") }
+    Answer { status: "404 Not Found", kind: "text/html; charset=utf-8", body }
+}
+
+priv fn broken(problem: str) -> Answer {
+    Answer { status: "500 Internal Server Error", kind: "text/plain; charset=utf-8", body: std.bytes.of_str(problem) }
+}
+
+priv fn kind_of(file: str) -> str {
+    for (end, kind) in [
+        (".html", "text/html; charset=utf-8"), (".css", "text/css; charset=utf-8"), (".js", "text/javascript; charset=utf-8"),
+        (".json", "application/json"), (".md", "text/markdown; charset=utf-8"), (".txt", "text/plain; charset=utf-8"),
+        (".xml", "application/xml"), (".svg", "image/svg+xml"), (".png", "image/png"), (".woff2", "font/woff2"), (".wasm", "application/wasm"),
+    ] {
+        if std.text.ends_with(file, end) { return kind.clone() }
+    }
+    "application/octet-stream"
+}

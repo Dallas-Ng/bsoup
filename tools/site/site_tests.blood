@@ -120,3 +120,20 @@ test "a build lists every problem at once, and writes no page" {
         assert !std.sys.Fs.exists("out/docs/index.html")?
     }
 }
+
+test "a preview answers with the files of its folder and no others" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("out/docs")?
+        std.sys.Fs.write("out/docs/index.html", std.bytes.of_str("<p>Docs"))?
+        std.sys.Fs.write("secret.txt", std.bytes.of_str("no"))?
+        assert site.preview.target("GET /docs/?a=1 HTTP/1.1\r\n\r\n") == "/docs/"
+        assert site.preview.target("POST / HTTP/1.1\r\n\r\n") == ""
+        let page = site.preview.answer("out", "/docs/")?
+        assert page.status == "200 OK"
+        assert page.kind == "text/html; charset=utf-8"
+        assert site.preview.answer("out", "/docs")?.location == "/docs/"
+        for bad in ["", "/no", "/../secret.txt", "/docs/../../secret.txt", site.preview.target("GET /%2e%2e/secret.txt HTTP/1.1\r\n\r\n")] {
+            assert site.preview.answer("out", bad)?.status == "404 Not Found"
+        }
+    }
+}

@@ -85,6 +85,15 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      # What tools/upstream.py downloads. It checks the hashes of these too.
+      - if: startsWith(matrix.name, 'upstream ')
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            build/upstream/*.tar.gz
+            build/upstream/python/python.tgz
+            build/upstream/python/tables
+          key: ${{ matrix.name }}-${{ hashFiles('tools/upstream.py') }}
       - run: ${{ matrix.run }}
         env:
           CASES: ${{ github.event_name == 'schedule' && !inputs.blood && format('--cases 1000000 --seed {0}', github.run_number) || '' }}

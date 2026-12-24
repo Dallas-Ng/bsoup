@@ -68,7 +68,7 @@ article summary, .toc-inline summary { cursor: pointer; color: var(--ink); font-
 .anchor:focus-visible, :is(h2, h3, h4):hover .anchor { opacity: 1 }
 
 /* One group of buttons, with a line between each two. */
-.page-tools { display: flex; width: fit-content; max-width: 100%; margin: 14px 0 28px; border: 1px solid var(--line); border-radius: 6px }
+.page-tools { display: flex; width: fit-content; margin: 14px 0 28px; border: 1px solid var(--line); border-radius: 6px }
 .page-tools > * { display: flex; align-items: center; justify-content: center; width: 44px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--soft); text-decoration: none; transition: color .15s, background .15s }
 html.js .page-tools > * + * { border-left: 1px solid var(--line) }
 .page-tools > :focus-visible { outline-offset: -2px } .page-tools .done { color: var(--ink) }
@@ -179,7 +179,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 }
 @media (max-width: 600px) {
   article h1 { font-size: 34px } article h2 { font-size: 25px; margin-top: 44px }
-  .page-tools > :first-child::after { left: 0; translate: none } .page-tools > .edit::after { left: auto; right: 0; translate: none }
+  article > .page-tools { max-width: 100% } .page-tools > :first-child::after { left: 0; translate: none } .page-tools > .edit::after { left: auto; right: 0; translate: none }
   pre { font-size: 13px; padding-inline: 16px } .code-head { padding-left: 16px }
   td:not(.r) { min-width: 11ch }
   .pager { grid-template-columns: minmax(0, 1fr) } .pager .next { grid-column: 1 }

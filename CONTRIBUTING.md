@@ -28,6 +28,7 @@ each kind of change. They are the same for people and for agents.
 You need Blood 0.0.21. The scripts that compare with Python also need Python 3.12.5 and these:
 
 ```sh
+blood pkg fetch
 python3 -m venv .venv
 .venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
 ```

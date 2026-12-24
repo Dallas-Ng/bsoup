@@ -32,3 +32,6 @@ runs:
       run: |
         python tools/release.py "$BUMP"
         git -c user.name=ci -c user.email=ci@localhost commit -qam "Check a release"
+    # Blood doesn't download a package on its own.
+    - shell: bash
+      run: blood pkg fetch

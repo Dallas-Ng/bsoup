@@ -124,13 +124,13 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .intro { margin-bottom: 20px; align-items: center } .intro .lead { font-size: 17px; line-height: 1.4 }
 .bench { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 360px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .source { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 20px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line) }
-.source > :is([data-from-is=web], [data-from-is=own]) { display: contents } .source .chips, #told { grid-column: 1 / -1; margin: 0 } .source .seg { align-self: start }
+.source > :is([data-from-is=web], [data-from-is=own]) { display: contents } .source .chips { grid-column: 1 / -1; margin: 0 } .source .seg { align-self: start }
 .settings { display: grid; align-content: start; gap: 22px; padding: 20px; border-right: 1px solid var(--line); overflow-y: auto } .settings > div { min-width: 0 }
 .out { display: flex; flex-direction: column; padding: 20px; min-width: 0; container-type: inline-size } .out > [role=tabpanel] { flex: 1; min-height: 0; overflow-y: auto } .out > #p-found { display: flex; flex-direction: column }
 .bench .panes { display: none }
 .bench input:is([type=text], :not([type])), .bench select, .bench textarea { font-size: 16px } .settings input[type=text], .bench select, .source .bar input { height: 44px; padding: 0 12px }
 .bench .chips button { min-height: 34px; padding: 0 10px; font-size: 13px }
-.source .bar input { padding-right: 160px } .source .bar .button { top: 4px; right: 4px; min-height: 36px } #told { color: var(--soft) } #told:empty { display: none }
+.source .bar input { padding-right: 160px } .source .bar .button { top: 4px; right: 4px; min-height: 36px } #told { margin: -8px 0 18px; color: var(--soft) } #told:empty { display: none }
 textarea { display: block; width: 100%; padding: 12px 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); caret-color: var(--mark); font: 400 16px/1.5 var(--mono); resize: vertical } textarea:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 select { width: 100%; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised); color: var(--ink); font: 400 16px/1.3 var(--body) }
 [data-from-is=made] label { margin: 0 } .slide { flex: 1 1 260px; display: flex; align-items: center; gap: 20px } .slide input { flex: 1; min-width: 0; height: 44px; accent-color: var(--mark) }
@@ -144,9 +144,15 @@ select { width: 100%; border: 1px solid var(--edge); border-radius: 8px; backgro
 .seg input:checked + span { background: var(--raised); color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .seg input:focus-visible + span { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1 } .seg label:hover span { color: var(--ink) }
 .settings .seg { margin-bottom: 12px } .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } .fields label, .one { margin: 0; color: var(--soft); font-size: 15px; font-weight: 500 } .fields input, .one :is(input, select) { margin-top: 6px }
 .wrong { margin-top: 10px; color: var(--red); font-size: 15px } .wrong:empty { display: none } .fine { margin-top: 14px; color: var(--soft); font-size: 15px }
-.over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px } .out .tabs { margin: 0 } .over .got { flex: 1 1 0; min-width: 200px }
+.over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px } .out .tabs { margin: 0 } .over .got { flex: 1 1 0; min-width: 200px } #p-found > .over { min-height: 40px } #fine { min-height: 3em }
+/* While a page is on its way: what is happening in place of the headline, and grey rows in place of the results.
+   The script waits a moment before it shows this, so that a quick page changes once and not twice. */
+.out:not(.loading) > #doing, .out.loading > :is(#sum, #told) { display: none }
+.out.loading > :is(#p-found, #p-times) { position: relative; overflow: hidden } .out.loading > :is(#p-found, #p-times) > * { visibility: hidden }
+.out.loading > :is(#p-found, #p-times)::after, .out:not(.none) #times:empty::after { content: ""; position: absolute; inset: 52px 0 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='168' fill='%232b2e34'%3E%3Crect x='0' y='15' width='22' height='12' rx='3'/%3E%3Crect x='40' y='15' width='210' height='12' rx='3'/%3E%3Crect x='0' y='57' width='22' height='12' rx='3'/%3E%3Crect x='40' y='57' width='330' height='12' rx='3'/%3E%3Crect x='0' y='99' width='22' height='12' rx='3'/%3E%3Crect x='40' y='99' width='150' height='12' rx='3'/%3E%3Crect x='0' y='141' width='22' height='12' rx='3'/%3E%3Crect x='40' y='141' width='270' height='12' rx='3'/%3E%3C/svg%3E") 0 0 repeat-y }
+.out:not(.none) #times:empty { position: relative; height: 274px } .out:not(.none) #times:empty::after { inset: 20px 0 }
 .quiet { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; transition: border-color .15s } .quiet:hover { border-color: var(--edge) }
-.source [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default }
+.source [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default; transition: opacity .2s .2s }
 .takes { list-style: none; counter-reset: take; flex: 1; min-height: 0; margin: 12px 0 0; padding: 0; overflow: auto; border-top: 1px solid var(--line); font: 400 14px/1.5 var(--mono) }
 .takes li { counter-increment: take; display: grid; grid-template-columns: 40px minmax(0, 1fr); padding: 10px 0; border-bottom: 1px solid var(--line) } .takes li::before { content: counter(take); color: var(--edge) }
 .takes span { overflow-wrap: anywhere } .takes li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden } .takes .none { color: var(--soft) }
@@ -157,7 +163,7 @@ select { width: 100%; border: 1px solid var(--edge); border-radius: 8px; backgro
 .track { position: relative; height: 24px; margin-right: 4px } .track::before { content: ""; display: block; height: 100%; width: calc(100% * var(--of)); min-width: 3px; background: #4a4f59; transition: width .5s var(--out) } .us .track::before { background: var(--mark) }
 .track i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ink); opacity: .55 }
 #way { margin-top: 36px }
-.out .copy { margin-top: 14px } .out .copy + .fine { margin-top: 18px } #times, .takes { transition: opacity .2s var(--out) } .old .takes, .old .sum, #times.old { opacity: .45 }
+.out .copy { margin-top: 14px } .out .copy + .fine { margin-top: 18px } #times, .takes, .sum, .got { transition: opacity .2s var(--out) } .old :is(.takes, .sum, .got), #times.old { opacity: .45; transition-delay: .2s }
 /* What a press brings in fades in, rather than being there all at once. */
 .swap [role=tabpanel] { transition: opacity .15s var(--out) }
 /* Code is read, not compared at a glance, so it comes in slowly enough to see, the last block a moment after the rest. */
@@ -250,6 +256,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 }
 /* The results are as wide as the settings leave them, whatever the window is. */
 @container (max-width: 560px) {
+  .sum { min-height: 2.3em } .over .got { min-width: 0 } .out:not(.none) #times:empty { height: 341px }
   .lane { grid-template-columns: minmax(0, 1fr) auto auto; padding: 4px 0 } .lane .track { grid-column: 1 / -1; grid-row: 2; margin: 0 4px 0 0 }
   .flow li { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0 } .flow li i { grid-column: 1 / -1; grid-row: 2; height: 24px } .flow i::before { top: 5px !important; bottom: 5px !important } .flow .zoom { padding: 0 !important } .flow .zoom i { grid-row: 1 !important; height: 48px !important } .flow .zoom span { grid-row: 2; padding: 8px 0 2px } .flow .in { padding: 0 0 6px !important } .flow .in i { height: 28px !important; border-width: 1px }
 }
@@ -277,6 +284,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .lists { grid-template-columns: 1fr 1fr } .lists a { padding: 10px 0 }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .out.loading > [role=tabpanel]::after, #times:empty::after { animation: wait 1.4s ease-in-out infinite }
   /* A match is marked as if with a pen. */
   h1 em.fresh::before, h1 em.fresh::after { animation: draw .7s var(--out) .25s backwards }
   .fresh:is(a, b, i, em, code, span):not(h1 em), .fresh > .ink { animation: mark .7s var(--out) backwards, letters .7s linear backwards } .fresh:is(h2, h3, th) { animation: letters .7s linear backwards }
@@ -301,6 +309,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 @property --word { syntax: "<color>"; inherits: true; initial-value: #15171b }
 @keyframes letters { 0%, 25% { --word: var(--ink) } 60% { --word: var(--on) } }
 @keyframes grow { from { transform: scaleX(0) } }
+@keyframes wait { 50% { opacity: .45 } }
 @keyframes show { from { opacity: 0 } }
 @keyframes said { from { opacity: 0; transform: translateY(6px) } }
 /* Without movement: colours and fades stay. */
@@ -608,7 +617,6 @@ assert s.text(s.root()) == "Суп"
           <label for="size">A shop with <output id="cards" for="size"></output></label>
           <div class="slide"><input type="range" id="size" min="1" max="50" value="10"><button class="button" type="button" id="make">Make the page</button></div>
         </div>
-        <p id="told" role="status"></p>
       </form>
       <form class="settings" id="settings">
         <div>
@@ -660,8 +668,10 @@ assert s.text(s.root()) == "Суп"
           </label>
         </div>
       </form>
-      <div class="out" data-tabs id="out">
-        <p class="sum" id="sum">bsoup is getting ready</p>
+      <div class="out loading" data-tabs id="out">
+        <p class="sum" id="doing" role="status">bsoup is getting ready</p>
+        <p class="sum" id="sum"></p>
+        <p id="told" role="status"></p>
         <div class="over">
           <div class="tabs" role="tablist" aria-label="What to look at">
             <button type="button" role="tab" id="t-found" aria-controls="p-found" aria-selected="true"><span>Results</span></button>

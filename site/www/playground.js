@@ -45,6 +45,39 @@ let page
 let turn = 0, busy = false
 const say = text => { $('told').textContent = text }
 
+// The page starts out as loading. After that, only what takes a while says so, and then for long enough to read.
+const SOON = 200, LEAST = 400
+let starting, ending, shown = -LEAST
+function loading(text) {
+  $('doing').textContent = text
+  clearTimeout(ending)
+  if ($('out').classList.contains('loading')) return
+  starting ??= setTimeout(() => {
+    shown = performance.now()
+    for (const id of ['p-found', 'p-times']) $(id).scrollTop = 0
+    $('out').classList.add('loading')
+  }, SOON)
+}
+function loaded() {
+  clearTimeout(starting)
+  clearTimeout(ending)
+  starting = undefined
+  const end = () => $('out').classList.remove('loading')
+  const left = shown + LEAST - performance.now()
+  left > 0 ? ending = setTimeout(end, left) : end()
+}
+
+let complaining
+/** Says what is wrong with a selector, once the typing has stopped: most are wrong until they are whole. */
+function complain(got) {
+  clearTimeout(complaining)
+  const tell = () => {
+    $('wrong-find').textContent = got.about === 'find' ? got.problem : ''
+    $('wrong-without').textContent = got.about === 'without' ? got.problem : ''
+  }
+  got.about ? complaining = setTimeout(tell, 600) : tell()
+}
+
 /** What the visitor chose, as program.js takes it. */
 function chosen() {
   const s = { by: form.by.value, give: form.give.value, escape: form.escape.value }
@@ -102,6 +135,7 @@ source.addEventListener('click', event => {
 async function open(get, last, from) {
   if (busy) return
   hold(true)
+  turnTo('out')
   const pressed = now(), steps = []
   const step = name => steps.push({ name, to: now() })
   try {
@@ -109,10 +143,8 @@ async function open(get, last, from) {
     step(last)
     page = { html, from, pressed, steps }
     say('')
-    turnTo('out')
   } catch (error) {
     say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
-    turnTo('source')
     // What was on show belongs to an earlier page.
     turn++
     page = times = undefined
@@ -122,6 +154,7 @@ async function open(get, last, from) {
     $('json').hidden = $('way').hidden = true
     $('out').classList.remove('old')
     show()
+    loaded()
     return
   } finally {
     hold(false)
@@ -150,7 +183,7 @@ async function download(where, step) {
   else address = address.replace(/^(?:https?:\/\/)?/i, 'https://')
   // From wherever this page is served, which is another place in the preview.
   if (address.startsWith(HOME)) address = new URL(`./${address.slice(HOME.length)}`, document.baseURI).href
-  say('Asking for the page')
+  loading('Asking for the page')
   let answer
   try {
     answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000) })
@@ -175,7 +208,7 @@ async function download(where, step) {
     }
     if (performance.now() - told > 100) {
       told = performance.now()
-      say(`Downloading: ${size(length)}`)
+      loading(`Downloading: ${size(length)}`)
     }
   }
   const bytes = new Uint8Array(length)
@@ -210,7 +243,7 @@ const own = () => {
 const made = () => {
   const megabytes = +$('size').value
   return open(async () => {
-    say('Making the page')
+    loading('Making the page')
     // Let that show first: making the page holds everything up.
     await idle()
     return shop(megabytes)
@@ -224,7 +257,9 @@ async function search() {
   write()
   if (!page || busy) return
   const mine = ++turn, s = chosen(), from = page
-  $('out').classList.add('old')
+  // The rows of another page go once this one is slow. Those of another search only turn pale.
+  if (from.sent) $('out').classList.add('old')
+  else loading('Reading the page')
   let got = await ask({ playing: { html: from.sent ? undefined : from.html, s: asked(s) } })
   // Another page took its place in the worker, or the worker had to start again.
   if (got.lost && from.sent && mine === turn) got = await ask({ playing: { html: from.html, s: asked(s) } })
@@ -234,18 +269,27 @@ async function search() {
     if (from !== page) from.sent = false
     return
   }
+  // Unless another page is on its way by now.
+  if (!busy) loaded()
+  complain(got)
+  $('json').hidden = !got.values?.length
+  if (got.about && page.found) {
+    // What the last selector found stays, pale, until this one is right.
+    $('out').classList.add('old')
+    times = undefined
+    show()
+    return
+  }
   $('out').classList.remove('old')
-  $('wrong-find').textContent = got.about === 'find' ? got.problem : ''
-  $('wrong-without').textContent = got.about === 'without' ? got.problem : ''
   if (got.problem) {
-    if (!got.about) {
+    if (got.about) $('sum').textContent = 'Nothing to show until the selector is right'
+    else {
       say(got.problem)
       $('sum').textContent = 'bsoup can’t read this page'
     }
     $('many').textContent = ''
     $('results').replaceChildren()
-    $('got').textContent = got.about ? 'Nothing to show until the selector is right' : ''
-    $('json').hidden = true
+    $('got').textContent = ''
     times = undefined
     show()
     return
@@ -270,7 +314,6 @@ function list(got, s) {
   const some = got.values.length < got.count
   const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
   $('got').replaceChildren(make('b', { textContent: count(got.count) }), ` for ${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`)
-  $('json').hidden = !got.values.length
 }
 
 /** HTML with its names, attributes and values coloured. It stays text. */
@@ -353,7 +396,8 @@ async function measure() {
   if (!watching() || !page?.found || racing || times) return
   const mine = turn
   racing = true
-  $('fine').textContent = 'Timing bsoup'
+  // Times on show stay until there are new ones.
+  if (!$('times').firstChild) $('fine').textContent = 'Timing bsoup'
   const got = await ask({ racing: { s: asked(chosen()), runs: runs() } })
   racing = false
   // Something changed in the meantime.
@@ -418,9 +462,12 @@ function selector(s) {
 
 function show() {
   $('race').hidden = !page?.found
+  $('out').classList.toggle('none', !page?.found)
   if (!times) {
-    if (!racing) $('fine').textContent = ''
-    if (!page?.found) $('times').replaceChildren()
+    if (!page?.found) {
+      $('times').replaceChildren()
+      $('fine').textContent = ''
+    }
     $('times').classList.toggle('old', Boolean(page?.found))
     return
   }
@@ -538,6 +585,7 @@ function follow() {
     if (has.get('page').startsWith(HOME)) web()
     else {
       $('sum').textContent = 'This link has a page to get'
+      loaded()
       turnTo('source')
       say('Press “Get the page” to have your browser download it.')
     }
@@ -555,7 +603,6 @@ source.onsubmit = event => {
 }
 source.addEventListener('change', event => {
   if (event.target.name !== 'from') return
-  say('')
   arrange()
   write()
   if (event.target.value === 'own') {
@@ -592,7 +639,10 @@ $('open').onclick = () => $('file').click()
 $('file').onchange = () => {
   const file = $('file').files[0]
   // The way a browser reads it, so that an old page isn't garbled.
-  if (file) open(async () => decode(new Uint8Array(await file.arrayBuffer())), 'Open the file', {})
+  if (file) open(async () => {
+    loading('Opening the file')
+    return decode(new Uint8Array(await file.arrayBuffer()))
+  }, 'Open the file', {})
   $('file').value = ''
 }
 

@@ -110,6 +110,10 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px }
 .ask input { font-size: 16px }
 .press { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px 20px; min-height: 52px } .press .button { flex: none; min-height: 48px; padding: 0 24px; font-size: 16px } .press p { color: var(--soft); line-height: 1.4 }
+/* A scrape under way: a ring in place of the words, which screen readers still get, and nothing else to start. */
+#scraper [aria-disabled] { cursor: default } #scraper .chips [aria-disabled] { opacity: .45 } .press [aria-disabled] + p { opacity: 0 }
+.press .button[aria-disabled] { position: relative; background: var(--raised); color: transparent; transform: none }
+.press .button[aria-disabled]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn .7s linear infinite }
 /* What a press brings in fades in, rather than being there all at once. */
 #report { transition: opacity .25s var(--out) } #report.old { opacity: .35 }
 .late { transition: opacity .2s var(--out) } .swap [role=tabpanel] { transition: opacity .15s var(--out) }
@@ -235,12 +239,15 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
 @keyframes mark { from { background-size: 0 var(--tall, 100%); color: var(--ink); box-shadow: none } }
 @keyframes letters { from { color: var(--ink) } }
 @keyframes grow { from { transform: scaleX(0) } }
+@keyframes turn { to { transform: rotate(1turn) } }
+@keyframes wait { 50% { opacity: .35 } }
 @keyframes show { from { opacity: 0 } }
 @keyframes said { from { opacity: 0; transform: translateY(6px) } }
 /* Without movement: colours and fades stay. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   :is(button, .next a, .star):active, .trip, .next em::after, .go a::after { transform: none !important } .swap .both > * { translate: none !important }
+  .press .button[aria-disabled]::after { border-color: var(--ink); animation: wait 1.4s ease-in-out infinite }
 }
 </style>
 </head>
@@ -885,16 +892,28 @@ for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => pick
 // Scraping another page.
 const ask = scraper()
 let page, turn = 0, typing, busy = false
+/** What starts a scrape rests while one is under way. It isn't `disabled`, which would lose the focus. */
+function hold(on) {
+  busy = on
+  for (const b of $('scraper').querySelectorAll('[type=submit], [data-from], #made, #open')) on ? b.setAttribute('aria-disabled', true) : b.removeAttribute('aria-disabled')
+}
+$('scraper').addEventListener('click', event => {
+  if (!event.target.closest('[aria-disabled]')) return
+  event.preventDefault()
+  event.stopPropagation()
+}, true)
 const say = text => { $('told').textContent = text }
 const now = () => performance.timeOrigin + performance.now()
 
 /** Runs one scrape. `get` can end a step early by naming it; the last one is called `last`. */
 async function scrape(get, last = 'Download it') {
-  const mine = ++turn
+  if (busy) return
+  // The answer to a search still under way is about the page before.
+  turn++
   const pressed = now()
   // A selector still being typed goes with this scrape, not before it.
   clearTimeout(typing)
-  busy = true
+  hold(true)
   press()
   const steps = []
   const step = name => steps.push({ name, to: now() })
@@ -903,12 +922,10 @@ async function scrape(get, last = 'Download it') {
   try {
     const html = await get(step)
     step(last)
-    if (mine !== turn) return
     say('Reading it')
     const css = $('css').value
     const got = await ask({ html, css })
-    if (mine !== turn) return
-    busy = false
+    hold(false)
     page = got.parsed ? got : undefined
     report(got, pressed, steps)
     // On to the results, unless the visitor has gone to read something else.
@@ -917,11 +934,10 @@ async function scrape(get, last = 'Download it') {
     // The visitor chose another selector in the meantime.
     if (css !== $('css').value) again()
   } catch (error) {
-    if (mine !== turn) return
-    busy = false
+    hold(false)
     page = undefined
     $('report').hidden = true
-    say(error.message)
+    say(error.name === 'TimeoutError' ? 'The site took too long to answer.' : error.message)
   }
 }
 const size = bytes => bytes < 1e5 ? `${number(bytes)} bytes` : `${(bytes / 1e6).toFixed(1)} MB`
@@ -1029,8 +1045,9 @@ async function download(where, step) {
   else if (!/^https?:/.test(address)) address = `https://${address}`
   let answer
   try {
-    answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer' })
-  } catch {
+    answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) })
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw error
     throw new Error('Most sites don’t let a page in your browser read them. Save the page from your browser, then choose Open a file.')
   }
   if (answer.status === 404) throw new Error(isAddress ? 'There is nothing at that address.' : 'Wikipedia has no article with that name.')
@@ -1072,7 +1089,11 @@ $('css').onkeydown = event => {
   event.preventDefault()
   again()
 }
-$('made').onclick = () => scrape(async () => shop(10), 'Make up a page')
+$('made').onclick = () => scrape(async () => {
+  // Let the button change first: making the page holds everything up.
+  await new Promise(done => requestAnimationFrame(() => setTimeout(done)))
+  return shop(10)
+}, 'Make up a page')
 $('open').onclick = () => $('file').click()
 $('file').onchange = () => {
   const file = $('file').files[0]

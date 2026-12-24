@@ -5,7 +5,7 @@
 /* System fonts sized like ours, so nothing moves when ours arrive. */
 @font-face { font-family: "Body stand-in"; src: local("Arial"), local("Roboto"), local("Liberation Sans"); font-weight: 400 599; size-adjust: 104.32%; ascent-override: 93.61%; descent-override: 24.71%; line-gap-override: 0% }
 @font-face { font-family: "Body stand-in"; src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"); font-weight: 600 900; size-adjust: 101.96%; ascent-override: 95.78%; descent-override: 25.29%; line-gap-override: 0% }
-@font-face { font-family: "Mono stand-in"; src: local("Menlo"), local("Courier New"), local("Roboto Mono"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0% }
+@font-face { font-family: "Mono stand-in"; src: local("Menlo Regular"), local("Menlo-Regular"), local("Roboto Mono"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0% }
 :root { --out: cubic-bezier(.23, 1, .32, 1); color-scheme: dark; --ground: #0e0f11; --raised: #17191d; --line: #2b2e34; --edge: #7d8490; --ink: #eceef1; --soft: #a3a9b3; --mark: #f23b53; --red: #ff6d80; --on: #15171b;
   --text: #d5d8de; --bar: 57px;
   --body: "Schibsted Grotesk", "Body stand-in", system-ui, sans-serif; --mono: "IBM Plex Mono", "Mono stand-in", ui-monospace, Menlo, monospace }
@@ -97,14 +97,14 @@ button.done { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/20
 .link { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 4px }
 
 .code { border: 1px solid var(--line); border-radius: 8px; background: var(--raised) }
-.code-head { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 6px 0 20px; border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; background: var(--ground); font: 400 12px/1 var(--mono); color: var(--soft) }
+.code-head { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 6px 0 20px; border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; background: var(--ground); font: 400 13px/1 var(--mono); color: var(--soft) }
 pre { overflow-x: auto; padding: 15px 20px 17px; font-size: 14px; line-height: 1.65; tab-size: 4; color: var(--ink) }
 pre:focus-visible { outline-offset: -2px; border-radius: 8px }
 /* Several ways to do one thing. The box is as tall as the tallest, so nothing below moves. */
 html.js .tabbed { display: grid; grid-template-columns: minmax(0, 1fr) } html.js .tabbed > [role=tabpanel] { grid-area: 2 / 1; min-width: 0 }
-html.js .tabbed .off { visibility: hidden } html.js .tabbed .way { display: none } article .way { margin: 0; padding: 14px 20px 0; font: 400 12px/1 var(--mono); color: var(--soft) }
+html.js .tabbed .off { visibility: hidden } html.js .tabbed .way { display: none } article .way { margin: 0; padding: 14px 20px 0; font: 400 13px/1 var(--mono); color: var(--soft) }
 html:not(.js) .tabbed .code-head { display: none } .tabbed .code-head { padding-left: 8px } .tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none }
-.tabs button { min-height: 42px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 500 13px/1 var(--mono); white-space: nowrap; cursor: pointer; transition: color .15s }
+.tabs button { min-height: 42px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 500 14px/1 var(--mono); white-space: nowrap; cursor: pointer; transition: color .15s }
 .tabs [aria-selected=true] { color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .tabs button:focus-visible { outline-offset: -3px }
 article > pre { background: var(--raised); border-radius: 8px; padding-top: 18px }
 pre .k { color: var(--red) } pre .s { color: #ecc48d } pre .t { color: #86cbd8 } pre .f { color: #fff } pre .p, pre .c { color: var(--soft) }

@@ -43,6 +43,20 @@ python3 tools/check_docs.py
 Commit before the second line, since it installs your last commit in a new project. GitHub runs all of
 this, and [the comparison with Python](docs/testing.md#on-github), on every pull request.
 
+### Pull request titles
+
+Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and a check enforces it:
+
+```
+type(scope): summary
+```
+
+The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or
+`revert`. The scope is optional, such as `parser` or `css`. Add `!` before the colon for a breaking change.
+Write the summary as an instruction, with no full stop: `fix(parser): keep a stray </p>`.
+
+Fill in every section of the pull request template.
+
 ## Landing page
 
 ```sh

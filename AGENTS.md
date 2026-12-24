@@ -18,6 +18,11 @@ another project, read [skills/bsoup/SKILL.md](skills/bsoup/SKILL.md) instead.
 - **Don't index a const `[str; N]` in a loop.** Blood 0.0.19, which bsoup still works with, can copy the
   whole array for each read. Use one `str` and offsets, as the tables do.
 
+## Commits and pull requests
+
+Commit subjects and PR titles follow [Conventional Commits](CONTRIBUTING.md#pull-request-titles). A PR
+body uses [the template](.github/pull_request_template.md), including when you create it from a tool.
+
 ## Where things are
 
 | File in `src/` | What it does |

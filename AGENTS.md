@@ -51,4 +51,4 @@ python3 tools/check_docs.py     # commit first: it installs the last commit in a
 | Anything that could affect speed | Run [the benchmark](docs/benchmarks.md#run-it) before and after |
 | A public name | Update its `///` comment, `docs/`, `pkg/bsoup/skills/bsoup/SKILL.md`, `README.md`, `examples/` and `site/www/index.html` |
 | A page of documentation | Follow [site/README.md](site/README.md#write-documentation), then run `blood run site.main -- --docs`, which checks the links |
-| What a user would notice | Add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) |
+| What a user would notice | Add a line to [changelog/unreleased.md](changelog/unreleased.md), [under the right heading](CONTRIBUTING.md#changelog) |

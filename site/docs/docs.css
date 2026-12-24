@@ -68,7 +68,7 @@ article summary, .toc-inline summary { cursor: pointer; color: var(--ink); font-
 .anchor:focus-visible, :is(h2, h3, h4):hover .anchor { opacity: 1 }
 
 /* One group of buttons, with a line between each two. */
-.page-tools { display: flex; width: fit-content; margin: 14px 0 28px; border: 1px solid var(--line); border-radius: 6px }
+.page-tools { display: flex; width: fit-content; max-width: 100%; margin: 14px 0 28px; border: 1px solid var(--line); border-radius: 6px }
 .page-tools > * { display: flex; align-items: center; justify-content: center; width: 44px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--soft); text-decoration: none; transition: color .15s, background .15s }
 html.js .page-tools > * + * { border-left: 1px solid var(--line) }
 .page-tools > :focus-visible { outline-offset: -2px } .page-tools .done { color: var(--ink) }
@@ -87,6 +87,7 @@ html.js .page-tools > * + * { border-left: 1px solid var(--line) }
 .copy-markdown { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='5.5' width='11' height='8' rx='2'/%3E%3Cpath d='M8 5.5V2.5M6 9v1M10 9v1M.75 8.75v1.5M15.25 8.75v1.5'/%3E%3C/svg%3E") }
 .share { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2.3-2.3a2.75 2.75 0 0 0-3.9-3.9l-.8.8M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.3 2.3a2.75 2.75 0 0 0 3.9 3.9l.8-.8'/%3E%3C/svg%3E") }
 .as-markdown { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 11.5v-7L4.5 8l3-3.5v7M12 4.5v7M9.75 9.25L12 11.5l2.25-2.25'/%3E%3C/svg%3E") }
+.edit { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.75 2.75a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2L5.5 13l-3.25.75L3 10.5zM9.25 4.25l2.5 2.5'/%3E%3C/svg%3E") }
 button.done { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.25 3.25L13 5'/%3E%3C/svg%3E") }
 .code.wrapped pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .link { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 4px }
@@ -112,8 +113,7 @@ article td code, article th code { white-space: nowrap }
 .js .toc-inline { display: none } .toc-inline { border-block: 1px solid var(--line) } .toc-inline ul { margin: 0 0 10px; padding: 0; font-size: 15px; line-height: 1.4 }
 .toc-inline li { margin: 0 } .toc-inline a { display: block; padding: 7px 0; text-decoration: none; color: var(--soft) } .toc-inline .l3 a { padding-left: 16px }
 
-article .edit { margin: 56px 0 16px; font-size: 14px; color: var(--soft) } .edit a { padding-block: 6px }
-.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.pager { display: grid; margin-top: 56px; grid-template-columns: 1fr 1fr; gap: 16px }
 .pager a { display: grid; align-content: start; gap: 8px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); text-decoration: none; transition: border-color .15s, background .15s, transform .16s var(--out) }
 .pager a:active { transform: scale(.985) } .pager .next { grid-column: 2; justify-items: end; text-align: right }
 .pager b { color: var(--ink); font-size: 19px; font-weight: 650; letter-spacing: -.018em; line-height: 1.25; text-wrap: balance }
@@ -179,7 +179,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 }
 @media (max-width: 600px) {
   article h1 { font-size: 34px } article h2 { font-size: 25px; margin-top: 44px }
-  .page-tools > :first-child::after { left: 0; translate: none }
+  .page-tools > :first-child::after { left: 0; translate: none } .page-tools > .edit::after { left: auto; right: 0; translate: none }
   pre { font-size: 13px; padding-inline: 16px } .code-head { padding-left: 16px }
   td:not(.r) { min-width: 11ch }
   .pager { grid-template-columns: minmax(0, 1fr) } .pager .next { grid-column: 1 }

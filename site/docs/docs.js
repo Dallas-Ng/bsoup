@@ -52,7 +52,7 @@ addEventListener('DOMContentLoaded', () => {
   // The page as it reads: with its headings, links and tables where they can be pasted, or as plain text.
   copies('.copy-page', async () => {
     const page = $('article').cloneNode(true)
-    for (const extra of $$('.group, .page-tools, .toc-inline, .code-head, .anchor, .edit, .pager', page)) extra.remove()
+    for (const extra of $$('.group, .page-tools, .toc-inline, .code-head, .anchor, .pager', page)) extra.remove()
     for (const code of $$('pre code', page)) code.textContent = code.textContent
     for (const a of $$('a', page)) a.setAttribute('href', a.href)
     for (const img of $$('img', page)) img.setAttribute('src', img.src)

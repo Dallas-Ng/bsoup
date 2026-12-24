@@ -271,18 +271,18 @@ priv fn document(frame: Frame, pages: Vec<Page>, n: u64, mut links: Links) -> st
     let toc = contents(pages[n])
     let markdown = relative(pages[n].markdown, .Some(folder.clone()))
     let edits = pages[n].edit
-    let edit = if edits.len() == 1 {
-        "<a href=\"$REPO/edit/main/${edits[0]}\">Edit this page</a>"
-    } else {
-        "Edit this page: ${std.text.join(["<a href=\"$REPO/edit/main/$f\">$f</a>" for f in edits], ", ")}"
+    let edit = ""
+    for f in edits {
+        let label = if edits.len() == 1 { "Edit this page" } else { "Edit $f" }
+        edit.push("<a class=\"edit\" href=\"$REPO/edit/main/$f\" aria-label=\"$label\"></a>")
     }
     let cards = ""
     if n > 0 { cards.push(card(pages, n - 1, "Previous", "previous", folder)) }
     if n + 1 < pages.len() { cards.push(card(pages, n + 1, "Next", "next", folder)) }
-    let article = "<p class=\"group\">${escape(pages[n].group, true)}</p>\n$title<div class=\"page-tools\" role=\"group\" aria-label=\"This page\"><button type=\"button\" class=\"copy-page js-only\" aria-label=\"Copy page\"></button><button type=\"button\" class=\"copy-markdown js-only\" data-markdown=\"$markdown\" aria-label=\"Copy for agent\"></button><button type=\"button\" class=\"share js-only\" aria-label=\"Share link\"></button><a class=\"as-markdown\" href=\"$markdown\" aria-label=\"View as Markdown\"></a></div>\n"
+    let article = "<p class=\"group\">${escape(pages[n].group, true)}</p>\n$title<div class=\"page-tools\" role=\"group\" aria-label=\"This page\"><button type=\"button\" class=\"copy-page js-only\" aria-label=\"Copy page\"></button><button type=\"button\" class=\"copy-markdown js-only\" data-markdown=\"$markdown\" aria-label=\"Copy for agent\"></button><button type=\"button\" class=\"share js-only\" aria-label=\"Share link\"></button><a class=\"as-markdown\" href=\"$markdown\" aria-label=\"View as Markdown\"></a>$edit</div>\n"
     if !toc.is_empty() { article.push("<details class=\"toc-inline\"><summary>On this page</summary>$toc</details>\n") }
     article.push(s.to_html(s.root()))
-    article.push("<p class=\"edit\">$edit</p>\n<nav class=\"pager\" aria-label=\"Previous and next\">$cards</nav>\n")
+    article.push("<nav class=\"pager\" aria-label=\"Previous and next\">$cards</nav>\n")
     let name = "${pages[n].title} | bsoup docs"
     let url = "$SITE${pages[n].url}"
     let summary = escape(description(pages[n].summary), true)

@@ -57,6 +57,16 @@ python3 tools/check_docs.py
 This installs your last commit in a new project, then runs the README's program and every sample in the
 guides, the skill and the landing page. It also checks each repair that the landing page shows.
 
+## On GitHub
+
+| When | What runs |
+| --- | --- |
+| A pull request, or a push to `main` | Everything on this page, on Linux, and the tests in Blood on macOS too |
+| A release, or a new version of Blood | The same, on what is about to change |
+| Every Monday | The same, but the comparison makes a million new cases for each suite |
+
+A change to nothing but text that no check reads, such as this page, doesn't start a run.
+
 ## What this can't show
 
 - Random documents find a lot, but not everything. If a page breaks bsoup, please

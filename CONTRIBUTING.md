@@ -40,7 +40,7 @@ python3 tools/check_docs.py
 ```
 
 Commit before the second line, since it installs your last commit in a new project. GitHub runs all of
-this, and a shorter comparison with Python, on every pull request.
+this, and [the comparison with Python](docs/testing.md#on-github), on every pull request.
 
 ## Landing page
 

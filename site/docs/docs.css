@@ -113,11 +113,13 @@ pre .k { color: var(--red) } pre .s { color: #ecc48d } pre .t { color: #86cbd8 }
 .table:focus-visible { outline-offset: 0 }
 table { width: 100%; border-collapse: collapse; text-align: left }
 th, td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left }
-th:last-child, td:last-child { padding-right: 0 }
+th:last-child, td:last-child { padding-right: 6px } .r:last-child { padding-right: 0 }
 th { color: var(--soft); font-weight: 600; vertical-align: bottom } td:first-child { color: var(--ink) }
 thead:not(:has(th:not(:empty))) { display: none } thead:not(:has(th:not(:empty))) + tbody tr:first-child td { border-top: 1px solid var(--line) }
 .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums } th.r { white-space: normal } .c { text-align: center }
-article td code, article th code { white-space: nowrap }
+/* Two or three columns of words are equally wide, so that tables line up down a page. Figures take what they need. */
+table:not(:has(.r, tr > :nth-child(4))) { table-layout: fixed }
+article :is(td, th) { overflow-wrap: break-word } article :is(td, th) code { overflow-wrap: break-word; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 
 /* Without a script there is no drawer, so the list is in the page. */
 .js .toc-inline { display: none } .toc-inline { border-block: 1px solid var(--line) } .toc-inline ul { margin: 0 0 10px; padding: 0; font-size: 15px; line-height: 1.4 }

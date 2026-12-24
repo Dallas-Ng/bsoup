@@ -87,8 +87,8 @@ input[type=text], .field { width: 100%; height: 56px; padding: 0 16px; border: 1
 input[type=text]:focus { outline: 2px solid var(--mark); outline-offset: -1px }
 
 /* What bsoup found on this page. A heading is marked line by line, around its words: see `ink`. */
-.hit { --pen: var(--mark); outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 2px }
-.hit:is(a, b, i, em, code, span, h2, h3, th) { outline: 0; color: var(--on) !important } .hit:is(a, b, i, em, code, span, h2, h3, th) * { color: inherit !important } code.hit::before { color: inherit !important }
+.hit { --pen: var(--mark); --word: var(--on); outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 2px }
+.hit:is(a, b, i, em, code, span, h2, h3, th) { outline: 0; color: var(--word) !important } .hit:is(a, b, i, em, code, span, h2, h3, th) * { color: inherit !important } code.hit::before { color: inherit !important }
 .hit:is(a, b, i, em, code, span), .hit > .ink { background: linear-gradient(var(--pen), var(--pen)) no-repeat 0 100% / 100% var(--tall, 100%) }
 /* Under the letters, where an outline would go over their tails. */
 .hit:is(a, b, i, em, code, span) { box-shadow: 0 0 0 2px var(--pen); -webkit-box-decoration-break: clone; box-decoration-break: clone }
@@ -187,7 +187,7 @@ footer .small { padding: clamp(20px, 2.4vw, 32px) 0 max(28px, env(safe-area-inse
 .lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px } .lists h3 { margin-bottom: 8px; font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase }
 .lists a { display: block; width: fit-content; padding: 8px 0; font-size: 18px; font-weight: 600; line-height: 1.35; text-decoration: none } .lists a:hover { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 2px }
 footer :focus-visible { outline-color: var(--on) }
-footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(h3) { background: var(--on) }
+footer .hit { --pen: var(--on); --word: var(--mark); color: var(--word) !important } footer .hit:not(h3, a) { background: var(--on) }
 .big { display: block; margin: clamp(20px, 3vw, 40px) 0 0 -.066em; height: .93em; font-size: 36.4cqw; font-weight: 800; line-height: .78; letter-spacing: -.065em; text-decoration: none; white-space: nowrap }
 
 @media (max-width: 960px) {
@@ -222,7 +222,8 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
 @media (prefers-reduced-motion: no-preference) {
   /* A match is marked as if with a pen. */
   h1 em.fresh::before, h1 em.fresh::after { animation: draw .7s var(--out) .25s backwards }
-  .fresh:is(a, b, i, em, code, span):not(h1 em), .fresh > .ink { animation: mark .22s var(--out) backwards } .fresh:is(h2, h3, th) { animation: letters .22s var(--out) backwards }
+  .fresh:is(a, b, i, em, code, span):not(h1 em), .fresh > .ink { animation: mark .7s var(--out) backwards, letters .7s linear backwards } .fresh:is(h2, h3, th) { animation: letters .7s linear backwards }
+  .unseen, .unseen::before, .unseen::after, .unseen > .ink { animation-play-state: paused !important }
   /* The bars race once: each grows for as long as that library takes, slowed down. After that they are
      only for reading, so the figures don't wait. */
   .chart .bar-of::before { transform-origin: 0 50% }
@@ -237,8 +238,11 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
   .copy button span { animation: said .2s var(--out) }
 }
 @keyframes draw { from { clip-path: inset(-10% 100% -10% -5%) } to { clip-path: inset(-10% -5%) } }
-@keyframes mark { from { background-size: 0 var(--tall, 100%); color: var(--ink); box-shadow: none } }
-@keyframes letters { from { color: var(--ink) } }
+@keyframes mark { from { background-size: 0 var(--tall, 100%) } }
+/* The letters turn dark once the pen is past most of them. A property of its own, since an animation can't
+   change an `!important` colour. */
+@property --word { syntax: "<color>"; inherits: true; initial-value: #15171b }
+@keyframes letters { 0%, 25% { --word: var(--ink); box-shadow: none } 60% { --word: var(--on) } }
 @keyframes grow { from { transform: scaleX(0) } }
 @keyframes turn { to { transform: rotate(1turn) } }
 @keyframes wait { 50% { opacity: .35 } }
@@ -769,7 +773,17 @@ for (const tag of document.querySelectorAll('h2, h3, th')) {
 }
 const search = scraper()
 const took = ([from, to]) => to - from
-let hits = [], at = -1, asked = 0, marked = -Infinity, gone = -Infinity, drawing
+let hits = [], at = -1, asked = 0, gone = -Infinity
+
+// A mark is drawn when it is first seen, since most matches are further down the page. The one that a
+// journey goes to waits until it is near the middle, or until the page has stopped.
+const draw = tag => { tag.classList.remove('unseen'); inView.unobserve(tag); nearMiddle.unobserve(tag) }
+const drawn = entries => { for (const { target, isIntersecting } of entries) if (isIntersecting) draw(target) }
+const inView = new IntersectionObserver(drawn), nearMiddle = new IntersectionObserver(drawn, { rootMargin: '-30% 0px' })
+// Each is drawn once, and not again when the tab it is in comes back.
+document.body.addEventListener('animationend', event => {
+  if (/^(mark|draw)$/.test(event.animationName)) event.target.closest('.fresh')?.classList.remove('fresh')
+})
 
 async function find(css) {
   const mine = ++asked
@@ -779,20 +793,20 @@ async function find(css) {
   if (mine !== asked) return
   hits = (got.places ?? []).map(k => tags[k])
   at = -1
-  // What stays a match keeps its mark. New marks are drawn, but not for someone going through selectors fast,
-  // and not when there are so many that the page would stutter.
-  const still = new Set(hits), calm = performance.now() - marked > 700 && hits.length <= 60
-  marked = performance.now()
+  // What stays a match keeps its mark. New marks are drawn.
+  const still = new Set(hits)
   for (const tag of tags) {
     tag.classList.remove('at')
-    if (!still.has(tag)) tag.classList.remove('hit', 'fresh')
+    if (still.has(tag) || !tag.classList.contains('hit')) continue
+    tag.classList.remove('hit', 'fresh', 'unseen')
+    inView.unobserve(tag)
+    nearMiddle.unobserve(tag)
   }
   for (const tag of hits) {
-    if (!tag.classList.contains('hit')) tag.classList.add('hit', ...(calm ? ['fresh'] : []))
+    if (tag.classList.contains('hit')) continue
+    tag.classList.add('hit', 'fresh', 'unseen')
+    inView.observe(tag)
   }
-  // Each is drawn once, and not again when the tab it is in comes back.
-  clearTimeout(drawing)
-  drawing = setTimeout(() => { for (const tag of tags) tag.classList.remove('fresh') }, 1000)
   const [big, line] = $('tally').children
   big.textContent = got.problem ? 'Can’t search' : count(got.count)
   line.textContent = got.problem ?? `on this page, in ${ms(took(got.searched))}`
@@ -806,6 +820,10 @@ const go = by => {
   const tag = hits[at], panel = tag.closest('[role=tabpanel][hidden]')
   if (panel) document.getElementById(panel.getAttribute('aria-labelledby')).click()
   tag.classList.add('at')
+  if (tag.classList.contains('unseen')) {
+    inView.unobserve(tag)
+    nearMiddle.observe(tag)
+  }
   // One press glides there, which shows the way. Someone pressing on would only be held up by that.
   const pressed = performance.now()
   tag.scrollIntoView({ block: 'center', behavior: pressed - gone < 600 ? 'instant' : 'auto' })
@@ -871,6 +889,7 @@ function arrive() {
 function settle() {
   clearTimeout(arriving)
   place ??= scrollY
+  if (hits[at]) draw(hits[at])
 }
 addEventListener('scroll', () => {
   if (!travelling) return

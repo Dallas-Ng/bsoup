@@ -7,8 +7,8 @@ priv struct NameTable {
     // Where each name is in `texts`. The page picks the names, and could pick ones that collide in a
     // `Map`, whose hash has no secret. A tree has no such worst case. Empty up to `FEW_NAMES`.
     places: std.BTreeMap<str, u32>
-    // The last name used with each `quick_hash`, to answer most lookups without the tree. Names past
-    // the first 65536 do without.
+    // Where names are in `texts`, each at its `quick_hash` or one of the three places next to it, to
+    // answer most lookups without the tree. `NO_PLACE` where there is none. Late names do without.
     recent: Vec<u16>
     // Whether any name has a capital or a letter past ASCII. The parser's never have capitals.
     mixed_case: bool = false
@@ -24,20 +24,19 @@ priv struct TagInfo {
     keeps_space: bool
     // Whether it is `template` in any case, whose contents CSS leaves out.
     is_template: bool
+    // Which attributes it splits: see `attr_lists`.
+    lists: u16
     // Where `<name></name>` is in `Soup.pool`.
     mark: u32
     // The tags in the document with this name, in document order. Good while `Soup.sorted` is.
     tags: Vec<u32> = []
 }
 
-/// Which tags hold a space-separated list in an attribute.
-@derive(Copy, Eq)
-priv enum ListTags { None, Some, All }
-
 /// What the parser knows about an attribute name.
 @derive(Copy)
 priv struct AttrInfo {
-    lists: ListTags
+    // Has a bit in common with `TagInfo.lists` of the tags that hold a space-separated list in it.
+    lists: u16
     // Where ` name="` is in `Soup.pool`.
     mark: u32
     // The first eight letters as a number, to sort by.
@@ -56,15 +55,40 @@ priv const DOCUMENT_NAME: u32 = 1
 /// This many names, which is all that most small pages have, are quicker to go through than a tree.
 priv const FEW_NAMES: u64 = 16
 
+priv const NO_PLACE: u16 = 0xffff
+
 priv fn new_names() -> NameTable {
-    NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(256, 0u16) }
+    NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(512, NO_PLACE) }
 }
 
 /// The number for `name`, or `NIL` if the document has never used it.
 @inline
 priv fn known_name(t: NameTable, name: str) -> u32 {
-    let guess = t.recent[quick_hash(name)].to_u64()
-    if guess < t.texts.len() && t.texts[guess] == name { guess.to_u32() } else { find_name(t, name) }
+    let slot = quick_hash(name)
+    let guess = t.recent[slot].to_u64()
+    if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
+    let near = near_name(t, name, slot)
+    if near != NIL { near } else { find_name(t, name) }
+}
+
+/// The number for `name` if it is next to `slot` in `NameTable.recent`, or `NIL`.
+@inline(never)
+priv fn near_name(t: NameTable, name: str, slot: u64) -> u32 {
+    for i in 1..4u64 {
+        let guess = t.recent[slot ^ i].to_u64()
+        if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
+    }
+    NIL
+}
+
+/// Gives a name a place in `NameTable.recent`: a free one, or else that of another name.
+priv fn place_name(mut t: NameTable, name: str, id: u32) {
+    if id >= NO_PLACE.to_u32() { return }
+    let slot = quick_hash(name)
+    for i in 0..4u64 {
+        if t.recent[slot ^ i] == NO_PLACE { slot = slot ^ i; break }
+    }
+    t.recent[slot] = id.to_u16()
 }
 
 /// The number for `name`, or `NIL`, without `NameTable.recent`.
@@ -82,8 +106,10 @@ priv fn recall_name(mut t: NameTable, name: str) -> u32 {
     let slot = quick_hash(name)
     let guess = t.recent[slot].to_u64()
     if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
+    let near = near_name(t, name, slot)
+    if near != NIL { return near }
     let id = find_name(t, name)
-    if id <= 0xffff { t.recent[slot] = id.to_u16() }
+    if id != NIL { place_name(mut t, name, id) }
     id
 }
 
@@ -96,7 +122,7 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
         // The first time, that is all of them.
         for i in (if t.places.is_empty() { 0 } else { id })..t.texts.len().to_u32() { t.places.insert(t.texts[i].clone(), i) }
     }
-    if id <= 0xffff { t.recent[quick_hash(name)] = id.to_u16() }
+    place_name(mut t, name, id)
     id
 }
 
@@ -112,6 +138,7 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
         is_void: is_void(name),
         keeps_space: name == "pre" || name == "textarea",
         is_template: std.text.eq_ignore_ascii_case(name, "template"),
+        lists: tag_lists(lower(name)),
     })
     add_name(mut s.tag_names, name)
 }
@@ -121,6 +148,8 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
 priv fn rebuild_lookup(mut s: Soup, to: u32) {
     for t in mut s.tags { t.tags.truncate(0) }
     for i in 1..to {
+        // Edits don't keep track of this while there is no order.
+        print_anew(mut s, i, JOINED)
         if s.cells[i].kind is .Tag {
             let name = s.cells[i].name.to_u64()
             s.tags[name].tags.push(i)
@@ -149,7 +178,7 @@ priv fn attr_name_id(mut s: Soup, name: view str) -> u32 {
     s.pool.push(" ")
     s.pool.push(name)
     s.pool.push("=\"")
-    s.attr_info.push(AttrInfo { lists: list_tags(name), mark, key: sort_key(name) })
+    s.attr_info.push(AttrInfo { lists: attr_lists(name), mark, key: sort_key(name) })
     add_name(mut s.attr_names, name)
 }
 
@@ -175,12 +204,12 @@ priv fn name_word(word: u64, ends: u64) -> u64 {
     word | 0u64.wrapping_sub(first >> 7)
 }
 
-/// Tells the common names apart, which is all it has to do.
+/// Tells the common names apart, which is all it has to do. A search for good multipliers found these.
 @inline
 priv fn quick_hash(name: str) -> u64 {
     let b: [u8] = name
     if b.len() == 0 { return 0 }
-    (b[0].to_u64() * 5 + b[b.len() - 1].to_u64() * 3 + b[b.len() / 2].to_u64() * 7 + b.len()) & 255
+    (b[0].to_u64() * 58 + b[b.len() - 1].to_u64() * 151 + b[b.len() / 2].to_u64() * 178 + b.len() * 9) & 511
 }
 
 /// Whether tags of this name are void elements, which print as `<br/>` when they are empty.
@@ -205,26 +234,33 @@ priv fn container_kind(name: str) -> Kind {
     }
 }
 
-/// Which tags hold a space-separated list in attribute `attr`.
-priv fn list_tags(attr: str) -> ListTags {
+/// Which tags hold a space-separated list in attribute `attr`: those whose `tag_lists` has this bit.
+priv fn attr_lists(attr: str) -> u16 {
     match attr {
-        "class" | "accesskey" | "dropzone" => .All
-        "rel" | "rev" | "headers" | "accept-charset" | "archive" | "sizes" | "sandbox" | "for" => .Some
-        _ => .None
+        "class" | "accesskey" | "dropzone" => 1
+        "rel" => 2
+        "rev" => 4
+        "headers" => 8
+        "accept-charset" => 16
+        "archive" => 32
+        "sizes" => 64
+        "sandbox" => 128
+        "for" => 256
+        _ => 0
     }
 }
 
-/// Whether attribute `attr`, whose `list_tags` is `Some`, is a list in tag `tag`.
-priv fn is_list_attr(tag: str, attr: str) -> bool {
-    match attr {
-        "rel" => tag == "a" || tag == "link" || tag == "area"
-        "rev" => tag == "a" || tag == "link"
-        "headers" => tag == "td" || tag == "th"
-        "accept-charset" => tag == "form"
-        "archive" => tag == "object"
-        "sizes" => tag == "icon"
-        "sandbox" => tag == "iframe"
-        "for" => tag == "output"
-        _ => false
+/// The bits of `attr_lists` for the tag `tag`.
+priv fn tag_lists(tag: str) -> u16 {
+    match tag {
+        "a" | "link" => 1 | 2 | 4
+        "area" => 1 | 2
+        "td" | "th" => 1 | 8
+        "form" => 1 | 16
+        "object" => 1 | 32
+        "icon" => 1 | 64
+        "iframe" => 1 | 128
+        "output" => 1 | 256
+        _ => 1
     }
 }

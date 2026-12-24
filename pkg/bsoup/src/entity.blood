@@ -323,24 +323,24 @@ priv fn reference_end(s: str, amp: u64, end: u64) -> Option<u64> {
 
 priv fn is_word(c: u32) -> bool { c == '_' || std.text.is_alphanumeric(std.text.Char(c)) }
 
-/// Writes `value` escaped and in quotes: double quotes, or single ones when it holds a double quote.
-/// A value with both writes its double quotes as `&quot;`. Escaping neither adds nor removes any.
-priv fn push_attr_value(mut out: Sink, value: str, e: Entities) {
-    if find_byte(value, 0, '"') is .None {
-        put_byte(mut out, '"')
-        escape_into(mut out, value, 0, value.len(), e)
-        put_byte(mut out, '"')
-    } else if find_byte(value, 0, '\'') is .None {
-        put_byte(mut out, '\'')
-        escape_into(mut out, value, 0, value.len(), e)
-        put_byte(mut out, '\'')
-    } else {
-        put_byte(mut out, '"')
-        if e is .Minimal {
-            put_escaped_rest(mut out, value, 0, value.len(), true)
-        } else {
-            put_str(mut out, e.escape(value).replace("\"", "&quot;"))
+/// Writes `text[from..to]` escaped and in quotes: double quotes, or single ones when it holds a double
+/// quote. A value with both writes its double quotes as `&quot;`. Escaping neither adds nor removes any.
+priv fn push_attr_value(mut out: Sink, text: str, from: u64, to: u64, e: Entities) {
+    let quote: u8 = '"'
+    if std.bytes.find_byte(text, from, to, '"') < to {
+        if std.bytes.find_byte(text, from, to, '\'') < to {
+            put_byte(mut out, '"')
+            if e is .Minimal {
+                put_escaped_rest(mut out, text, from, to, true)
+            } else {
+                put_str(mut out, e.escape(text[from..to].clone()).replace("\"", "&quot;"))
+            }
+            put_byte(mut out, '"')
+            return
         }
-        put_byte(mut out, '"')
+        quote = '\''
     }
+    put_byte(mut out, quote)
+    escape_into(mut out, text, from, to, e)
+    put_byte(mut out, quote)
 }

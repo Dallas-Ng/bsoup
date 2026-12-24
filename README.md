@@ -32,7 +32,7 @@ You need Blood 0.0.21, or [another version that works](docs/blood-versions.md). 
 makes one):
 
 ```sh
-blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
+blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup
 ```
 
 Or paste this into your coding agent:
@@ -87,7 +87,7 @@ repository:
 
 ## Status
 
-Version 0.1.0. The API may still change. There is one parser, the equivalent of Python's
+Version 0.2.0. The API may still change. There is one parser, the equivalent of Python's
 `html.parser`, so there is no XML mode.
 [Differences](docs/from-python.md#differences) has the whole list.
 

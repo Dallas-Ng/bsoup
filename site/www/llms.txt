@@ -2,6 +2,6 @@
 
 > Beautiful Soup 4 for the Blood language: parse HTML, search it with CSS selectors, edit it and print it.
 
-Add it to a Blood 0.0.21 project: `blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup`
+Add it to a Blood 0.0.21 project: `blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup`
 
-Coding agents: read the [skill](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.1.0/pkg/bsoup/skills/bsoup/SKILL.md) first. It has the API on one page, and common mistakes.
+Coding agents: read the [skill](https://raw.githubusercontent.com/dallas-ng/bsoup/v0.2.0/pkg/bsoup/skills/bsoup/SKILL.md) first. It has the API on one page, and common mistakes.

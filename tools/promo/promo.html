@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<title>bsoup: the film in the README</title>
+<!-- tools/promo.py draws this frame by frame. To watch it while you change it, serve the root of the repository
+     and open /tools/promo/promo.html, or add ?at=4.5 to stop at a second. -->
+<style>
+@font-face { font-family: Body; src: url(../../site/www/fonts/schibsted-grotesk-latin-wght-normal.woff2); font-weight: 400 900 }
+@font-face { font-family: Mono; src: url(../../site/www/fonts/ibm-plex-mono-latin-500-normal.woff2); font-weight: 500 }
+body { margin: 0; background: #000 } canvas { display: block; width: 100vw; max-width: 1280px }
+</style>
+<canvas></canvas>
+<script>
+const W = 1280, H = 720, LENGTH = 20
+const GROUND = "#0e0f11", INK = "#eceef1", SOFT = "#a3a9b3", DIM = "#555b66", RED = "#f23b53", LIT = "#ff6d80", ON = "#15171b"
+const DEEP = "#c8213a", PASTA = "#ffe9bd", CHINA = "#eceef1", WALL = "#bfc4cd", BASE = "#dde0e6"
+const canvas = document.querySelector("canvas"), c = canvas.getContext("2d")
+// tools/promo.py gives the real ones, from tools/bench/results.json.
+let figures = { ours: "0 ms", theirs: "0 ms", ours_ms: 1, theirs_ms: 100, ratio: "0" }
+
+// Sums
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const mix = (a, b, k) => a + (b - a) * k
+const part = (t, from, long) => clamp((t - from) / long)
+const smooth = k => k * k * k * (k * (k * 6 - 15) + 10)
+const out = k => 1 - (1 - k) ** 4
+const pop = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2
+const shown = (t, from, to, fade = .3) => Math.min(part(t, from, fade), 1 - part(t, to - fade, fade))
+// What floats moves 8 times a second, like stop-motion. It also makes the GIF much smaller.
+const tick = t => Math.floor(t * 8 + 1e-6) / 8
+const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16))
+const blend = (a, b, k) => { const [p, q] = [rgb(a), rgb(b)]; return `rgb(${p.map((v, n) => Math.round(mix(v, q[n], k)))})` }
+function dice(seed) { return () => { seed = seed + 0x6d2b79f5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 2 ** 32 } }
+
+// Type
+const mono = size => `500 ${size}px Mono`, body = (size, weight = 720) => `${weight} ${size}px Body`
+function say(text, x, y, font, colour, alpha = 1, align = "left") {
+  if (alpha <= 0) return
+  c.save(); c.globalAlpha *= alpha; c.font = font; c.fillStyle = colour; c.textAlign = align
+  c.letterSpacing = font.includes("Body") ? `${-.028 * parseFloat(font.split(" ")[1])}px` : "0px"
+  c.fillText(text, x, y); c.restore()
+}
+
+// The page. Its source is what these say from left to right, without what bsoup adds: `mend` and the quotes.
+// Python agrees on the tree: see `check` in tools/promo.py.
+const SIZE = 44, STEP = SIZE * .6, LEFT = 72, TOP = 236, LINE = 66
+const rows = [["<ul>"],
+  ["<li>", "<a href=/tea>", "Tea", "</a>", "<b>", "£2", "+</b>", "</li>"],
+  ["<li>", "<a href=/jam>", "Jam", "</a>", "<b>", "£4", "+</b>", "</li>", "-</p>"],
+  ["<li>", "<a href=/pie>", "Pie", "</a>", "<b>", "£3", "+</b>", "+</li>"],
+  ["+</ul>"]]
+const pieces = []
+rows.forEach((row, r) => {
+  let at = r % 4 ? 2 : 0
+  for (const raw of row) {
+    const mend = raw[0] == "+", stray = raw[0] == "-", text = mend || stray ? raw.slice(1) : raw
+    const p = { text, mend, stray, row: r, x: LEFT + at * STEP, y: TOP + r * LINE, quoted: text.includes("href") }
+    p.long = text.length + (p.quoted ? 2 : 0); p.link = r % 4 && /^(<a|<\/a|[A-Z])/.test(text)
+    if (!stray) at += p.long
+    pieces.push(p)
+  }
+})
+const source = rows.flat().filter(x => x[0] != "+").map(x => x.replace(/^-/, "")).join("")
+const tidy = pieces.filter(p => !p.stray).map(p => p.quoted ? p.text.replace(/=(.*)>/, '="$1">') : p.text).join("")
+
+// Lets pieces find a place in a bowl, each as a row of beads that push the others away.
+function float(texts, seed, radius, size, room) {
+  const roll = dice(seed), all = texts.map(text => {
+    const a = roll() * 7, d = Math.sqrt(roll()) * radius * .8
+    return { text, x: Math.cos(a) * d, y: Math.sin(a) * d, turn: (roll() - .5) * 2.4, half: text.length * size * .3, phase: roll() * 7 }
+  })
+  const beads = p => { const n = Math.max(1, Math.round(p.half / (size * .5))); return [...Array(n)].map((_, k) => n < 2 ? 0 : (k / (n - 1) * 2 - 1) * (p.half - size * .35)) }
+  for (let round = 0; round < 700; round++) for (const p of all) for (const u of beads(p)) {
+    const px = p.x + Math.cos(p.turn) * u, py = p.y + Math.sin(p.turn) * u
+    const push = (dx, dy) => { p.x += dx; p.y += dy; p.turn += (Math.cos(p.turn) * dy - Math.sin(p.turn) * dx) * u / (p.half ** 2 + 400) }
+    const far = Math.hypot(px, py), edge = radius - size * .75
+    if (far > edge) push(-px / far * (far - edge) * .5, -py / far * (far - edge) * .5)
+    for (const q of all) if (q != p) for (const v of beads(q)) {
+      const dx = px - q.x - Math.cos(q.turn) * v, dy = py - q.y - Math.sin(q.turn) * v, d = Math.hypot(dx, dy) || 1, gap = size * room
+      if (d < gap) push(dx / d * (gap - d) * .12, dy / d * (gap - d) * .12)
+    }
+  }
+  return all
+}
+const afloat = pieces.filter(p => !p.mend), SOUP = 29
+float(afloat.map(p => p.text), 11, 238, SOUP, 1.75).forEach((f, k) => afloat[k].f = f)
+const other = [3, 8].map(seed => float("<p> </div> <a> <td </b> <i> </p <h2> & <br> </a <tr> <li> </ul>".split(" "), seed, 238, 38, 2.1))
+
+/** Alphabet pasta. `puff` goes from 1, in the soup, to 0, plain type. */
+function pasta(text, x, y, turn, size, puff, colour, quotes = 0, mark = LIT) {
+  c.save(); c.translate(x, y); c.rotate(turn); c.font = mono(size); c.letterSpacing = "0px"; c.textAlign = "left"; c.lineJoin = c.lineCap = "round"
+  const step = size * .6, parts = quotes > 0 ? [text.slice(0, 8), text.slice(8, -1), ">"] : [text]
+  const wide = (text.length + (quotes > 0 ? 2 * quotes : 0)) * step
+  const draw = (dy, shade) => {
+    c.fillStyle = c.strokeStyle = shade; c.lineWidth = size * .15 * puff
+    let at = -wide / 2
+    parts.forEach((s, k) => {
+      if (puff > .02) c.strokeText(s, at, size * .33 + dy); c.fillText(s, at, size * .33 + dy); at += s.length * step
+      if (k < parts.length - 1) { c.save(); c.globalAlpha *= clamp(quotes); c.fillStyle = mark; c.fillText('"', at, size * .33 + dy); c.restore(); at += step * quotes }
+    })
+  }
+  if (puff > .02) { c.save(); c.globalAlpha *= puff; draw(size * .13, DEEP); c.restore() }
+  draw(0, colour); c.restore()
+}
+
+/** A bowl from above. `full` is how much soup is left, and `foot` draws on its bottom. */
+function bowl(x, y, R, full, t, foot, inside) {
+  t = tick(t)
+  const w = 2 * Math.PI / LENGTH
+  c.save(); c.translate(x, y); c.scale(R / 300, R / 300)
+  const disc = (r, fill, dy = 0) => { c.fillStyle = fill; c.beginPath(); c.arc(0, dy, r, 0, 7); c.fill() }
+  disc(300, "#08090a", 16); disc(300, CHINA)
+  // Where other bowls have a fret, this one has tags.
+  c.fillStyle = RED; c.font = mono(25); c.textAlign = "center"; c.letterSpacing = "0px"
+  for (let k = 0; k < 72; k++) { c.save(); c.rotate(k * Math.PI / 36); c.fillText("</>"[k % 3], 0, -271); c.restore() }
+  disc(256, WALL); disc(250, BASE, 6)
+  c.save(); c.beginPath(); c.arc(0, 0, 256, 0, 7); c.clip()
+  c.strokeStyle = "#ccd0d8"; c.lineWidth = 3; c.beginPath(); c.arc(0, 6, 150, 0, 7); c.stroke()
+  foot?.()
+  if (full > 0) {
+    // Its area is what is left, so an even eater makes an even race.
+    const r = 246 * Math.sqrt(full), edge = grow => {
+      c.beginPath()
+      for (let k = 0; k <= 180; k++) {
+        const a = k / 90 * Math.PI, d = r + grow + Math.sin(a * 5 + w * 3 * t) * 1.6 + Math.sin(a * 11 - w * 2 * t) * 1.4 + Math.sin(a * 23) * .8
+        c.lineTo(Math.cos(a) * d, Math.sin(a) * d)
+      }
+      c.closePath()
+    }
+    edge(4); c.fillStyle = DEEP; c.fill(); edge(0); c.fillStyle = RED; c.fill(); c.clip()
+    c.save(); c.rotate(Math.sin(w * t) * .5)
+    c.strokeStyle = "#e22f48"; c.lineWidth = 15; c.lineCap = "round"
+    for (const [r2, a, b] of [[214, .3, 1.9], [168, 2.4, 4.3], [118, 5, 6.7], [70, 1, 3], [205, 3.4, 5.2]]) { c.beginPath(); c.arc(0, 0, r2, a, b); c.stroke() }
+    c.fillStyle = "#ff6f7f"; for (const [a, d, r2] of [[.4, 150, 9], [1.3, 205, 6], [2.2, 90, 7], [3.5, 190, 11], [4.4, 120, 5], [5.3, 60, 8], [5.9, 215, 7]]) { c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, r2, 0, 7); c.fill() }
+    c.restore(); inside?.()
+  }
+  c.restore(); c.restore()
+}
+const drift = (f, t) => {   // Whole numbers of bobs in LENGTH, so the end meets the beginning.
+  t = tick(t)
+  const w = 2 * Math.PI / LENGTH, a = Math.sin(w * t) * .16
+  const x = f.x + Math.sin(w * 3 * t + f.phase) * 3, y = f.y + Math.cos(w * 4 * t + f.phase) * 3
+  return { x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a), turn: f.turn + a + Math.sin(w * 2 * t + f.phase) * .05 }
+}
+
+/** A stroke of the marker, with the rough edges it has on the site. `k` is how far it got. */
+function stroke(x, y, w, h, k, seed) {
+  if (k <= 0) return
+  const roll = dice(seed), end = x + w * k, dots = []
+  for (let u = x; u < end; u += 7) dots.push([u, y + (roll() - .5) * 5])
+  for (let v = y; v < y + h; v += 7) dots.push([end + (roll() - .5) * 6, v])
+  for (let u = end; u > x; u -= 7) dots.push([u, y + h + (roll() - .5) * 5])
+  for (let v = y + h; v > y; v -= 7) dots.push([x + (roll() - .5) * 6, v])
+  c.fillStyle = RED; c.beginPath(); dots.forEach(d => c.lineTo(...d)); c.fill()
+}
+
+const HOME = { x: 912, y: 366, R: 300 }, CSS = 's.query_text("li > a")?', RACE = 12.1, SLOW = 15
+
+function frame(t) {
+  c.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0); c.globalAlpha = 1
+  c.fillStyle = GROUND; c.fillRect(0, 0, W, H)
+  const back = part(t, 19.1, .8)   // The soup comes back, and it starts again.
+
+  say("bsoup", LEFT, 84, mono(28), INK, t < 10 ? 1 - part(t, 2.3, .3) : back)
+  const first = Math.max(1 - part(t, 2.3, .3), part(t, 19.4, .4))
+  say("This is", LEFT, 352, body(88), INK, first); say("a web page.", LEFT, 442, body(88), INK, first)
+
+  // The bowl moves aside, with only the stray </p> left in it, which belongs nowhere.
+  const go = smooth(part(t, 2.9, 1)), leap = p => smooth(part(t, 2.4 + p.x / 2600 + p.row * .1, .85))
+  const bx = mix(HOME.x, 1080, go), by = mix(HOME.y, 806, go) + smooth(part(t, 10.05, .6)) * 260
+  if (t < 10.7) bowl(bx, by, HOME.R, 1, t, null, () => {
+    for (const p of afloat) if (p.stray || leap(p) <= 0) {
+      const d = drift(p.f, t), k = p.stray ? go : 0
+      pasta(p.text, mix(d.x, -20, k), mix(d.y, -178, k), mix(d.turn, .2 + Math.sin(tick(t) * 1.3) * .12, k), mix(SOUP, SIZE, k), 1, PASTA)
+    }
+  })
+
+  // The tree
+  const gone = 1 - part(t, 10.1, .3), found = r => out(part(t, 7.75 + r * .16, .35)), dim = part(t, 7.7, .4)
+  if (t > 2.3 && gone > 0) {
+    c.save(); c.globalAlpha = gone
+    say("Somebody forgot to close some tags.", LEFT, 116, body(46), INK, shown(t, 3.3, 5.1))
+    say("bsoup closes them, just like Beautiful Soup.", LEFT, 116, body(46), INK, shown(t, 5.1, 7))
+    let nth = 0
+    for (const p of pieces) {
+      if (p.stray) continue
+      const x = p.x + p.long * STEP / 2, y = p.y
+      const calm = p.link ? INK : blend(p.mend ? LIT : INK, DIM, dim)
+      if (p.mend) {
+        const k = pop(part(t, 5.2 + nth++ * .11, .32)); if (!k) continue
+        c.save(); c.translate(x, y); c.scale(k, k); pasta(p.text, 0, 0, 0, SIZE, 0, calm); c.restore(); continue
+      }
+      const k = leap(p); if (k <= 0) continue
+      const d = drift(p.f, t), q = p.quoted ? out(part(t, 5.2 + p.row * .11, .3)) : 0
+      // Until its quotes come, a tag stands where it will in the end, with the room for them after it.
+      const wide = p.quoted ? (1 - q) * STEP : 0
+      pasta(p.text, mix(bx + d.x, x - wide, k), mix(by + d.y, y, k) - Math.sin(k * Math.PI) * 70, d.turn * (1 - k), mix(SOUP, SIZE, k), 1 - k, k < 1 ? blend(PASTA, INK, k) : calm, q, LIT)
+    }
+    // The marker, and the words under it in dark, up to where it got
+    for (let r = 1; r < 4; r++) {
+      const words = pieces.filter(p => p.row == r && p.link), x = words[0].x - 5, k = found(r); if (!k) continue
+      const y = words[0].y
+      stroke(x, y - 28, 22 * STEP + 10, 57, k, r)
+      c.save(); c.beginPath(); c.rect(x, y - 40, (22 * STEP + 10) * k, 80); c.clip()
+      for (const p of words) pasta(p.text, p.x + p.long * STEP / 2, y, 0, SIZE, 0, ON, p.quoted ? 1 : 0, ON)
+      c.restore()
+    }
+    // The question, and its answer
+    const typed = Math.round(CSS.length * part(t, 6.95, .7))
+    if (t > 6.9) {
+      say(CSS.slice(0, typed), LEFT, 116, mono(SIZE), INK)
+      if (t < 7.9) { c.fillStyle = RED; c.fillRect(LEFT + typed * STEP + 3, 78, 4, 50) }
+    }
+    const answer = part(t, 8.75, .5), Y = 624
+    say('["   ", "   ", "   "]', LEFT, Y + 15, mono(SIZE), SOFT, answer)
+    for (let r = 1; r < 4; r++) {
+      const p = pieces.find(p => p.row == r && /^[A-Z]/.test(p.text)), k = smooth(part(t, 8.55 + r * .12, .6)); if (k <= 0) continue
+      const x = mix(p.x, LEFT + (2 + (r - 1) * 7) * STEP, k), y = mix(p.y, Y, k)
+      c.fillStyle = GROUND; if (k < 1) c.fillRect(x - 7, y - 34, 3 * STEP + 14, 68)
+      stroke(x, y - 27, 3 * STEP, 54, 1, r + 9); say(p.text, x, y + 15, mono(SIZE), ON)
+    }
+    c.restore()
+  }
+
+  // The race, slowed down SLOW times. What each took is at the bottom of its bowl.
+  if (t > 10.1) {
+    const rise = k => (1 - out(part(t, 10.25 + k * .12, .8))) * 640, home = smooth(part(t, 16.6, .8))
+    const left = ms => clamp(1 - (t - RACE) * 1000 / SLOW / ms), cast = other.map(all => () => { for (const f of all) { const d = drift(f, t); pasta(f.text, d.x, d.y, d.turn, 38, 1, PASTA) } })
+    const bump = part(t, RACE, .45), jolt = bump > 0 && bump < 1 ? Math.sin(bump * 22) * (1 - bump) * 9 : 0
+    const time = (text, a) => () => say(text, 0, 34, body(88, 760), ON, a, "center")
+    if (home < 1) bowl(926 + home * 720, 360 + rise(1), 214, left(figures.theirs_ms), t, time(figures.theirs, 1), cast[1])
+    const full = t < 19 ? left(figures.ours_ms) : smooth(back)
+    bowl(mix(354, HOME.x, home) + jolt, mix(360, HOME.y, home) + rise(0), mix(214, HOME.R, home), full, t, () => {
+      time(figures.ours, 1 - home)()
+      c.save(); c.globalAlpha *= home; c.strokeStyle = RED; c.lineWidth = 27
+      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 32, -50); c.lineTo(s * 80, 6); c.lineTo(s * 32, 62); c.stroke() } c.restore()
+    }, t < 19 ? cast[0] : () => { for (const p of afloat) { const d = drift(p.f, t); pasta(p.text, d.x, d.y, d.turn, SOUP, 1, PASTA) } })
+    const names = Math.min(part(t, 10.8, .3), 1 - part(t, 16.5, .25))
+    say("bsoup", 354, 640, body(36), INK, names, "center"); say("Beautiful Soup, in Python", 926, 640, body(36), INK, names, "center")
+    say(`Eating Wikipedia’s article on World War II, ${SLOW} times slowed down`, W / 2, 84, body(34, 600), SOFT, shown(t, 10.7, 15.05), "center")
+    say(`${figures.ratio} times faster. Same answers.`, W / 2, 92, body(54), INK, shown(t, 15.05, 16.75), "center")
+    const last = shown(t, 17, 19.5)
+    say("bsoup", LEFT - 5, 350, mono(116), INK, last)
+    say("Beautiful Soup for Blood", LEFT, 412, body(38, 600), SOFT, last)
+    say("bsoup.dallasng.me", LEFT, 640, mono(28), INK, last)
+  }
+}
+
+const ready = Promise.all([document.fonts.load(mono(20)), document.fonts.load(body(20))])
+function size(width) { canvas.width = width; canvas.height = width * H / W }
+if (!navigator.webdriver) ready.then(() => {
+  size(2 * W); const at = new URLSearchParams(location.search).get("at")
+  if (at) frame(+at); else requestAnimationFrame(function next(now) { frame(now / 1000 % LENGTH); requestAnimationFrame(next) })
+})
+</script>
+</html>

@@ -20,6 +20,7 @@ each kind of change. They are the same for people and for agents.
 | `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
+| `promo.py` | Draws the film in the README from `promo/promo.html`. Run it again when the benchmark's figures change |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
 | `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
 | `blood_versions.py` | Writes [which versions of Blood work](docs/blood-versions.md). The `blood` workflow runs it |

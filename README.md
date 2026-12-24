@@ -3,6 +3,8 @@
 Beautiful Soup for [Blood](https://github.com/anomalyco/blood). Give it HTML, however broken, and get
 back a tree you can search, edit and print.
 
+[![A bowl of soup with HTML tags floating in it like alphabet pasta. The tags line up as a tree, bsoup adds the closing tags that were missing, and a CSS selector picks out three links. Then bsoup and Beautiful Soup race to empty a bowl each: 1.4 ms and 184 ms.](docs/images/promo.gif)](https://bsoup.dallasng.me/)
+
 - **The same answers as Python.** bsoup is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/)
   and its CSS engine, [Soup Sieve](https://github.com/facelessuser/soupsieve), and is
   [compared with them](docs/testing.md) on random, broken pages and on their own tests.

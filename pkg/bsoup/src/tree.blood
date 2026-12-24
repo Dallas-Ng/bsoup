@@ -315,38 +315,42 @@ pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
     let at = c.rest.to_u64() - 1
     let (line, column) = s.blocks[at / BLOCK]
     let place = Position { line: line.to_u64(), column: column.to_u64() }
-    .Some(step_over(place, s.pool, at - at % BLOCK, at))
+    // The position of a block that begins inside a character is that of the character.
+    .Some(step_over(place, s.pool[std.text.floor_char_boundary(s.pool, at - at % BLOCK)..at]))
 }
 
 /// How many bytes of markup share an entry in `Soup.blocks`.
 priv const BLOCK: u64 = 4096
 
-/// The position of every block of `markup`, so that finding one tag's doesn't mean reading the page.
-priv fn block_positions(markup: str) -> Vec<(u32, u32)> {
-    let out: Vec<(u32, u32)> = []
-    out.reserve(markup.len() / BLOCK + 1)
+/// Copies `markup` to the empty pool and fills `Soup.blocks`, so that finding one tag's position doesn't mean
+/// reading the page. Returns how many `<` there are. A block at a time, so that the page comes from memory
+/// only once.
+priv fn take_in(mut s: Soup, markup: str) -> u64 {
+    let tags: u64 = 0
+    s.blocks.reserve(markup.len() / BLOCK + 1)
     let place = Position { line: 1, column: 0 }
     let from: u64 = 0
     loop {
-        out.push((place.line.to_u32(), place.column.to_u32()))
-        if from + BLOCK > markup.len() { break }
-        place = step_over(place, markup, from, from + BLOCK)
+        s.blocks.push((place.line.to_u32(), place.column.to_u32()))
+        let last = from + BLOCK > markup.len()
+        let to = std.text.floor_char_boundary(markup, if last { markup.len() } else { from + BLOCK })
+        let block = markup[s.pool.len()..to]
+        s.pool.push(block)
+        tags += std.bytes.count_byte(block, '<')
+        if last { break }
+        place = step_over(place, block)
         from += BLOCK
         continue
     }
-    out
+    tags
 }
 
-/// The position of byte `to`, given that of byte `from`. In the middle of a character, both mean its
-/// start.
-priv fn step_over(p: Position, text: str, from: u64, to: u64) -> Position {
-    let start = std.text.floor_char_boundary(text, from)
-    let passed = text[start..std.text.floor_char_boundary(text, to)]
-    let bytes: [u8] = passed
-    match std.bytes.rfind_byte(bytes, '\n') {
+/// The position after `passed`, given the one before it.
+priv fn step_over(p: Position, passed: str) -> Position {
+    match std.bytes.rfind_byte(passed, '\n') {
         .None => Position { line: p.line, column: p.column + std.text.char_count(passed) }
         .Some(newline) => Position {
-            line: p.line + std.bytes.count_byte(bytes, '\n')
+            line: p.line + std.bytes.count_byte(passed, '\n')
             column: std.text.char_count(passed[(newline + 1)..passed.len()])
         }
     }
@@ -927,8 +931,10 @@ priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
 // Making nodes
 
 /// Settles the attributes that `s.attrs` has from `from` on, which are for a tag called `tag`: splits
-/// the lists, and marks the `<meta>` values that name an encoding.
-priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
+/// the lists, and marks the `<meta>` values that name an encoding. `page` is what the pool starts with, or
+/// nothing.
+@inline(never)
+priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64) {
     let content_type = false
     let charset = false
     let is_meta = s.tag_names.texts[tag.to_u64()] == "meta"
@@ -940,10 +946,10 @@ priv fn type_attrs(mut s: Soup, tag: u32, from: u64) {
             if name == "charset" { charset = true }
             if name == "http-equiv" && lower(text_at(s, a.text)) == "content-type" { content_type = true }
         }
-        if lists is .None { continue }
-        if lists is .Some && !is_list_attr(lower(s.tag_names.texts[tag.to_u64()]), s.attr_names.texts[a.name.to_u64()]) { continue }
+        if lists & s.tags[tag.to_u64()].lists == 0 { continue }
         s.attrs[i].form = LIST
-        if !is_tidy(text_at(s, a.text)) {
+        let (at, to) = bounds(a.text)
+        if !(if to <= page.len() { is_tidy(page[at..to]) } else { is_tidy(text_at(s, a.text)) }) {
             let tidy = std.text.join(words(text_at(s, a.text)), " ")
             s.attrs[i].text = keep(mut s, tidy)
             s.attrs[i].written = 0
@@ -996,7 +1002,7 @@ priv fn is_tidy(text: str) -> bool {
 priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
     let k = name.to_u64()
     let many = s.attrs.len() - from
-    if many > 0 { type_attrs(mut s, name, from) }
+    if many > 0 { type_attrs(mut s, "", name, from) }
     s.cells.push(Cell { kind: .Tag, name, texts: s.tags[k].texts, state: if s.tags[k].is_void { .Void } else { .Usual } })
     let at = s.cells.len().to_u32() - 1
     hold_attrs(mut s, at, Span { at: from.to_u32(), len: many.to_u32() })

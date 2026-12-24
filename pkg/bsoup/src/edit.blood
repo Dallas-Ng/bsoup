@@ -20,7 +20,7 @@ pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
     let from = s.attrs.len()
     let n = Node { at: add_tag(mut s, id, from) }
     for a in attrs { s.set_attr(n, a.0, a.1) }
-    type_attrs(mut s, id, from)
+    type_attrs(mut s, "", id, from)
     n
 }
 

@@ -815,15 +815,25 @@ test "tags and attributes read alike the first time, again, and near the end of 
     // how much of the page is left.
     let after = std.text.repeat("long enough to read in steps ", 8)
     let name32 = std.text.repeat("abcdefgh", 4)
+    let name31 = name32[1..32]
+    let name30 = name32[2..32]
     let tags = [
         "<b>", "<b >", "<abcdef>", "<abcdefg>", "<abcdefgh>", "<abcdefghi>", "<B>", "<b\u{0}>", "<b\u{0} c=\"1\">", "<b\n>", "<b/>", "<br/>", "<br />", "<é>",
         "<b a=\"1\">", "<b abcdef=\"1\">", "<b abcdefg=\"1\">", "<b abcdefgh=\"1\">", "<b data-mw-x=\"1\" data-mw-y=\"2\">", "<b data-é=\"1\">",
         "<b abcdefgh1abcdefgh=\"1\" abcdefgh2abcdefgh=\"2\">", "<b A=\"1\" a=\"2\">", "<b a=\"1\" b=\"2\" a=\"3\">", "<b a='1' a=\"2\"c=\"3\">",
         "<b a\u{0}=\"1\">", "<b a=\"\" b=\"&\" c=\"&lt;\">", "<b a=\"x\" >", "<b a=\"x\"/>", "<b a=\"x\"  b=\"y\">", "<b a=\"x\"\u{a0}b=\"y\">", "<b a=\"x\" é=\"y\">",
+        "<b $name30=\"1\">", "<b $name31=\"1\" a=\"2\">", "<b $name31=1 a='2'>", "<b $name30=\"\" a=\"${name30}\">", "<b $name31='&amp;'>",
         "<b $name32=\"1\">", "<b ${name32}x=\"1\">", "<b $name32=\"1\"></b><b ${name32}\"\"2\">",
         "<b class=\"a b\">", "<b class=\" a\">", "<b class=\"abcdefg h\">", "<b class=\"abcdefg  h\">", "<b class=\"abcdefgh  i\">", "<b class=\"abcdefgh \">",
         "<b class=\"abcdefg\th\">", "<b class=\"abcdéfgh i  j\">", "<b class=\"\">", "<a rel=\"x  y\">", "<b rel=\"x  y\">",
-        "<b a=\"${std.text.repeat("x", 31)}\" b=\"${std.text.repeat("x", 32)}&${std.text.repeat("y", 40)}\" c=\"${std.text.repeat("z", 70)}\">"
+        "<b a=\"${std.text.repeat("x", 31)}\" b=\"${std.text.repeat("x", 32)}&${std.text.repeat("y", 40)}\" c=\"${std.text.repeat("z", 70)}\">",
+        "<b a=1>", "<b a=1 b=2>", "<b a=1 b=\"2\" c=3>", "<b a=1/>", "<b a=1 />", "<b a=1 >", "<b a=1  b=2>", "<b a=>", "<b a= b=1>", "<b a==1>", "<b a= =1>",
+        "<b a=x'y\"z b=1>", "<b a=x&amp;y b=1>", "<b a=x<y b=1>", "<b a=é b=1>", "<b a=x\u{a0}b=1>", "<b a=x\u{7f}y>", "<b a=1\tb=2>", "<b a\"=1 b=2>", "<b a&b=1 b=2>",
+        "<b a=${std.text.repeat("x", 31)} b=1>", "<b a=${std.text.repeat("x", 32)} b=1>", "<b a=${std.text.repeat("x", 33)} b=1>", "<b class=x b=1>", "<b class=x&amp;y>",
+        "<b a='1' b='2'>", "<b a='1'/>", "<b a='1' />", "<b a='x\"y' b='&lt;&amp'>", "<b a='1'b='2'>", "<b a='' b=\"'\">", "<b class='x y' b='<>'>", "<b class='x  y'>",
+        "<b a=\"&amp;\" b=\"<&lt;>\" c=\"1\">", "<b a=\"&amp;\"/>", "<b a=\"&\" />", "<b class=\"x&#32;&#32;y\">", "<b class=\"x&amp;y z\">", "<a rel=x b=1>", "<b a=1 a='2' a=\"&amp;\">",
+        "<b class=\"${std.text.repeat("x ", 15)}y\">", "<b class=\"${std.text.repeat("x ", 15)}yz\">", "<b class=\"${std.text.repeat("x ", 40)} y\">",
+        "<meta charset=utf-8>", "<meta charset=utf-8/>", "<meta http-equiv=content-type content=\"text/html; charset=utf-8\" />", "<br a=1/>", "<br a=\"1\" />", "<script/>", "<pre />"
     ]
     for tag in tags {
         let open = Soup.parse(tag)?

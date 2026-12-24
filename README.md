@@ -30,13 +30,13 @@ doesn't show.
 You need Blood 0.0.21. In a project (`blood new app` makes one):
 
 ```sh
-blood pkg add github:Dallas-Ng/bsoup@v0.1.0
+blood pkg add github:dallas-ng/bsoup@v0.1.0
 ```
 
 Or paste this into your coding agent:
 
 ```text
-Add bsoup from https://github.com/Dallas-Ng/bsoup and read its skill.
+Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.
 ```
 
 ## Use

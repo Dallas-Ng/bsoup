@@ -4,7 +4,7 @@ Package {
     version: "0.1.0"
     entry: "scrape.main"
     deps: [
-        Dep { name: "bsoup", source: .Git { url: "https://github.com/Dallas-Ng/bsoup.git", tag: "v0.1.0" } },
+        Dep { name: "bsoup", source: .Git { url: "https://github.com/dallas-ng/bsoup.git", tag: "v0.1.0" } },
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
     ]
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]

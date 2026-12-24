@@ -70,7 +70,7 @@ A change to nothing but text that no check reads, such as this page, doesn't sta
 ## What this can't show
 
 - Random documents find a lot, but not everything. If a page breaks bsoup, please
-  [open an issue](https://github.com/Dallas-Ng/bsoup/issues) with it.
+  [open an issue](https://github.com/dallas-ng/bsoup/issues) with it.
 - Beautiful Soup's own test suite has not been run against bsoup.
 - Some things differ on purpose, and the comparison leaves them out. They are
   [listed here](from-python.md#differences).

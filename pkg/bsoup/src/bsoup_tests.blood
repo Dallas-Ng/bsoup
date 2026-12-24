@@ -840,3 +840,31 @@ test "an extract in a copied document keeps the fast lookup right" {
     assert fresh.find_all_tags(root, "i").len() == 37 && fresh.select(root, "i")?.len() == 37
     assert fresh.find_all(root, Filter.tag("i").with_attr("id", "i20")).len() == 1
 }
+
+test "a tree built out of number order still searches in document order" {
+    let s = Soup.new()
+    let top = s.new_tag("div", [])
+    let ps: Vec<Node> = []
+    for i in 0..40u64 { ps.push(s.new_tag("p", [("id", "p$i")])) }
+    // The last one planted goes into the tree first, so the numbers and document order disagree.
+    s.append(top, ps[39])?
+    for i in 0..39u64 { s.append(top, ps[i])? }
+    s.append(s.root(), top)?
+    let want = ""
+    want.push("p39")
+    for i in 0..39u64 { want.push(" p$i") }
+    assert ids(s, s.find_all_tags(s.root(), "p")) == want
+    assert ids(s, s.select(s.root(), "p")?) == want
+}
+
+test "a copy reordered before it is moved still searches in document order" {
+    let s = Soup.parse("<p id=\"one\">a</p><p id=\"two\">b</p>")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    let moved = fresh.find_all_tags(kept, "p")[0]
+    fresh.extract(moved)
+    fresh.append(kept, moved)?
+    fresh.append(fresh.root(), kept)?
+    assert fresh.to_html(fresh.root()) == "<p id=\"two\">b</p><p id=\"one\">a</p>"
+    assert ids(fresh, fresh.find_all_tags(fresh.root(), "p")) == "two one"
+}

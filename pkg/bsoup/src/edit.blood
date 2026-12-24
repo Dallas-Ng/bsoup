@@ -211,8 +211,13 @@ priv fn move_before(mut s: Soup, parent: u32, before: u32, at: u32) {
             detach(mut s, child)
             link_before(mut s, parent, before, child)
         }
-        if fresh && at + 1 == s.cells.len().to_u32() && s.cells[at].first == NIL && all_linked(s, 1, at) {
-            rebuild_lookup(mut s, 1, at)
+        if fresh && at + 1 == s.cells.len().to_u32() && s.cells[at].first == NIL
+            && s.cells.len() != s.lookup_miss {
+            if numbered_in_order(s, at) {
+                rebuild_lookup(mut s, 1, at)
+            } else {
+                s.lookup_miss = s.cells.len()
+            }
         }
         return
     }
@@ -220,18 +225,29 @@ priv fn move_before(mut s: Soup, parent: u32, before: u32, at: u32) {
         && s.cells[parent].first == NIL && at == 1
     detach(mut s, at)
     link_before(mut s, parent, before, at)
-    if fresh && s.cells[0].first == at && all_linked(s, 1, s.cells.len().to_u32()) {
-        rebuild_lookup(mut s, 1, s.cells.len().to_u32())
+    if fresh && s.cells[0].first == at && s.cells.len() != s.lookup_miss {
+        let len = s.cells.len().to_u32()
+        if numbered_in_order(s, len) {
+            rebuild_lookup(mut s, 1, len)
+        } else {
+            s.lookup_miss = len.to_u64()
+        }
     }
 }
 
-/// Whether every cell in `from..to` still has a parent in the tree.
-priv fn all_linked(s: Soup, from: u32, to: u32) -> bool {
-    for i in from..to {
-        let c = s.cells[i]
-        if c.parent == NIL || c.state is .Dead { return false }
+/// Whether the tree under the document is exactly the cells `1..to`, in document order, so that
+/// searches can go by number. A walk that reaches every one of them in turn proves both that none
+/// has left and that the numbers still tell the document's order, which building a detached tree
+/// out of plant order breaks.
+priv fn numbered_in_order(s: Soup, to: u32) -> bool {
+    let want: u32 = 1
+    let i = s.cells[0].first
+    while i != NIL {
+        if i != want { return false }
+        want += 1
+        i = next_in(s, i, 0)
     }
-    true
+    want == to
 }
 
 /// Adds `child` as the last child of `parent`.

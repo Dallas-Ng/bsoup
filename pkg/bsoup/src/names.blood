@@ -128,6 +128,7 @@ priv fn rebuild_lookup(mut s: Soup, from: u32, to: u32) {
     }
     s.gone.truncate(0)
     s.sorted = to
+    s.lookup_miss = 0
 }
 
 /// Adds `<name></name>` to `Soup.pool`, ready to print, and returns where it is.

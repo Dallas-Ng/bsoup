@@ -149,6 +149,18 @@ if item.closest(s, leek) is .Some(li) { assert s.attr(li, "data-price") == .Some
 assert item.filter(s, menu).len() == 3
 ```
 
+## Pseudo-classes of your own
+
+`compile_custom` gives a selector that you use often a name. The name starts with `:--`, and a later one
+may use the ones before it. The `Map` is for [namespaces](#namespaces), and may be empty.
+
+```blood
+let custom: Vec<(str, str)> = [(":--dish", "li[data-price]")]
+let priced = bsoup.Selector.compile_custom(":--dish > a", Map.new(), custom)?
+assert priced.select(s, s.root()) == s.query("li[data-price] > a")?
+assert !priced.select(s, s.root()).is_empty()
+```
+
 ## Escape what goes into a selector
 
 Text from a page or a person may hold `.`, `:`, `#` or quotes, which mean something in a selector. Put

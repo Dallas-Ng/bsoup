@@ -51,6 +51,6 @@ Neither `<li>` was closed, and the page still reads.
 
 ## Status
 
-bsoup is young and its API may still change. Multi-byte East Asian encodings, such as Shift JIS,
-can't be read yet. [Differences](from-python.md#differences) has the whole list, and the
-[changelog](../CHANGELOG.md) says what changed.
+bsoup is young and its API may still change. [Differences](from-python.md#differences) lists what
+it leaves out or does differently from Beautiful Soup, and the [changelog](../CHANGELOG.md) says what
+changed.

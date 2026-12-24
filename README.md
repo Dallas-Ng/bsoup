@@ -30,7 +30,7 @@ doesn't show.
 You need Blood 0.0.21. In a project (`blood new app` makes one):
 
 ```sh
-blood pkg add github:dallas-ng/bsoup@v0.1.0
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
 ```
 
 Or paste this into your coding agent:
@@ -75,7 +75,7 @@ repository:
 | [Reading a page from the web](docs/fetching.md) | Get a page with Blood's `http`, `curl` or a browser |
 | [Use bsoup with a coding agent](docs/agents.md) | Set up your agent, and check its work |
 | [Prepare web pages for a model](docs/pages-for-models.md) | Turn pages into text and chunks |
-| [Skill for coding agents](skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
+| [Skill for coding agents](pkg/bsoup/skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
 | [Examples](examples/README.md) | Copy a scraper, or run short programs |
 | [Testing](docs/testing.md) | See how the answers are checked, and check them yourself |
 | [Benchmarks](docs/benchmarks.md) | See every figure, how it was measured, and what it doesn't show |
@@ -83,7 +83,7 @@ repository:
 ## Status
 
 Version 0.1.0. The API may still change. There is one parser, the equivalent of Python's
-`html.parser`, so there is no XML mode, and multi-byte East Asian encodings can't be read yet.
+`html.parser`, so there is no XML mode.
 [Differences](docs/from-python.md#differences) has the whole list.
 
 - To change bsoup, see [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -94,4 +94,4 @@ Version 0.1.0. The API may still change. There is one parser, the equivalent of 
 
 [MIT](LICENSE). bsoup is an independent port, not made or endorsed by the authors of Beautiful Soup. It
 derives from Beautiful Soup, Soup Sieve and Python, whose notices are in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[THIRD-PARTY-NOTICES.md](pkg/bsoup/THIRD-PARTY-NOTICES.md).

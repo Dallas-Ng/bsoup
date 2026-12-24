@@ -7,14 +7,11 @@ on:
     # What tools/site builds from: the live demo compiles the library too.
     paths:
       - site/**
-      - src/**
+      - pkg/bsoup/**
       - docs/**
-      - skills/**
       - CHANGELOG.md
       - SECURITY.md
       - tools/site/**
-      - THIRD-PARTY-NOTICES.md
-      - package.blood
       - package.lock
       - workspace.blood
       - .github/workflows/site.yml

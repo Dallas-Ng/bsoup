@@ -256,16 +256,21 @@ priv fn Trace.step(mut t: Trace, a: Vec<str>) -> str {
     }
 }
 
-/// `["css", node, mode, limit, selector, prefix, uri, ...]`
+/// `["css", node, mode, limit, selector, how many prefixes, prefix, uri, ..., custom name, selector, ...]`
 priv fn Trace.css(t: Trace, n: bsoup.Node, a: Vec<str>) -> str {
     let names: Map<str, str> = Map.new()
-    let i: u64 = 5
+    let custom: Vec<(str, str)> = []
+    let i: u64 = 6
     while i + 1 < a.len() {
-        names.insert(a[i].clone(), a[i + 1].clone())
+        if names.len() < number(a[5]) {
+            names.insert(a[i].clone(), a[i + 1].clone())
+        } else {
+            custom.push((a[i].clone(), a[i + 1].clone()))
+        }
         i += 2
     }
     try {
-        let sel = bsoup.Selector.compile_with(a[4], names)?
+        let sel = bsoup.Selector.compile_custom(a[4], names, custom)?
         let found: Vec<bsoup.Node> = match a[2] {
             "select" => sel.select(t.soup, n)
             "filter" => sel.filter(t.soup, n)
@@ -361,7 +366,11 @@ priv fn Trace.set_attrs(mut t: Trace, n: bsoup.Node, a: Vec<str>, from: u64) {
 /// when it is told that the markup is HTML.
 priv fn dammit(data: Vec<u8>, a: Vec<str>) -> str {
     try {
-        let d = bsoup.decode_markup(data, if a[0].is_empty() { .None } else { .Some(a[0].clone()) }, words(a[1]))?
+        let d = bsoup.decode_markup_with(data, bsoup.ByteOptions {
+            from_encoding: if a[0].is_empty() { .None } else { .Some(a[0].clone()) },
+            exclude: words(a[1]),
+            smart_quotes_to: smart_quotes(a[3]),
+        })?
         "${d.encoding} ${if a[2].is_empty() { "-" } else { d.declared ?? "-" }} ${d.replaced} ${d.text}"
     } catch {
         bsoup.UnsupportedEncoding { .. } => "!unsupported"

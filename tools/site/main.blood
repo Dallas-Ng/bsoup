@@ -132,7 +132,7 @@ priv fn landing(out: str) -> () needs { std.sys.Fs } fails { std.sys.IoError, st
     for name in hand_written()? {
         write("$out/$name", new_tabs(std.sys.Fs.read_text("$out/$name")?)?)?
     }
-    write("$out/notices.txt", std.sys.Fs.read_text("THIRD-PARTY-NOTICES.md")?)?
+    write("$out/notices.txt", std.sys.Fs.read_text("pkg/bsoup/THIRD-PARTY-NOTICES.md")?)?
 }
 
 priv fn write(path: str, text: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {

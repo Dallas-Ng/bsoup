@@ -60,6 +60,7 @@ The habits to change:
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
 | `UnicodeDammit`, `UnicodeDammit.detwingle` | `decode_markup`, `detwingle` |
+| `UnicodeDammit(data, smart_quotes_to="html")` | `decode_markup_with(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
 
 ## Reading
 
@@ -85,6 +86,7 @@ The habits to change:
 | --- | --- |
 | `soup.select(css)`, `soup.select_one(css)` on the whole document | `s.query(css)?`, `s.query_one(css)?` |
 | `tag.select(css)`, `select_one`, `soupsieve.compile` | `s.select(n, css)?`, `s.select_one(n, css)?`, `Selector.compile(css)?` |
+| `soupsieve.compile(css, namespaces, custom={":--dish": "li"})` | `Selector.compile_custom(css, namespaces, [(":--dish", "li")])?` |
 | `[t.get_text(" ", strip=True) for t in soup.select(css)]` | `s.query_text(css)?`, or `s.clean_text(n)` for one node |
 | `[t["href"] for t in soup.select("a[href]")]` | `s.query_attr("a", "href")?` |
 
@@ -111,12 +113,10 @@ says how the two are compared.
 ### Left out
 
 - lxml, html5lib and XML. There is one parser, the equivalent of `html.parser`.
-- Multi-byte East Asian encodings, such as Shift JIS or GB2312, which fail with `UnsupportedEncoding`.
-  UTF-8, UTF-16, UTF-32 and the single-byte encodings that extend ASCII work.
-- Soup Sieve's custom selectors, its `ignore`, `max_selectors` and `NOSTRICT` options, and its limit on how
-  many selectors a list may have.
-- `UnicodeDammit`'s `smart_quotes_to` and `user_encodings`, and `EntitySubstitution`'s
-  `substitute_xml_containing_entities`.
+- UTF-7, and the encodings of IBM mainframes, such as `cp037`, which fail with `UnsupportedEncoding`.
+- Soup Sieve's `ignore`, `max_selectors` and `NOSTRICT` options, and its limit on how many selectors a list
+  may have.
+- `UnicodeDammit`'s `user_encodings`, and `EntitySubstitution`'s `substitute_xml_containing_entities`.
 - The parser options `multi_valued_attributes`, `string_containers`, `element_classes` and
   `store_line_numbers`. Lists such as `class` are always split, and parsed tags always know their line.
 - Functions as formatters, in a `Filter` or for repeated attributes, and a formatter's `attributes`. A
@@ -127,8 +127,8 @@ says how the two are compared.
 
 - Markup over 1 GB fails with `ParseError`.
 - A selector may go 500 combinators and pseudo-classes deep.
-- A document keeps the text that edits replace until the document itself goes, so one that is edited for
-  a very long time grows.
+- A document keeps the nodes and the text that edits take out, since you may still hold a `Node` for them.
+  To let go of them, [move to a new one](editing.md#edit-for-a-long-time).
 
 ### Different answers
 
@@ -136,6 +136,7 @@ says how the two are compared.
   3.12.5 does.
 - Regular expressions use the syntax of Blood's `regex` package.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
+- Writing HZ always turns `~` into `~~`. Python sometimes leaves one out, and then can't read the result.
 - The document's `next_element` is its first child. In Python it is `None`.
 - The document's first child has no `previous_element`. In Python an edit can give it the document.
 - When every encoding it could try is excluded, bsoup reads the bytes as UTF-8 and replaces what it can't

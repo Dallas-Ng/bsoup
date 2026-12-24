@@ -1,16 +1,15 @@
 # Contributing
 
-[AGENTS.md](AGENTS.md) has the rules for the code, where things are in `src/`, and the checks to run for
+[AGENTS.md](AGENTS.md) has the rules for the code, where things are in `pkg/bsoup/src/`, and the checks to run for
 each kind of change. They are the same for people and for agents.
 
 ## Folders
 
 | Folder | What it is |
 | --- | --- |
-| `src/` | The library, package `bsoup` |
+| `pkg/bsoup/` | The package `bsoup`, and all that `blood pkg add` installs: the library in `src/`, the skill for agents in `skills/` |
 | `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
 | `examples/` | Short programs with tests, and a scraper to copy |
-| `skills/` | The skill for agents that use the package |
 | `site/` | The site: the landing, privacy and terms pages in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
 | `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
 
@@ -21,7 +20,7 @@ each kind of change. They are the same for people and for agents.
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
-| `gen_tables.py` | Writes `src/**/*_data.blood` from Python's own tables |
+| `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 
 ## Set up
 
@@ -77,7 +76,7 @@ run `brew install lld`, or name one in `BLOOD_WASM_LD`. The preview works withou
 To build the site without serving it, run `blood run site.main`. With `-- --docs` it leaves the demo out.
 
 The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
-`///` comments in `src/`. To add a page, write `docs/NAME.md` and name it in
+`///` comments in `pkg/bsoup/src/`. To add a page, write `docs/NAME.md` and name it in
 [docs/site.toml](docs/site.toml). The build stops if a page is missing there, or if a link or an anchor
 goes nowhere.
 

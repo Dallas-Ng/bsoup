@@ -118,7 +118,7 @@ priv fn load() -> Loaded
             let entry = listed(value)?
             named.push(entry.source.clone())
             if !entry.from.is_empty() {
-                let files = ["src/$s.blood" for s in entry.from]
+                let files = ["pkg/bsoup/src/$s.blood" for s in entry.from]
                 let missing = false
                 for f in files {
                     if !std.sys.Fs.exists(f)? {

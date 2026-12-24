@@ -1,0 +1,809 @@
+namespace bsoup
+
+// The multi-byte charsets of East Asia, as CPython reads and writes them. Nearly all of them give two
+// bytes to a character, so each is a grid of what every two bytes stand for, and a few rules beside it.
+
+/// A cell for two bytes that are wrong together. In the others that mean nothing, which hold 0, only the
+/// first byte is.
+priv const BOTH_WRONG: u32 = 0xffffffff
+
+/// How a table that is laid out as EUC goes into a grid.
+@derive(Copy, Eq)
+priv enum Place {
+    AsIs
+    ShiftJis
+    // The second plane of JIS X 0213, in the rows that Shift JIS has left.
+    ShiftJisSecond
+    Johab
+}
+
+/// Where the cell at `at` goes, or `NOWHERE`.
+priv fn placed(at: u64, place: Place) -> u64 {
+    if place is .AsIs { return at }
+    let row = at / 256 - 0x21
+    let column = at % 256 - 0xa1
+    if place is .Johab {
+        // The syllables have their own place.
+        if (row >= 0x0c && row < 0x29) || row > 0x5c || (row == 3 && column < 0x33) { return NOWHERE }
+        let line = if row < 0x29 { row + 0x1b2 } else { row + 0x197 }
+        let k = line % 2 * 0x5e + column
+        return (line / 2 - 0x80) * 256 + k + (if k < 0x4e { 0x31 } else { 0x43 })
+    }
+    if place is .ShiftJisSecond {
+        let high = row + 0xa1
+        row = if high >= 0xee { high - 0x87 } else if high >= 0xac || high == 0xa8 { high - 0x49 } else { high - 0x43 }
+    }
+    let k = row % 2 * 0x5e + column
+    (row / 2 + (if row / 2 < 0x1f { 0x01 } else { 0x41 })) * 256 + k + (if k < 0x3f { 0x40 } else { 0x41 })
+}
+
+/// Lays a table from `cjk_data.blood` over a grid. In a table, each character goes into the next cell, and:
+///
+/// - `12_` leaves 12 cells as they are, and `_` leaves one.
+/// - `12+` goes on counting from the character before it, for 12 cells.
+/// - `=` comes before two characters that share a cell.
+/// - `-` empties a cell.
+priv fn lay(mut grid: Vec<u32>, table: str, place: Place) {
+    let d: [u8] = table
+    let at: u64 = 0
+    let n: u64 = 0
+    let last: u32 = 0
+    let i: u64 = 0
+    while i < d.len() {
+        let b = d[i]
+        if b >= '0' && b <= '9' {
+            n = n * 10 + (b - '0').to_u64()
+            i += 1
+            continue
+        }
+        if b == '_' {
+            at += std.num.max(n, 1)
+            n = 0
+            i += 1
+            continue
+        }
+        if b == '+' {
+            for _ in 0..n {
+                last += 1
+                set_cell(mut grid, at, last, place)
+                at += 1
+            }
+            n = 0
+            i += 1
+            continue
+        }
+        if b == '-' {
+            last = 0
+            i += 1
+        } else {
+            if b == '=' { i += 1 }
+            last = char_at(d, i)
+            i += scalar_len(d[i])
+            if b == '=' {
+                last = (last << 16) | char_at(d, i)
+                i += scalar_len(d[i])
+            }
+        }
+        set_cell(mut grid, at, last, place)
+        at += 1
+    }
+}
+
+@inline
+priv fn set_cell(mut grid: Vec<u32>, at: u64, c: u32, place: Place) {
+    let to = placed(at, place)
+    if to != NOWHERE { grid[to] = c }
+}
+
+/// What every two bytes stand for in the charset or set `id`, by `(first - 0x80) * 256 + second`: a
+/// character, or two with the first in the upper half. The bytes of a set have their high bits set.
+priv fn grid_of(id: u8) -> Vec<u32> {
+    let grid: Vec<u32> = Vec.filled(0x8000, 0)
+    let chinese = id == GB2312 || id == GBK || id == GB18030 || id == HZ || id == IN_GB
+    let big = id == BIG5 || id == CP950 || id == BIG5HKSCS
+    let korean = id == EUC_KR || id == CP949 || id == JOHAB || id == IN_KS
+    let shift = id == SHIFT_JIS || id == CP932 || id == SHIFT_JIS_2004 || id == SHIFT_JISX0213
+    let first_edition = id == SHIFT_JISX0213 || id == EUC_JISX0213 || id == IN_2000
+    if chinese {
+        lay(mut grid, GB_2312, .AsIs)
+        if id == GBK || id == GB18030 { lay(mut grid, GBK_MORE, .AsIs) }
+        if id == GB18030 { lay(mut grid, GB_18030_MORE, .AsIs) }
+    } else if big {
+        lay(mut grid, BIG_5, .AsIs)
+        if id == CP950 { lay(mut grid, CP950_MORE, .AsIs) }
+        if id == BIG5HKSCS { lay(mut grid, HKSCS_MORE, .AsIs) }
+    } else if korean {
+        lay(mut grid, KS_X_1001, if id == JOHAB { .Johab } else { .AsIs })
+        if id == CP949 { lay(mut grid, CP949_MORE, .AsIs) }
+        if id == JOHAB { lay(mut grid, JOHAB_HANGUL, .AsIs) }
+        // This starts a syllable that is spelt out: see `longer`.
+        if id == EUC_KR { grid[0x24d4] = 0 }
+    } else if id == IN_0212 {
+        lay(mut grid, JIS_X_0212, .AsIs)
+    } else if id == IN_2004_2 || id == IN_2000_2 {
+        // CPython leaves out what the first edition had for 0x7dbb, which it has in the charsets that aren't
+        // ISO 2022.
+        lay(mut grid, JIS_X_0213_2, .AsIs)
+    } else {
+        let place: Place = if shift { .ShiftJis } else { .AsIs }
+        lay(mut grid, JIS_X_0208, place)
+        if id == CP932 { lay(mut grid, CP932_MORE, .AsIs) }
+        if first_edition || id == SHIFT_JIS_2004 || id == EUC_JIS_2004 || id == IN_2004 {
+            lay(mut grid, JIS_X_0213_1, place)
+            if id != EUC_JIS_2004 && id != EUC_JISX0213 { set_cell(mut grid, 0x22b2, '~', place) }
+        }
+        if first_edition {
+            // What the second edition added.
+            for at in [0x2ea1u64, 0x2ffe, 0x4fd4, 0x4ffe, 0x74a7, 0x7efa, 0x7efb, 0x7efc, 0x7efd, 0x7efe] {
+                set_cell(mut grid, at, BOTH_WRONG, place)
+            }
+        }
+        if id == SHIFT_JIS_2004 || id == SHIFT_JISX0213 {
+            lay(mut grid, JIS_X_0213_2, .ShiftJisSecond)
+            if first_edition { set_cell(mut grid, 0x7dbb, 0x9b1d, .ShiftJisSecond) }
+            set_cell(mut grid, 0x21c0, '\\', place)
+        }
+        if is_euc_jp(id) {
+            for b in 0xa1..0xe0u64 { grid[0x0e00 + b] = 0xfec0 + b.to_u32() }
+        }
+    }
+    grid
+}
+
+priv fn is_euc_jp(id: u8) -> bool { id == EUC_JP || id == EUC_JIS_2004 || id == EUC_JISX0213 }
+
+/// The same for the two bytes that come after 0x8f in Japanese EUC.
+priv fn grid_after_8f(id: u8) -> Vec<u32> {
+    if !is_euc_jp(id) { return [] }
+    let grid = grid_of(IN_0212)
+    // JIS X 0213 comes first where both have something.
+    if id != EUC_JP { lay(mut grid, JIS_X_0213_2, .AsIs) }
+    if id == EUC_JISX0213 { grid[0x7dbb] = 0x9b1d }
+    grid
+}
+
+/// No character.
+priv const NOTHING: u32 = 0xffffffff
+
+/// What each byte stands for that is a character alone.
+priv fn alone_in(id: u8) -> [u32; 256] {
+    let out: [u32; 256] = [NOTHING; 256]
+    for b in 0..128u64 { out[b] = b.to_u32() }
+    if id == SHIFT_JIS || id == CP932 || id == SHIFT_JIS_2004 || id == SHIFT_JISX0213 {
+        for b in 0xa1..0xe0u64 { out[b] = 0xfec0 + b.to_u32() }
+    }
+    if id == CP932 {
+        out[0x80] = 0x80
+        out[0xa0] = 0xf8f0
+        for b in 0xfd..0x100u64 { out[b] = 0xf8f1 - 0xfd + b.to_u32() }
+    }
+    if !keeps_ascii(id) {
+        out['\\'] = 0xa5
+        out['~'] = 0x203e
+    }
+    out
+}
+
+/// Whether ASCII is written as it is.
+priv fn keeps_ascii(id: u8) -> bool { id != SHIFT_JIS_2004 && id != SHIFT_JISX0213 && id != HZ }
+
+/// Adds what a cell holds, where there is room for a step.
+@inline
+priv fn put_cell(mut out: Sink, c: u32) {
+    if c <= 0x10ffff {
+        put_scalar(mut out, c)
+    } else {
+        put_scalar(mut out, c >> 16)
+        put_scalar(mut out, c & 0xffff)
+    }
+}
+
+/// `decode_with` for the charsets from `GB2312` on.
+priv fn decode_cjk(d: [u8], id: u8, lossy: bool) -> Option<str> {
+    if id == HZ { return decode_hz(d, lossy) }
+    if !marks_of(id).is_empty() { return decode_iso2022(d, id, lossy) }
+    // Many pages that name such a charset have nothing but ASCII, which needs no grid.
+    if keeps_ascii(id) && std.bytes.find_non_ascii(d, 0, d.len()) == d.len() { return .Some(std.text.from_utf8_lossy(d)) }
+    let grid = grid_of(id)
+    let third = grid_after_8f(id)
+    let alone = alone_in(id)
+    let plain = keeps_ascii(id)
+    let out = new_sink(d.len() + d.len() / 2)
+    let i: u64 = 0
+    while i < d.len() {
+        if plain && d[i] < 128 {
+            i = put_ascii(mut out, d, i, d.len())
+            continue
+        }
+        make_room(mut out, STEP)
+        let one = alone[d[i].to_u64()]
+        if one != NOTHING {
+            put_scalar(mut out, one)
+            i += 1
+            continue
+        }
+        // How many bytes this takes, or how many are wrong when there is no character.
+        let n: u64 = 1
+        let c: u32 = 0
+        if i + 1 < d.len() {
+            n = 2
+            c = grid[(d[i] & 127).to_u64() * 256 + d[i + 1].to_u64()]
+            if c == 0 {
+                let (length, found) = longer(d, i, id, third)
+                n = length
+                c = found
+            }
+        }
+        i += n
+        if c != 0 && c != BOTH_WRONG {
+            put_cell(mut out, c)
+        } else if lossy {
+            put_scalar(mut out, 0xfffd)
+        } else {
+            return .None
+        }
+    }
+    .Some(finish(move out))
+}
+
+/// Reads what takes more than two bytes at `i`: how many it takes and the character, or how many are wrong
+/// and 0. Too few before the end are all wrong together.
+priv fn longer(d: [u8], i: u64, id: u8, third: Vec<u32>) -> (u64, u32) {
+    let left = d.len() - i
+    if id == GB18030 && is_digit_byte(d[i + 1]) {
+        if left < 4 { return (left, 0) }
+        if d[i] == 0x80 || d[i] == 0xff || d[i + 2] < 0x81 || d[i + 2] == 0xff || !is_digit_byte(d[i + 3]) { return (1, 0) }
+        let n = (((d[i] - 0x81).to_u64() * 10 + (d[i + 1] - '0').to_u64()) * 126 + (d[i + 2] - 0x81).to_u64()) * 10 + (d[i + 3] - '0').to_u64()
+        let c: u64 = 0
+        if n < GB_18030_COUNT {
+            let k = run_before(GB_18030_BASES, n)
+            c = GB_18030_STARTS[k].to_u64() + n - GB_18030_BASES[k].to_u64()
+        } else if n >= GB_18030_HIGH && n - GB_18030_HIGH < 0x100000 {
+            c = n - GB_18030_HIGH + 0x10000
+        }
+        return if c == 0 { (1, 0) } else { (4, c.to_u32()) }
+    }
+    if is_euc_jp(id) && d[i] == 0x8f {
+        if left < 3 { return (left, 0) }
+        if d[i + 1] < 0x80 { return (1, 0) }
+        let c = third[(d[i + 1] & 127).to_u64() * 256 + d[i + 2].to_u64()]
+        return if c == 0 { (1, 0) } else { (3, c) }
+    }
+    if id == EUC_KR && d[i] == 0xa4 && d[i + 1] == 0xd4 {
+        if left < 8 { return (left, 0) }
+        if d[i + 2] != 0xa4 || d[i + 4] != 0xa4 || d[i + 6] != 0xa4 { return (1, 0) }
+        // The letters that a syllable starts with, goes on with and ends with.
+        let first = std.bytes.find_byte(LEADING, 0, LEADING.len(), d[i + 3])
+        let last = std.bytes.find_byte(TRAILING, 0, TRAILING.len(), d[i + 7])
+        if first == LEADING.len() || last == TRAILING.len() || d[i + 5] < 0xbf || d[i + 5] > 0xd3 { return (1, 0) }
+        return (8, (0xac00 + (first * 21 + (d[i + 5] - 0xbf).to_u64()) * 28 + last).to_u32())
+    }
+    (1, 0)
+}
+
+priv fn is_digit_byte(b: u8) -> bool { b >= '0' && b <= '9' }
+
+/// How many characters of the first plane GB 18030 has in four bytes, and the number of the first one after
+/// that plane.
+priv const GB_18030_COUNT: u64 = 39420
+priv const GB_18030_HIGH: u64 = 189000
+
+/// The place of the last of `starts`, which are in order, that isn't after `n`.
+priv fn run_before(starts: [u16], n: u64) -> u64 {
+    let lo: u64 = 0
+    let hi = starts.len()
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2
+        if starts[mid].to_u64() <= n { lo = mid } else { hi = mid }
+    }
+    lo
+}
+
+/// The second bytes of the letters that a Korean syllable can start with, and end with. 0xd4 is for none.
+priv const LEADING: [u8; 19] = [
+    0xa1, 0xa2, 0xa4, 0xa7, 0xa8, 0xa9, 0xb1, 0xb2, 0xb3, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe,
+]
+priv const TRAILING: [u8; 28] = [
+    0xd4, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa9, 0xaa, 0xab, 0xac, 0xad, 0xae, 0xaf, 0xb0, 0xb1, 0xb2, 0xb4, 0xb5, 0xb6,
+    0xb7, 0xb8, 0xba, 0xbb, 0xbc, 0xbd, 0xbe,
+]
+
+/// GB 2312 in seven bits, between `~{` and `~}`.
+priv fn decode_hz(d: [u8], lossy: bool) -> Option<str> {
+    let grid = grid_of(HZ)
+    let out = new_sink(d.len())
+    let chinese = false
+    let i: u64 = 0
+    while i < d.len() {
+        make_room(mut out, STEP)
+        let b = d[i]
+        let left = d.len() - i
+        if b < 0x80 && b != '~' && !chinese {
+            put_byte(mut out, b)
+            i += 1
+            continue
+        }
+        if b < 0x80 && left > 1 {
+            let next = d[i + 1]
+            if b == '~' {
+                if chinese && next == '}' || !chinese && (next == '~' || next == '{' || next == '\n') {
+                    if next == '~' { put_byte(mut out, '~') }
+                    if next == '{' || next == '}' { chinese = !chinese }
+                    i += 2
+                    continue
+                }
+            } else if next < 0x80 {
+                let c = grid[b.to_u64() * 256 + next.to_u64() + 0x80]
+                if c != 0 {
+                    put_scalar(mut out, c)
+                    i += 2
+                    continue
+                }
+            }
+        }
+        if !lossy { return .None }
+        put_scalar(mut out, 0xfffd)
+        i += 1
+    }
+    .Some(finish(move out))
+}
+
+// ISO 2022: escapes choose the set that the bytes after them are in.
+
+priv const ESCAPE: u8 = 0x1b
+priv const SHIFT_OUT: u8 = 0x0e
+priv const SHIFT_IN: u8 = 0x0f
+
+/// The sets that an `iso2022` charset can choose, by the last byte of the escape, in the order to try them.
+/// The high bit is set for those with two bytes to a character. Empty for any other charset.
+priv fn marks_of(id: u8) -> Vec<u8> {
+    match id {
+        ISO2022_KR => [0xc3]
+        ISO2022_JP => [0xc2, 'J', 0xc0]
+        ISO2022_JP_1 => [0xc2, 0xc4, 'J', 0xc0]
+        ISO2022_JP_2 => [0xc2, 0xc4, 0xc3, 0xc1, 'J', 0xc0, 'A', 'F']
+        ISO2022_JP_2004 => [0xc2, 0xd1, 0xd0]
+        ISO2022_JP_3 => [0xc2, 0xcf, 0xd0]
+        ISO2022_JP_EXT => [0xc2, 0xc4, 'J', 'I', 0xc0]
+        _ => []
+    }
+}
+
+/// The id of the set for a mark that has the high bit.
+priv fn set_of(mark: u8, id: u8) -> u8 {
+    match mark {
+        0xc4 => IN_0212
+        0xc3 => IN_KS
+        0xc1 => IN_GB
+        0xd1 => IN_2004
+        0xcf => IN_2000
+        0xd0 => if id == ISO2022_JP_3 { IN_2000_2 } else { IN_2004_2 }
+        _ => IN_0208
+    }
+}
+
+/// What decoding ISO 2022 has to remember.
+@derive(Copy)
+priv struct Switches {
+    // The sets for ordinary bytes, for those after a shift, and for the one after `ESC N`.
+    sets: [u8; 3] = ['B', 'B', 'B']
+    shifted: bool = false
+}
+
+priv fn decode_iso2022(d: [u8], id: u8, lossy: bool) -> Option<str> {
+    let marks = marks_of(id)
+    let grids: Vec<(u8, Vec<u32>)> = []
+    let now = Switches {}
+    // Inside an escape that chooses nothing, which is text.
+    let through = false
+    let out = new_sink(d.len())
+    let i: u64 = 0
+    while i < d.len() {
+        make_room(mut out, STEP)
+        let b = d[i]
+        let left = d.len() - i
+        if through {
+            put_scalar(mut out, b.to_u32())
+            if ends_escape(b) { through = false }
+            i += 1
+            continue
+        }
+        // How many bytes are wrong.
+        let wrong: u64 = 0
+        if b == ESCAPE {
+            if left < 2 {
+                wrong = left
+            } else if d[i + 1] == '(' || d[i + 1] == ')' || d[i + 1] == '$' || d[i + 1] == '.' || d[i + 1] == '&' {
+                let (n, right) = read_escape(d, i, id, marks, mut now)
+                if right {
+                    i += n
+                    continue
+                }
+                wrong = n
+            } else if id == ISO2022_JP_2 && d[i + 1] == 'N' {
+                if left < 3 {
+                    wrong = left
+                } else {
+                    // Python gives up on any other set here, even when it may replace what is wrong.
+                    if now.sets[2] != 'A' && now.sets[2] != 'B' && now.sets[2] != 'F' { return .None }
+                    let c = high_half(now.sets[2], d[i + 2])
+                    if c != NOTHING {
+                        put_scalar(mut out, c)
+                        i += 3
+                        continue
+                    }
+                    wrong = 3
+                }
+            } else {
+                put_byte(mut out, b)
+                through = true
+                i += 1
+                continue
+            }
+        } else if id == ISO2022_KR && (b == SHIFT_IN || b == SHIFT_OUT) {
+            now.shifted = b == SHIFT_OUT
+            i += 1
+            continue
+        } else if b >= 0x80 {
+            wrong = 1
+        } else {
+            if b == '\n' { now.shifted = false }
+            let mark = if now.shifted { now.sets[1] } else { now.sets[0] }
+            if b < 0x20 || mark == 'B' {
+                put_byte(mut out, b)
+                i += 1
+                continue
+            }
+            let c: u32 = 0
+            if mark < 0x80 {
+                wrong = 1
+                if mark == 'J' { c = if b == '\\' { 0xa5 } else if b == '~' { 0x203e } else { b.to_u32() } }
+                if mark == 'I' && b > 0x20 && b < 0x60 { c = 0xff40 + b.to_u32() }
+            } else {
+                wrong = std.num.min(left, 2)
+                if left > 1 && d[i + 1] < 0x80 {
+                    let k = grid_for(mut grids, mark, id)
+                    c = grids[k].1[b.to_u64() * 256 + d[i + 1].to_u64() + 0x80]
+                }
+            }
+            if c != 0 && c != BOTH_WRONG {
+                put_cell(mut out, c)
+                i += wrong
+                continue
+            }
+        }
+        if !lossy { return .None }
+        put_scalar(mut out, 0xfffd)
+        i += wrong
+    }
+    .Some(finish(move out))
+}
+
+/// Which of `grids` is the one for `mark`, which it adds if it isn't there.
+priv fn grid_for(mut grids: Vec<(u8, Vec<u32>)>, mark: u8, id: u8) -> u64 {
+    for k in 0..grids.len() {
+        if grids[k].0 == mark { return k }
+    }
+    grids.push((mark, grid_of(set_of(mark, id))))
+    grids.len() - 1
+}
+
+priv fn ends_escape(b: u8) -> bool { b >= '@' && b <= 'Z' }
+
+/// Reads the escape at `i`, which may choose a set: how many bytes it takes, and whether it is right.
+priv fn read_escape(d: [u8], i: u64, id: u8, marks: Vec<u8>, mut now: Switches) -> (u64, bool) {
+    let left = d.len() - i
+    let japanese = id != ISO2022_KR
+    let n: u64 = 0
+    let k: u64 = 1
+    while k < 16 {
+        if k >= left { return (left, false) }
+        if ends_escape(d[i + k]) {
+            n = k + 1
+            break
+        }
+        // `ESC & @` comes before an escape for a later edition of JIS X 0208.
+        k += if japanese && k + 1 < left && d[i + k] == '&' && d[i + k + 1] == '@' { 3 } else { 1 }
+    }
+    if n == 0 { return (1, false) }
+    let mark = d[i + n - 1]
+    let into: u64 = 0
+    if n == 3 {
+        match d[i + 1] {
+            '$' => { mark |= 0x80 }
+            '(' => {}
+            ')' => { into = 1 }
+            '.' => {
+                if id != ISO2022_JP_2 { return (n, false) }
+                into = 2
+            }
+            _ => return (n, false)
+        }
+    } else if n == 4 && d[i + 1] == '$' && (d[i + 2] == '(' || d[i + 2] == ')') {
+        mark |= 0x80
+        if d[i + 2] == ')' { into = 1 }
+    } else if n == 6 && japanese && d[i + 3] == ESCAPE && d[i + 4] == '$' && mark == 'B' {
+        mark |= 0x80
+    } else {
+        return (n, false)
+    }
+    if mark != 'B' && !marks.contains(mark) { return (n, false) }
+    now.sets[into] = mark
+    (n, true)
+}
+
+/// The character for `b` after `ESC N` in Latin-1 or Greek, `A` and `F`, or in ASCII.
+priv fn high_half(mark: u8, b: u8) -> u32 {
+    if mark == 'B' { return if b < 0x80 { b.to_u32() } else { NOTHING } }
+    if mark == 'A' { return if b < 0x80 { b.to_u32() + 0x80 } else { NOTHING } }
+    let c = (b ^ 0x80).to_u32()
+    if c < 0xa0 || (c < 0xc0 && (0x288f3bc9u32 >> (c - 0xa0)) & 1 == 1) { return c }
+    if c >= 0xb4 && c <= 0xfe && (c >= 0xd4 || (0xbffffd77u32 >> (c - 0xb4)) & 1 == 1) { return 0x02d0 + c }
+    match c {
+        0xa1 => 0x2018
+        0xa2 => 0x2019
+        0xaf => 0x2015
+        _ => NOTHING
+    }
+}
+
+// Writing
+
+/// How a charset writes characters: a grid the other way round.
+priv struct Codes {
+    // The two bytes for each character of the first plane and then the third, one byte below 256, or 0. A
+    // second byte without its high bit is one that comes after 0x8f in Japanese EUC.
+    of: Vec<u16>
+    // Two characters that have one code.
+    pairs: Vec<(u32, u16)> = []
+}
+
+/// Notes where the characters of `grid` are, unless an earlier place is known. `mask` has the bits of
+/// the code to keep.
+priv fn note_codes(mut codes: Codes, grid: Vec<u32>, mask: u16) {
+    for i in 0..grid.len() {
+        let c = grid[i]
+        if c == 0 || c == BOTH_WRONG { continue }
+        let code = (i + 0x8000).to_u16() & mask
+        if c > 0x10ffff {
+            codes.pairs.push((c, code))
+        } else {
+            let k = code_place(c)
+            if codes.of[k] == 0 { codes.of[k] = code }
+        }
+    }
+}
+
+/// Where a character is in `Codes.of`. No charset here has one outside the two planes.
+@inline
+priv fn code_place(c: u32) -> u64 { if c < 0x10000 { c.to_u64() } else { 0x10000 + (c & 0xffff).to_u64() } }
+
+/// How the charset or set `id` writes characters.
+priv fn reverse(id: u8) -> Codes {
+    let codes = Codes { of: Vec.filled(0x20000, 0) }
+    note_codes(mut codes, grid_of(id), if id >= IN_0208 { 0x7f7f } else { 0xffff })
+    if id == EUC_JIS_2004 { note_codes(mut codes, grid_of(IN_2004_2), 0xff7f) }
+    if id == EUC_JISX0213 { note_codes(mut codes, grid_of(IN_2000_2), 0xff7f) }
+    if is_euc_jp(id) { note_codes(mut codes, grid_after_8f(id), 0xff7f) }
+    let k = (id - GB2312).to_u64()
+    for i in UNLIKE_AT[k]..UNLIKE_AT[k + 1] { codes.of[UNLIKE_KEYS[i].to_u64()] = UNLIKE_CODES[i] }
+    codes
+}
+
+/// The code for the character at `i` and the one after it together, or 0, and where the text goes on.
+priv fn code_at(codes: Codes, d: [u8], i: u64) -> (u16, u64) {
+    let c = char_at(d, i)
+    let end = i + scalar_len(d[i])
+    let code = pair_code(codes, d, c, end)
+    if code != 0 { return (code, end + scalar_len(d[end])) }
+    (single_code(codes, c), end)
+}
+
+/// The code for `c` alone, or 0.
+@inline
+priv fn single_code(codes: Codes, c: u32) -> u16 { if c < 0x10000 || (c >= 0x20000 && c < 0x30000) { codes.of[code_place(c)] } else { 0 } }
+
+/// The code for `c` with the character at `i`, or 0.
+priv fn pair_code(codes: Codes, d: [u8], c: u32, i: u64) -> u16 {
+    if codes.pairs.is_empty() || c >= 0x10000 || i >= d.len() { return 0 }
+    let next = char_at(d, i)
+    if next < 0x80 || next >= 0x10000 { return 0 }
+    for p in codes.pairs {
+        if p.0 == ((c << 16) | next) { return p.1 }
+    }
+    0
+}
+
+/// `encode_with` for the charsets from `GB2312` on.
+priv fn encode_cjk(text: str, id: u8) -> Vec<u8> {
+    if id == HZ { return encode_hz(text) }
+    if !marks_of(id).is_empty() { return encode_iso2022(text, id) }
+    let d: [u8] = text
+    let codes = reverse(id)
+    let plain = keeps_ascii(id)
+    let out = new_sink(d.len())
+    let i: u64 = 0
+    while i < d.len() {
+        if d[i] < 128 && (plain || (d[i] != '\\' && d[i] != '~')) {
+            if plain {
+                i = put_ascii(mut out, d, i, d.len())
+            } else {
+                put_byte(mut out, d[i])
+                i += 1
+            }
+            continue
+        }
+        make_room(mut out, STEP)
+        let (code, end) = code_at(codes, d, i)
+        if code == 0 {
+            put_longer(mut out, char_at(d, i), id)
+        } else if code < 0x100 {
+            put_byte(mut out, code.to_u8())
+        } else if is_euc_jp(id) && code & 0x80 == 0 {
+            put_byte(mut out, 0x8f)
+            put_code(mut out, code | 0x80)
+        } else {
+            put_code(mut out, code)
+        }
+        i = end
+    }
+    finish_bytes(move out)
+}
+
+/// Adds two bytes, where there is room for a step.
+@inline
+priv fn put_code(mut out: Sink, code: u16) { put_packed(mut out, (code >> 8).to_u32() | ((code & 255).to_u32() << 8), 2) }
+
+/// Adds a character that has no code of two bytes: in more of them, or as a reference.
+priv fn put_longer(mut out: Sink, c: u32, id: u8) {
+    if id == EUC_KR && c >= 0xac00 && c <= 0xd7a3 {
+        let n = (c - 0xac00).to_u64()
+        for b in [0xd4u8, LEADING[n / 588], 0xbf + (n / 28 % 21).to_u8(), TRAILING[n % 28]] {
+            put_byte(mut out, 0xa4)
+            put_byte(mut out, b)
+        }
+        return
+    }
+    if id == GB18030 {
+        let n = c.to_u64() - 0x80
+        let covered = true
+        if c >= 0x10000 {
+            n = c.to_u64() - 0x10000 + GB_18030_HIGH
+        } else {
+            let k = run_before(GB_18030_STARTS, c.to_u64())
+            n = GB_18030_BASES[k].to_u64() + c.to_u64() - GB_18030_STARTS[k].to_u64()
+            covered = n < (if k + 1 < GB_18030_BASES.len() { GB_18030_BASES[k + 1].to_u64() } else { GB_18030_COUNT })
+        }
+        if covered {
+            put_byte(mut out, 0x81 + (n / 12600).to_u8())
+            put_byte(mut out, '0' + (n / 1260 % 10).to_u8())
+            put_byte(mut out, 0x81 + (n / 10 % 126).to_u8())
+            put_byte(mut out, '0' + (n % 10).to_u8())
+            return
+        }
+    }
+    put_reference(mut out, c)
+}
+
+priv fn encode_hz(text: str) -> Vec<u8> {
+    let d: [u8] = text
+    let codes = reverse(IN_GB)
+    let out = new_sink(d.len())
+    let chinese = false
+    let i: u64 = 0
+    while i < d.len() {
+        make_room(mut out, STEP)
+        let code: u16 = 0
+        let end = i + 1
+        if d[i] >= 128 {
+            let (found, to) = code_at(codes, d, i)
+            code = found
+            end = to
+        }
+        if (code != 0) != chinese {
+            put_str(mut out, if chinese { "~}" } else { "~{" })
+            chinese = !chinese
+        }
+        make_room(mut out, STEP)
+        if code != 0 {
+            put_code(mut out, code)
+        } else if d[i] >= 128 {
+            put_reference(mut out, char_at(d, i))
+        } else {
+            put_byte(mut out, d[i])
+            if d[i] == '~' { put_byte(mut out, '~') }
+        }
+        i = end
+    }
+    if chinese { put_str(mut out, "~}") }
+    finish_bytes(move out)
+}
+
+priv fn encode_iso2022(text: str, id: u8) -> Vec<u8> {
+    let d: [u8] = text
+    // The sets that text can be written in. The others are only for reading.
+    let marks = [m for m in marks_of(id) if m != 0xc0 && m != 'A' && m != 'F']
+    let sets: Vec<Codes> = []
+    let korean = id == ISO2022_KR
+    let out = new_sink(d.len())
+    // The set the text is in, and for Korean the one that a shift goes to, and whether it has.
+    let mark: u8 = 'B'
+    let other: u8 = 'B'
+    let shifted = false
+    let i: u64 = 0
+    while i < d.len() {
+        make_room(mut out, STEP)
+        let code: u16 = 0
+        let wanted: u8 = 'B'
+        let end = i + scalar_len(d[i])
+        if d[i] >= 128 {
+            let c = char_at(d, i)
+            // Two characters with one code come before one alone in an earlier set.
+            if id == ISO2022_JP_2004 || id == ISO2022_JP_3 {
+                add_codes(mut sets, marks, 1, id)
+                code = pair_code(sets[1], d, c, end)
+                if code != 0 {
+                    wanted = marks[1]
+                    end += scalar_len(d[end])
+                }
+            }
+            for k in 0..marks.len() {
+                if code != 0 { break }
+                if marks[k] == 'J' {
+                    code = if c == 0xa5 { 0x5c } else if c == 0x203e { 0x7e } else { 0 }
+                } else if marks[k] == 'I' {
+                    code = if c >= 0xff61 && c <= 0xff9f { (c - 0xff40).to_u16() } else { 0 }
+                } else {
+                    add_codes(mut sets, marks, k, id)
+                    code = single_code(sets[k], c)
+                }
+                if code != 0 { wanted = marks[k] }
+            }
+        }
+        if korean {
+            if (code != 0) != shifted {
+                if code != 0 && other == 'B' {
+                    put_str(mut out, "\u{1b}$)C")
+                    other = wanted
+                }
+                make_room(mut out, STEP)
+                put_byte(mut out, if shifted { SHIFT_IN } else { SHIFT_OUT })
+                shifted = !shifted
+            }
+        } else if wanted != mark {
+            put_mark(mut out, wanted)
+            mark = wanted
+        }
+        make_room(mut out, STEP)
+        if code >= 0x100 {
+            put_code(mut out, code)
+        } else if code != 0 {
+            put_byte(mut out, code.to_u8())
+        } else if d[i] < 128 {
+            put_byte(mut out, d[i])
+        } else {
+            put_reference(mut out, char_at(d, i))
+        }
+        i = end
+    }
+    if shifted { put_byte(mut out, SHIFT_IN) }
+    if mark != 'B' { put_mark(mut out, 'B') }
+    finish_bytes(move out)
+}
+
+/// Adds to `sets`, unless they are there, how each of `marks` up to `k` writes characters.
+priv fn add_codes(mut sets: Vec<Codes>, marks: Vec<u8>, k: u64, id: u8) {
+    while sets.len() <= k {
+        let mark = marks[sets.len()]
+        sets.push(if mark < 0x80 { Codes { of: [] } } else { reverse(set_of(mark, id)) })
+    }
+}
+
+/// Adds the escape that chooses a set.
+priv fn put_mark(mut out: Sink, mark: u8) {
+    make_room(mut out, STEP)
+    put_byte(mut out, ESCAPE)
+    if mark >= 0x80 { put_byte(mut out, '$') }
+    if mark != 0xc2 { put_byte(mut out, '(') }
+    put_byte(mut out, mark & 127)
+}

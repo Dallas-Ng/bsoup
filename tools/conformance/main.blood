@@ -91,6 +91,7 @@ priv fn from_bytes(c: Case) -> str {
     let options = bsoup.ByteOptions {
         from_encoding: if c.args[0].is_empty() { .None } else { .Some(c.args[0].clone()) },
         exclude: if c.args[1].is_empty() { [] } else { [c.args[1].clone()] },
+        smart_quotes_to: smart_quotes(c.args[2]),
     }
     try {
         let s = bsoup.Soup.from_bytes(std.text.from_hex(c.markup) ?? [], move options)?
@@ -98,6 +99,15 @@ priv fn from_bytes(c: Case) -> str {
     } catch {
         bsoup.ParseError { .. } => "!rejected"
         bsoup.UnsupportedEncoding { .. } => "!unsupported"
+    }
+}
+
+priv fn smart_quotes(name: str) -> Option<bsoup.SmartQuotes> {
+    match name {
+        "ascii" => .Some(.Ascii)
+        "xml" => .Some(.Xml)
+        "html" => .Some(.Html)
+        _ => .None
     }
 }
 
@@ -121,7 +131,6 @@ priv fn places(all: Vec<bsoup.Node>, found: Vec<bsoup.Node>) -> str {
     out
 }
 
-/// `[selector, start, mode, default namespace]`
 /// A tag printed with the indentation, level and formatter in `args`, and then what is inside it.
 priv fn lines(s: bsoup.Soup, args: Vec<str>) -> str {
     let formatter = match args[2] {
@@ -137,6 +146,7 @@ priv fn lines(s: bsoup.Soup, args: Vec<str>) -> str {
     "${s.decode(n, options)}|${s.decode_contents(n, options)}"
 }
 
+/// `[selector, start, mode, default namespace, custom name, custom selector, ...]`
 priv fn css(s: bsoup.Soup, args: Vec<str>) -> str {
     let all = all_nodes(s)
     let start = all[number(args[1])]
@@ -144,8 +154,14 @@ priv fn css(s: bsoup.Soup, args: Vec<str>) -> str {
     names.insert("html", "http://www.w3.org/1999/xhtml")
     names.insert("other", "urn:other")
     if !args[3].is_empty() { names.insert("", args[3].clone()) }
+    let custom: Vec<(str, str)> = []
+    let i: u64 = 4
+    while i + 1 < args.len() {
+        custom.push((args[i].clone(), args[i + 1].clone()))
+        i += 2
+    }
     try {
-        let sel = bsoup.Selector.compile_with(args[0], names)?
+        let sel = bsoup.Selector.compile_custom(args[0], names, custom)?
         let found: Vec<bsoup.Node> = match args[2] {
             "select" => sel.select(s, start)
             "filter" => sel.filter(s, start)

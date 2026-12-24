@@ -48,11 +48,11 @@ jobs:
                 # tools/upstream.py checks the tables in it.
                 docs/testing.md) library=true docs=true ;;
                 # Only the docs job reads these. It builds every page of the site and checks its links.
-                README.md | THIRD-PARTY-NOTICES.md | CHANGELOG.md | SECURITY.md) docs=true ;;
-                docs/* | site/www/* | site/docs/* | skills/*) docs=true ;;
+                README.md | CHANGELOG.md | SECURITY.md | pkg/bsoup/*.md) docs=true ;;
+                docs/* | site/www/* | site/docs/*) docs=true ;;
                 tools/check_docs.py | tools/release.py) docs=true ;;
                 # Nothing here reads these.
-                tools/bench/results.json | tools/bench/others/* | LICENSE) ;;
+                tools/bench/results.json | tools/bench/others/* | LICENSE | pkg/bsoup/LICENSE) ;;
                 .github/pull_request_template.md) ;;
                 .github/workflows/ci.yml) library=true docs=true ;;
                 .github/workflows/*) ;;

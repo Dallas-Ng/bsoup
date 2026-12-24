@@ -96,6 +96,7 @@ assert w.text(w.root()) == "caf\u{e9}"
 | --- | --- |
 | `from_encoding` | Tries this encoding first, for example the one the server named |
 | `exclude` | Doesn't try these |
+| `smart_quotes_to` | Turns the curly quotes of Windows-1252 into plain ones: `.Some(.Ascii)` |
 | `parse` | The `ParseOptions` |
 
 | Ask the `Soup` | To learn |
@@ -104,14 +105,26 @@ assert w.text(w.root()) == "caf\u{e9}"
 | `declared_encoding()` | What the markup claimed |
 | `contains_replacement_characters()` | Whether something could not be decoded and became U+FFFD |
 
-### Encodings that can't be read
+### Encodings
 
-UTF-8, UTF-16, UTF-32 and the single-byte encodings that extend ASCII work. Multi-byte East Asian
-encodings, such as Shift JIS or GB2312, fail with `UnsupportedEncoding`. Either decode such a page
-yourself and call `Soup.parse`, or exclude the name to move on to the next guess.
+| Family | Encodings |
+| --- | --- |
+| Unicode | UTF-8, UTF-16, UTF-32 |
+| One byte for each character | Those that extend ASCII, such as Windows-1252 and KOI8-R |
+| Japanese | Shift JIS, EUC-JP, ISO-2022-JP |
+| Chinese | GB2312, GBK, GB 18030, HZ, Big5 |
+| Korean | EUC-KR, CP949, Johab, ISO-2022-KR |
 
 ```blood
-let data = b"<meta charset=shift_jis><p>plain"
+let j = bsoup.Soup.from_bytes(b"<meta charset=shift_jis><p>\x93\xfa\x96{", bsoup.ByteOptions {})?
+assert j.text(j.root()) == "\u{65e5}\u{672c}"
+```
+
+UTF-7 and the encodings of IBM mainframes, such as `cp037`, fail with `UnsupportedEncoding`. Either decode
+such a page yourself and call `Soup.parse`, or exclude the name to move on to the next guess.
+
+```blood
+let data = b"<meta charset=utf-7><p>plain"
 let kind = try {
     let _ = bsoup.Soup.from_bytes(data, bsoup.ByteOptions {})?
     "read"
@@ -119,9 +132,9 @@ let kind = try {
     bsoup.UnsupportedEncoding { name } => name
     bsoup.ParseError { at } => "offset $at"
 }
-assert kind == "shift_jis"
+assert kind == "utf-7"
 
-let anyway = bsoup.Soup.from_bytes(data, bsoup.ByteOptions { exclude: ["shift_jis"] })?
+let anyway = bsoup.Soup.from_bytes(data, bsoup.ByteOptions { exclude: ["utf-7"] })?
 assert anyway.text(anyway.root()) == "plain"
 ```
 
@@ -133,10 +146,16 @@ The second read is only right because this page is plain ASCII.
 `detwingle` repairs UTF-8 that has Windows-1252 characters pasted into it, usually curly quotes. Call it
 before you parse.
 
+`decode_markup_with` takes `ByteOptions`. There, `smart_quotes_to` can also be `.Xml` or `.Html`, which write
+each curly quote as an entity. Parsing would turn those back into the quotes.
+
 ```blood
 let decoded = bsoup.decode_markup(b"<p>caf\xe9", .None, [])?
 assert decoded.encoding == "windows-1252"
 assert !decoded.replaced
+
+let quoted = bsoup.ByteOptions { smart_quotes_to: .Some(.Html) }
+assert bsoup.decode_markup_with(b"\x93hi\x94", move quoted)?.text == "&ldquo;hi&rdquo;"
 
 let mixed = b"caf\xc3\xa9 \x93hi\x94"
 let clean = bsoup.Soup.from_bytes(bsoup.detwingle(mixed), bsoup.ByteOptions {})?

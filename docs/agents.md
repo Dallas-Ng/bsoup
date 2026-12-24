@@ -21,7 +21,7 @@ npx skills add dallas-ng/bsoup
 ```
 
 That takes the latest skill from GitHub. To have the one that matches the version your project uses,
-copy it out of the package. `blood pkg add` keeps the whole repository under `.blood/pkgs`, and
+copy it out of the package. `blood pkg add` keeps the package under `.blood/pkgs`, and
 `blood pkg info bsoup` prints where, on its `cached` line. For Claude Code:
 
 ```sh
@@ -127,7 +127,7 @@ blood test
 | Expecting a browser's tree | `tbody > tr` on a table that never wrote `<tbody>` |
 | Scraping what JavaScript adds | A selector that works in the browser's inspector and nowhere else |
 
-The [skill](../skills/bsoup/SKILL.md) has the longer list of what to write instead.
+The [skill](../pkg/bsoup/skills/bsoup/SKILL.md) has the longer list of what to write instead.
 
 ## Why it matters that bsoup has no capabilities
 

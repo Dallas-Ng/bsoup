@@ -175,12 +175,12 @@ priv fn part(item: Item) -> str {
     out
 }
 
-/// The page of the files `source` names, each as `css/match` for src/css/match.blood.
+/// The page of the files `source` names, each as `css/match` for pkg/bsoup/src/css/match.blood.
 pub fn reference(title: str, summary: str, source: Vec<str>) -> Reference
     needs { std.sys.Fs }
     fails { Stop, std.sys.IoError, std.Malformed, regex.Refused }
 {
-    let files = ["src/$s.blood" for s in source]
+    let files = ["pkg/bsoup/src/$s.blood" for s in source]
     let links = std.text.join(["[$f](../$f)" for f in files], ", ")
     // The groups in the order they are first seen, what each type says, and what is in each group.
     let order: Vec<str> = []

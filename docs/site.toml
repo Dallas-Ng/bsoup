@@ -7,7 +7,7 @@
 #   "NAME"                                      docs/NAME.md, at /docs/NAME/
 #   { page = "NAME", file = "PATH" }            another Markdown file of the repository. It may have a
 #                                               title and a summary, in place of its own
-#   { page = "NAME", title, summary, source }   signatures and comments, taken from these files in src/
+#   { page = "NAME", title, summary, source }   signatures and comments, taken from these files in pkg/bsoup/src/
 
 [[group]]
 title = "Start"
@@ -35,7 +35,7 @@ title = "Agents"
 pages = [
     "agents",
     "pages-for-models",
-    { page = "skill", file = "skills/bsoup/SKILL.md", title = "The skill", summary = "The page that a coding agent reads: the API, common mistakes and surprises. Read this first." },
+    { page = "skill", file = "pkg/bsoup/skills/bsoup/SKILL.md", title = "The skill", summary = "The page that a coding agent reads: the API, common mistakes and surprises. Read this first." },
 ]
 
 [[group]]

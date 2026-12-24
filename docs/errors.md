@@ -6,8 +6,8 @@ Each error that bsoup raises, which calls raise it, and how to pass it on or han
 | Error | From | When | It has |
 | --- | --- | --- | --- |
 | `bsoup.ParseError` | `parse`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, or over 1 GB | `at` |
-| `bsoup.UnsupportedEncoding` | `from_bytes`, `decode_markup`, `encode` | An encoding that bsoup can't read or write | `name` |
-| `bsoup.SelectorError` | `query*`, `select`, `select_one`, `Selector.compile`, `compile_with` | A bad selector | `at`, `reason` |
+| `bsoup.UnsupportedEncoding` | `from_bytes`, `decode_markup*`, `encode` | An encoding that bsoup can't read or write, such as UTF-7 | `name` |
+| `bsoup.SelectorError` | `query*`, `select`, `select_one`, `Selector.compile*` | A bad selector | `at`, `reason` |
 | `bsoup.EditError` | `append`, `insert`, `wrap` and the like | An edit that can't work | A variant |
 | `regex.Refused` | `Rule.regex` | A pattern that can't be compiled | |
 
@@ -62,19 +62,19 @@ assert at == 2
 
 ## UnsupportedEncoding
 
-Raised for an encoding that Python can read and bsoup can't, such as Shift JIS. See
-[Encodings that can't be read](parsing.md#encodings-that-cant-be-read), and
+Raised for an encoding that Python can read and bsoup can't, such as UTF-7. See
+[Encodings](parsing.md#encodings), and
 [examples/bytes.blood](../examples/bytes.blood).
 
 ```blood
 let e = bsoup.Soup.parse("<p>x</p>")?
 let name = try {
-    let _ = e.encode(e.root(), "shift_jis", bsoup.DecodeOptions {})?
+    let _ = e.encode(e.root(), "utf-7", bsoup.DecodeOptions {})?
     ""
 } catch {
     bsoup.UnsupportedEncoding { name } => name
 }
-assert name == "shift_jis"
+assert name == "utf-7"
 ```
 
 ## SelectorError

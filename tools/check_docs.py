@@ -23,7 +23,7 @@ SITE = "site/www/index.html"
 DOCS = [
     page for page in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").glob("*.md"))
     if page != FETCHING and "```blood\n" in (ROOT / page).read_text()
-] + ["skills/bsoup/SKILL.md"]
+] + ["pkg/bsoup/skills/bsoup/SKILL.md"]
 
 
 # A new project takes the default Blood of the machine. These should have the one bsoup is made with.
@@ -59,7 +59,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         blood("new", "app", cwd=d)
         app = Path(d) / "app"
-        blood("pkg", "add", ROOT.as_uri(), "--rev", commit, "--name", "bsoup", cwd=app)
+        blood("pkg", "add", ROOT.as_uri(), "--rev", commit, "--path", "pkg/bsoup", "--name", "bsoup", cwd=app)
         for old in app.rglob("*.blood"):
             if old.name != "package.blood" and ".blood" not in old.relative_to(app).parts:
                 old.unlink()

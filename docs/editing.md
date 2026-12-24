@@ -153,5 +153,15 @@ assert outcome == "destroyed"
 
 `leek` was decomposed above. [Errors](errors.md#editerror) lists the variants.
 
-A document keeps the text that edits replace until the document itself goes, so one that is edited for a
-very long time grows.
+## Edit for a long time
+
+A `Soup` keeps what edits take out, because you may still hold a `Node` for it. So a document that a
+program goes on editing keeps growing. Copy it to a new one now and then, and let the old one go. The
+nodes of the old one mean nothing in the new one.
+
+```blood
+let fresh = bsoup.Soup.new()
+let kept = fresh.adopt(s, s.root())
+fresh.append(fresh.root(), kept)?
+assert fresh.to_html(fresh.root()) == s.to_html(s.root())
+```

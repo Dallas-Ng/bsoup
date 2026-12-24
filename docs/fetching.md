@@ -1,14 +1,49 @@
 # Reading a page from the web
 
-bsoup has no capabilities, so it can't download anything. Blood's `http` package can. The program here
-downloads a page and prints its title and links. For a whole project to copy, which prints a table, see
-[examples/scrape](../examples/scrape).
+bsoup has no capabilities, so it can't download anything. Something else gets the page, and bsoup reads
+it.
+
+## Pick a way to fetch
+
+| If you | Use |
+| --- | --- |
+| Want one Blood program that does it all | [Blood's `http` package](#fetch-with-http). It has time and size limits, and you can test without the network |
+| Send a password or token, or have a script already | [`curl`](#fetch-with-another-program), and give bsoup the file |
+| Need what JavaScript adds to the page | [A browser](#fetch-with-another-program), which runs the page and saves the result |
+
+[burl](https://github.com/maria-rcks/burl) is a `curl` for everyday downloads, written in Blood. It calls
+itself early work, so try it beside `curl` before you rely on it.
+
+## Fetch with another program
+
+Save the page with `curl`:
+
+```sh
+curl --fail --location --max-time 15 --output page.html https://example.com/
+```
+
+If JavaScript builds the page, let Chrome run it first. The command may have another name on your
+machine, such as `chromium`:
+
+```sh
+google-chrome --headless --dump-dom https://example.com/ > page.html
+```
+
+Then give bsoup the bytes of the file, since a page may be in any encoding:
+`bsoup.Soup.from_bytes(std.sys.Fs.read("page.html")?, bsoup.ByteOptions {})?`.
+[examples/select.blood](../examples/select.blood) is a whole program that does this. It needs no network
+capability.
+
+## Fetch with `http`
+
+The program here downloads a page and prints its title and links. For a whole project to copy, which
+prints a table, see [examples/scrape](../examples/scrape).
 
 > [!WARNING]
 > Blood's TLS is early and hasn't been audited. Don't send passwords or tokens with it. For anything
-> that matters, download the page with a tool you trust, such as `curl`, and give bsoup the bytes.
+> that matters, use `curl`.
 
-## Allow the network
+### Allow the network
 
 `http` needs more than most packages, and Blood makes you say so. Put this in `package.blood`, below
 the bsoup line that `blood pkg add` wrote, then run `blood pkg lock`:
@@ -24,7 +59,7 @@ the bsoup line that `blood pkg add` wrote, then run `blood pkg lock`:
     ]
 ```
 
-## Read the page
+### Read the page
 
 ```blood
 namespace app

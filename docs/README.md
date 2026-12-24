@@ -41,7 +41,8 @@ Neither `<li>` was closed, and the page still reads.
 ## What it isn't
 
 - **It doesn't fetch pages.** It has no capabilities, so it can't use the network or read a file. You
-  get the page, and give bsoup the text or the bytes.
+  get the page, and give bsoup the text or the bytes. Blood's `http` package, `curl` or a browser can
+  get it: [pick a way to fetch](fetching.md#pick-a-way-to-fetch).
 - **It doesn't run JavaScript.** A page that builds itself in the browser is mostly empty to bsoup.
 - **It isn't a sanitiser.** Removing `<script>` doesn't make HTML safe to show. See
   [Security](../SECURITY.md).

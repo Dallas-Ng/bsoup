@@ -27,7 +27,7 @@ def well_formed(markup):
     # After an error in a namespace lxml no longer looks for all the others, so there are none here.
     parser = etree.XMLParser()
     try:
-        etree.fromstring(markup.replace("xmlns", "ns").replace(":", "_").encode(), parser)
+        etree.fromstring(markup.replace("xmlns", "ns").replace(":", "Ω").encode(), parser)
     except etree.XMLSyntaxError:
         pass
     # An entity may be declared in a file that lxml doesn't load, and then it leaves out what stands for it.

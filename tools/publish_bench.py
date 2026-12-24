@@ -154,7 +154,7 @@ def against(theirs, ours, more, less):
 
 
 def chart(figures, spans, unit, more, less):
-    """A bar for each library, best first, with a band from its lowest attempt to its highest."""
+    """A bar for each library, best first, with a faint end that goes on to its highest attempt."""
     most = max(figures.values())
     scale = 1 if unit == "MB" else 1e6
     rows = ""
@@ -163,11 +163,11 @@ def chart(figures, spans, unit, more, less):
         kind = {"bsoup": " us", "html.parser": " them"}.get(e, "")
         words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
         value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
-        least, average, top = spans[e]
+        top = spans[e][2]
         low, mean, high = (fine(n / scale) for n in spans[e])
         span = f"<strong>{mean}</strong> every time" if low == high else f"min <strong>{low}</strong> avg <strong>{mean}</strong> max <strong>{high}</strong>"
         rows += (f'          <li class="lib{kind}"><span class="who">{linked(name)} <i>{linked(language)}</i></span>'
-                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f};--low:{least / most:.4f};--high:{top / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b><small>{span}</small></span><span class="than">{words}</span></li>\n')
+                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f};--high:{top / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b><small>{span}</small></span><span class="than">{words}</span></li>\n')
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
@@ -188,7 +188,7 @@ def page(real):
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
-      <p>Each bar is the median of {len(real['ns']['bsoup'])} runs. The white band on it goes from the fastest attempt to the slowest.</p>
+      <p>Each bar is the median of {len(real['ns']['bsoup'])} runs. Its faint end goes on to the slowest attempt.</p>
       <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>

@@ -66,8 +66,8 @@ To preview it, from the root of the repository:
 blood run site.preview.main
 ```
 
-Open <http://localhost:8000/docs/>. When you change a page, reload it. If a link is broken, the page says
-which. For another port, add `-- 8001`.
+Open <http://localhost:8000/docs/>. When you save a source, open pages reload by themselves. If
+a link is broken, they say which. After a change to `tools/site/`, start it again. For another port, add `-- 8001`.
 
 `tools/site/` builds it. The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, and the
 preview leaves that part out. To build the whole site, run `blood run site.main`, which needs `wasm-ld`:

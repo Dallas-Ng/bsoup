@@ -1,14 +1,35 @@
-/// Serves the site while you write: `blood run site.preview.main`, or `-- 8001` for another port. A page that
-/// you reload is built again if something changed. Only this machine can reach it.
+/// Serves the site while you write: `blood run site.preview.main`, or `-- 8001` for another port. When
+/// a source changes, the site is built again and the pages that are open reload. Only this machine can
+/// reach it.
 namespace site.preview
 
 priv const LISTENER: u64 = 0xffff_ffff
 /// A request longer than this isn't from a browser that reads a page.
 priv const LONGEST: u64 = 65536
 
-/// How many files the site is built from, and when the last one changed.
-@derive(Copy, Eq)
-priv struct Sources { priv files: u64, priv latest: i64 }
+/// Reloads the page once the site isn't the one it came from. It asks again and again, since a browser
+/// keeps six connections to one host, and pages that each held one would leave none for the next.
+priv const RELOAD: str = """
+const mine = new URL(document.currentScript.src).search.slice(1)
+const check = async () => {
+  if (!document.hidden) {
+    const now = await fetch('/_version').then(answer => answer.text()).catch(() => mine)
+    if (now !== mine) return location.reload()
+  }
+  setTimeout(check, 400)
+}
+check()
+"""
+
+/// What was last built.
+priv struct Built {
+    /// The path of each source, and when it changed.
+    priv sources: str = ""
+    /// What stopped the build, or empty.
+    priv problem: str = ""
+    /// Another name for each state of the sources.
+    priv version: str = ""
+}
 
 /// The answer to a request.
 pub struct Answer {
@@ -34,18 +55,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, 
     } catch {
         site.Stop { message } => site.complain(message)
         std.sys.IoError { path, kind } => site.complain("$path: $kind")
+        std.Malformed { at } => site.complain("a page isn't valid UTF-8, at byte $at")
     }
 }
 
-priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } fails { site.Stop, std.sys.IoError } {
+priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio } fails { site.Stop, std.sys.IoError, std.Malformed } {
     let listener = try {
         std.os.into_raw(std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), std.sys.ListenOptions {})?)
     } catch {
         std.sys.IoError { kind, .. } => fail site.Stop { message: "can't use port $port: $kind. To use another: blood run site.preview.main -- 8001" }
     }
-    let built = Sources { files: 0, latest: 0 }
-    let problem = ""
-    refresh(mut built, mut problem)?
+    let built = Built {}
+    refresh(mut built)?
     site.say("http://localhost:$port/docs/ (Ctrl C stops it)")?
 
     // A browser opens connections before it needs them, so none may hold up the others.
@@ -70,9 +91,9 @@ priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, st
             }
             if has_ended(request) {
                 let path = target(std.bytes.to_str(request.view_of()) ?? "")
-                // Only a page is worth the wait: what it loads was built with it.
-                if std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built, mut problem)? }
-                let _ = send(client, if problem.is_empty() { answer(site.OUT, path)? } else { broken(problem) })
+                // Only a page is worth the look: what it loads was built with it.
+                if path == "/_version" || std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built)? }
+                let _ = send(client, reply(built, path)?)
             }
             std.sys.Poll.deregister(mut poll, client) ?? ()
             std.sys.Net.close_quiet(std.os.from_raw(client))
@@ -80,29 +101,52 @@ priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, st
     }
 }
 
-/// Builds the site again if a source changed. `problem` is then what stopped it, or empty.
-priv fn refresh(mut built: Sources, mut problem: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let now = Sources { files: 0, latest: 0 }
+priv fn reply(built: Built, path: str) -> Answer needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if path == "/_reload.js" { return Answer { status: "200 OK", kind: kind_of(path), body: std.bytes.of_str(RELOAD) } }
+    if path == "/_version" { return Answer { status: "200 OK", kind: "text/plain", body: std.bytes.of_str(built.version) } }
+    let a = if built.problem.is_empty() { answer(site.OUT, path)? } else { broken(built.problem) }
+    if std.text.starts_with(a.kind, "text/html") { a.body = std.bytes.of_str(reloading(std.bytes.to_str(a.body)?, built.version)) }
+    a
+}
+
+/// A page with the script that reloads it.
+pub fn reloading(page: str, version: str) -> str {
+    std.text.replace(page, "</head>", "<script src=\"/_reload.js?$version\"></script>\n</head>")
+}
+
+/// Builds the site again if a source changed.
+priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let now = ""
     for folder in ["docs", "site", "skills", "src"] { look(folder, mut now)? }
     for file in ["CHANGELOG.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md"] { note(file, mut now)? }
-    if now == built { return }
-    built = now
-    problem = try {
+    if now == built.sources { return }
+    let digest = std.crypto.sha256(now)
+    built.version = ""
+    std.enc.push_hex_in(mut built.version, digest, 8, .Lower)
+    built.sources = now
+    built.problem = try {
         site.docs()?
         ""
     } catch {
         site.Stop { message } => message
     }
-    if !problem.is_empty() { std.sys.Stdio.eprintln(problem) }
+    if !built.problem.is_empty() { std.sys.Stdio.eprintln(built.problem) }
 }
 
-priv fn note(path: str, mut found: Sources) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
-    found.files += 1
-    found.latest = std.num.max(found.latest, std.sys.Fs.stat(path)?.modified.ns)
+/// Adds a source. One that has just gone is left out: an editor that saves makes files for a moment.
+priv fn note(path: str, mut found: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let changed = try {
+        std.sys.Fs.stat(path)?.modified.ns
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return
+        e => fail e
+    }
+    found.push("$path $changed\n")
 }
 
-priv fn look(folder: str, mut found: Sources) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn look(folder: str, mut found: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
     for e in std.sys.Fs.list(folder)? {
+        if std.text.starts_with(e.name, ".") || std.text.ends_with(e.name, "~") { continue }
         let path = "$folder/${e.name}"
         if e.kind is .Dir { look(path, mut found)? } else { note(path, mut found)? }
     }
@@ -179,7 +223,8 @@ pub fn answer(folder: str, path: str) -> Answer needs { std.sys.Fs } fails { std
 }
 
 priv fn broken(problem: str) -> Answer {
-    Answer { status: "500 Internal Server Error", kind: "text/plain; charset=utf-8", body: std.bytes.of_str(problem) }
+    let page = "<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Not built</title><meta name=\"color-scheme\" content=\"dark\"></head><body><pre>${site.escape(problem, false)}</pre></body></html>"
+    Answer { status: "500 Internal Server Error", kind: "text/html; charset=utf-8", body: std.bytes.of_str(page) }
 }
 
 priv fn kind_of(file: str) -> str {

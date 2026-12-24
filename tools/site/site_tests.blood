@@ -137,3 +137,7 @@ test "a preview answers with the files of its folder and no others" {
         }
     }
 }
+
+test "a previewed page gets the script that reloads it" {
+    assert site.preview.reloading("<head></head><p>x", "1") == "<head><script src=\"/_reload.js?1\"></script>\n</head><p>x"
+}

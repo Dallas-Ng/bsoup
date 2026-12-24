@@ -24,13 +24,13 @@ h1, h2, h3, h4, p, pre, ul, ol { margin: 0 }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
 .bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 20px; height: var(--bar); padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); background: var(--ground); border-bottom: 1px solid var(--line); line-height: 1.3 }
-.brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; font: 500 20px/1 var(--mono); letter-spacing: -.03em }
+.brand { display: flex; align-items: baseline; gap: 10px; font: 500 20px/1 var(--mono); letter-spacing: -.03em }
 .brand a { text-decoration: none; padding: 10px 0 } .name { color: var(--ink) } .section { color: var(--soft) } .section:hover { color: var(--ink) }
-.bar > a { white-space: nowrap; text-decoration: none; font-weight: 550; font-size: 15px; color: var(--ink); padding: 8px 0 }
+.bar > a { white-space: nowrap; text-decoration: none; font-weight: 550; font-size: 15px; color: var(--ink); padding: 8px 0 } .bar > .agents { margin: 0 auto 0 8px; color: var(--soft); transition: color .15s }
 .open-search, .star, .open-menu, .close { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: none; transition: background .15s, border-color .15s, transform .16s var(--out) }
 .open-search { width: 232px; color: var(--soft); font-size: 15px } .open-search kbd { margin-left: auto; font-size: 12px; white-space: nowrap }
 .bar svg { fill: none; stroke: currentColor; stroke-width: 1.5; flex: none }
-.bar .star { border-color: var(--edge); font-weight: 600; padding: 0 14px } .star path { stroke-linejoin: round; transition: fill .15s, stroke .15s }
+.bar .star { font-weight: 600; padding: 0 14px } .star path { stroke-linejoin: round; transition: fill .15s, stroke .15s }
 .open-search:active, .star:active, .close:active, .open-menu:active { transform: scale(.97) }
 .open-menu { display: none; width: 44px; min-height: 44px; padding: 0; justify-content: center; border: 0; margin-left: -10px }
 
@@ -156,9 +156,9 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 .menu-more { padding: 4px 22px 32px } .menu-more a { display: inline-block; padding: 10px 0 }
 
 @media (hover: hover) {
-  .open-search:hover, .close:hover, .open-menu:hover { background: var(--raised); color: var(--ink) } .open-search:hover { border-color: var(--edge) }
+  .open-search:hover, .close:hover, .open-menu:hover { background: var(--raised); color: var(--ink) } :is(.open-search, .star):hover { border-color: var(--edge) }
   .star:hover { background: var(--raised) } .star:hover path { fill: var(--mark); stroke: var(--mark) }
-  .bar > .agents:hover, footer a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
+  .bar > .agents:hover { color: var(--ink) } footer a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
   .open-contents:hover { background: var(--line) }
   .side a:hover, :is(#Menu, #Contents) li a:hover, .toc-inline a:hover { color: var(--ink) }
   .page-tools > :hover, .code-tools button:hover { background: var(--raised); color: var(--ink) } .code-tools button:hover { background: var(--line) }
@@ -171,7 +171,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side"; padding: 0 16px }
   .js .side { display: none } .open-menu { display: flex }
   .side { position: static; max-height: none; border-top: 1px solid var(--line) }
-  .bar { gap: 8px; padding-inline: 16px } .bar .agents { display: none }
+  .bar { gap: 8px; padding-inline: 16px } .bar .agents { display: none } .bar .brand { margin-right: auto }
   .open-search { width: 44px; min-height: 44px; padding: 0; justify-content: center } .open-search span, .open-search kbd { display: none }
   .bar .star { min-height: 44px }
   main { padding-top: 28px }

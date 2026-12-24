@@ -1,6 +1,6 @@
 ---
 name: bsoup
-description: Use this whenever Blood code has to deal with HTML - scraping a web page, pulling links, prices, tables or text out of markup, finding tags with CSS selectors, cleaning up or rewriting broken HTML, or porting Python that imports `bs4` or BeautifulSoup. Also use it when a project depends on `bsoup`, or before writing an HTML parser or regular expressions for HTML by hand. Not for downloading pages or running their JavaScript.
+description: Use when Blood code needs to scrape, search, edit or clean up HTML, or when porting Python that uses BeautifulSoup (`bs4`).
 ---
 
 # bsoup

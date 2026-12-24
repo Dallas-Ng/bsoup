@@ -1,39 +1,24 @@
 # Benchmarks
 
-If you move a program from Beautiful Soup to bsoup, keep the same calls and get the same answers, how
-much less time does it take? That is what this measures.
+How much time does a program save by moving from Beautiful Soup to bsoup, with the same calls and the same
+answers? That is what this measures.
 
-Popular HTML libraries in other languages are timed too. Most of them do a different job, so read that
-as a guide to scale, not as a race.
+Popular HTML libraries in other languages are timed too. Most of them do a different job, so read those
+figures as a guide to scale, not as a race.
 
 - [Results](#results)
 - [What each step does](#what-each-step-does)
-- [How it is kept fair](#how-it-is-kept-fair)
 - [What it doesn't show](#what-it-doesnt-show)
+- [How it is kept fair](#how-it-is-kept-fair)
+- [Every attempt](#every-attempt)
+- [What it ran on](#what-it-ran-on)
 - [Run it](#run-it)
 
 ## Results
 
 <!-- figures: written by tools/publish_bench.py -->
-| | |
-| --- | --- |
-| Machine | A laptop, left alone for the run. A run on a server is to replace these. |
-| bsoup | 35add73 |
-| Blood | blood 0.0.19 (#54f5e63e, store vintage #c0ae8ad1) |
-| Python | 3.12.5, Clang 13.0.0 (clang-1300.0.29.30) |
-| beautifulsoup4 | 4.15.0 |
-| soupsieve | 4.1.6 |
-| lxml | 6.2.1 |
-| cssselect | 1.6.0 |
-| selectolax | 1.0.2 |
-| scraper | 0.29.0, rustc 1.99.1 (58cf8f9c3 2026-10-13) |
-| goquery | 1.14.0, go version go1.27.5 darwin/arm64 |
-| jsoup | 1.24.1, openjdk 27.0.1.1 2026-11-17 |
-| cheerio | 1.2.0, Node v26.7.0 |
-| Runs of each library | 10 |
-| Python's garbage collector | on |
-
-Everything below is in milliseconds. `*`: another answer than Beautiful Soup's, from another tree or other rules for text.
+Milliseconds, the median of 10 runs. Lower is better. `*` marks a different answer from Beautiful Soup's,
+because the library builds another tree or has other rules for text.
 
 ### Wikipedia's article on World War II, 2.1 MB and 32,698 nodes
 
@@ -49,7 +34,7 @@ Everything below is in milliseconds. `*`: another answer than Beautiful Soup's, 
 | `prettify` | 0.97 | 107 | 107* | 110x faster |
 | Memory to parse it, MB | 9 | 66 | 69 | 7.2x less |
 
-Against other libraries:
+Every library, on the steps they share:
 
 | Library | Written in | `parse` | `find_all` | `select` | `links` | `text` | `print` | Memory, MB | Largest spread |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -64,12 +49,120 @@ Against other libraries:
 | cheerio (parse5) | JavaScript | 55.5* | 1.7 | 1.9 | 3.6* | 1.9* | 9.3* | 198 | 9% |
 | cheerio (htmlparser2) | JavaScript | 21.4 | 1.5 | 1.8 | 3.3* | 1.4* | 11.4* | 112 | 6% |
 
-#### Every attempt
+### The generated page, 50.0 MB and 2,572,001 nodes
+
+| Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
+| --- | ---: | ---: | ---: | ---: |
+| `parse` | 66.8 | 180,325 | 9,091* | 2,700x faster |
+| `find_all` | 0.051 | 160 | 157 | 3,121x faster |
+| `find_regex` | 5.6 | 477 | 474 | 85x faster |
+| `select` | 3.6 | 822 | 824 | 227x faster |
+| `select_hard` | 0.90 | 919 | 698 | 1,017x faster |
+| `links` | 8.0 | 604 | 596* | 75x faster |
+| `cards` | 8.1 | 988 | 952* | 121x faster |
+| `tables` | 13.6 | 1,148 | 1,146* | 84x faster |
+| `comments` | 21.3 | 1,671 | 1,702 | 78x faster |
+| `text` | 7.4 | 241 | 238* | 33x faster |
+| `print` | 35.1 | 4,764 | 4,749* | 136x faster |
+| `prettify` | 39.4 | 5,546 | 5,538* | 141x faster |
+| Memory to parse it, MB | 212 | 1,828 | 1,772 | 8.6x less |
+
+> [!IMPORTANT]
+> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
+> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
+> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
+> count instead. On an ordinary page, expect the gain in the first table.
+
+Every library, on the steps they share:
+
+| Library | Written in | `parse` | `find_all` | `select` | `select_hard` | `links` | `text` | `print` | Memory, MB | Largest spread |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 66.8 | 0.051 | 3.6 | 0.90 | 8.0 | 7.4 | 35.1 | 212 | 25% |
+| Beautiful Soup, `html.parser` | Python | 180,325 | 160 | 822 | 919 | 604 | 241 | 4,764 | 1,828 | 2% |
+| Beautiful Soup, `lxml` | Python and C | 9,091* | 157 | 824 | 698 | 596* | 238* | 4,749* | 1,772 | 7% |
+| lxml | C, from Python | 491* | 73.9 | 7,900 | - | 306* | 39.7* | 316* | 727 | 32% |
+| selectolax (lexbor) | C, from Python | 255* | 32.8 | 30.6 | 31.2 | 77.0* | 46.0* | 131* | 853 | 6% |
+| scraper (html5ever) | Rust | 570* | 8.5 | 11.2 | 13.6 | 15.1* | 17.4* | 64.3* | 541 | 6% |
+| goquery | Go | 584* | 17.1 | 36.1 | - | 34.7* | 20.7* | 100* | 514 | 13% |
+| jsoup | Java | 398* | 35.8 | 57.6 | 53.2 | 68.4* | 73.0* | 330* | 688 | 23% |
+| cheerio (parse5) | JavaScript | 1,857* | 215 | 213 | 242 | 294* | 307* | 711* | 1,979 | 17% |
+| cheerio (htmlparser2) | JavaScript | 792* | 118 | 128 | 143 | 184* | 144* | 526* | 950 | 5% |
+<!-- /figures -->
+
+"Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
+A dash means that the library has no call for the step, or doesn't take that selector.
+
+## What each step does
+
+| Step | What is timed |
+| --- | --- |
+| `parse` | Text in memory to a finished tree |
+| `find_all` | Every `<a>` |
+| `find_regex` | Every `<a>` whose `href` matches `^https?://` |
+| `select` | `div p > a[href]:not(.external)` |
+| `select_hard` | `section:has(> h2[id]) p:nth-of-type(2n+1):not(.note, :empty)` |
+| `links` | The address and text of every link |
+| `cards` | The number, name, price and tags of every product that isn't sold out |
+| `tables` | Every data table, as rows of cells |
+| `comments` | Who wrote each comment, how deep it is, and what it says |
+| `text` | All the text |
+| `print` | The tree back to HTML |
+| `prettify` | The tree to indented HTML |
+
+A step that finds nothing on a page is left out of its tables.
+
+## What it doesn't show
+
+- **Not the same trees.** scraper, goquery, jsoup, selectolax and cheerio with parse5 follow the HTML5
+  rules for mending a page, which take longer than the simpler ones of Python's `html.parser` that bsoup
+  follows. Part of its lead in `parse` is that. If you need the tree a browser would build, use one of those.
+- **`find_all` by name is a look-up.** bsoup notes which tags have each name while it parses, so
+  `find_all("a")` copies a list where the others walk the tree. The cost of the notes is in `parse`.
+- **Not the languages.** Python spends its time building an object for every node. This says how much a
+  scraper gains, not how fast Blood or Python is.
+- **Not your whole program.** Downloading a page often takes longer than parsing it in any of these.
+- **One thread, two pages.** Other pages will give other ratios. Try yours.
+- **Not an outsider's view.** The author of bsoup wrote this benchmark. The programs are short so that you
+  can check them: [Blood](../tools/bench/main.blood), [Python](../tools/bench.py) and
+  [the others](../tools/bench/others).
+
+## How it is kept fair
+
+**The work is the same**
+
+- bsoup and Beautiful Soup with `html.parser` have to give the same number of nodes, matches and bytes at
+  every step, and exactly the same text and HTML, or the script stops without printing a figure.
+- One page is real. The other is made to be huge and varied by [a script](../tools/bench_page.py), and is
+  the same every time.
+- Every library is used as its own documentation shows. Python's garbage collector is on, as it is in your
+  program. `--no-gc` turns it off.
+- bsoup is built with `--release --lto full --opt 3`, and the Rust library with its release profile,
+  `lto = true` and one codegen unit.
+
+**The timing is the same**
+
+- Each run is a new process, and the library that goes first changes from run to run.
+- Every library warms up for two seconds on a small page, so Java and JavaScript are timed after their
+  compilers have worked.
+- Each step is repeated until it has taken half a second, up to 25 times.
+- Reading the file, starting the process, freeing the last tree and checking the answer aren't timed.
+  `parse` for Beautiful Soup includes decoding the bytes, which is under 1% of it.
+- Memory is the most that a process used to read the page and parse it once. Java and JavaScript take more
+  than they need while there is plenty.
+
+## Every attempt
+
+The results above are medians, because a few slow attempts, mostly in Java, pull an average up. Here are the
+fastest, average and slowest of all the attempts. [results.json](../tools/bench/results.json) has each one.
+
+<!-- figures: written by tools/publish_bench.py -->
+
+**Wikipedia's article on World War II, 2.1 MB and 32,698 nodes**
 
 ![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-real.svg)
 
 <details>
-<summary>The fastest, average and slowest attempt of every step</summary>
+<summary>The same figures as a table</summary>
 
 | Step | Library | Fastest | Average | Slowest | Attempts |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -142,45 +235,12 @@ Against other libraries:
 
 </details>
 
-### The generated page, 50.0 MB and 2,572,001 nodes
-
-| Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
-| --- | ---: | ---: | ---: | ---: |
-| `parse` | 66.8 | 180,325 | 9,091* | 2,700x faster |
-| `find_all` | 0.051 | 160 | 157 | 3,121x faster |
-| `find_regex` | 5.6 | 477 | 474 | 85x faster |
-| `select` | 3.6 | 822 | 824 | 227x faster |
-| `select_hard` | 0.90 | 919 | 698 | 1,017x faster |
-| `links` | 8.0 | 604 | 596* | 75x faster |
-| `cards` | 8.1 | 988 | 952* | 121x faster |
-| `tables` | 13.6 | 1,148 | 1,146* | 84x faster |
-| `comments` | 21.3 | 1,671 | 1,702 | 78x faster |
-| `text` | 7.4 | 241 | 238* | 33x faster |
-| `print` | 35.1 | 4,764 | 4,749* | 136x faster |
-| `prettify` | 39.4 | 5,546 | 5,538* | 141x faster |
-| Memory to parse it, MB | 212 | 1,828 | 1,772 | 8.6x less |
-
-Against other libraries:
-
-| Library | Written in | `parse` | `find_all` | `select` | `select_hard` | `links` | `text` | `print` | Memory, MB | Largest spread |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| bsoup | Blood | 66.8 | 0.051 | 3.6 | 0.90 | 8.0 | 7.4 | 35.1 | 212 | 25% |
-| Beautiful Soup, `html.parser` | Python | 180,325 | 160 | 822 | 919 | 604 | 241 | 4,764 | 1,828 | 2% |
-| Beautiful Soup, `lxml` | Python and C | 9,091* | 157 | 824 | 698 | 596* | 238* | 4,749* | 1,772 | 7% |
-| lxml | C, from Python | 491* | 73.9 | 7,900 | - | 306* | 39.7* | 316* | 727 | 32% |
-| selectolax (lexbor) | C, from Python | 255* | 32.8 | 30.6 | 31.2 | 77.0* | 46.0* | 131* | 853 | 6% |
-| scraper (html5ever) | Rust | 570* | 8.5 | 11.2 | 13.6 | 15.1* | 17.4* | 64.3* | 541 | 6% |
-| goquery | Go | 584* | 17.1 | 36.1 | - | 34.7* | 20.7* | 100* | 514 | 13% |
-| jsoup | Java | 398* | 35.8 | 57.6 | 53.2 | 68.4* | 73.0* | 330* | 688 | 23% |
-| cheerio (parse5) | JavaScript | 1,857* | 215 | 213 | 242 | 294* | 307* | 711* | 1,979 | 17% |
-| cheerio (htmlparser2) | JavaScript | 792* | 118 | 128 | 143 | 184* | 144* | 526* | 950 | 5% |
-
-#### Every attempt
+**The generated page, 50.0 MB and 2,572,001 nodes**
 
 ![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](images/benchmark-generated.svg)
 
 <details>
-<summary>The fastest, average and slowest attempt of every step</summary>
+<summary>The same figures as a table</summary>
 
 | Step | Library | Fastest | Average | Slowest | Attempts |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -271,83 +331,27 @@ Against other libraries:
 </details>
 <!-- /figures -->
 
-### Don't quote `parse` on the huge page
+## What it ran on
 
-At every closing tag, Beautiful Soup 4.15.0 looks through a list of all the `<br>`, `<img>` and `<input>`
-tags it has met so far (`already_closed_empty_element`). Its time therefore grows with the square of the
-page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a count instead.
-
-That matters if you read pages this big. On an ordinary page, the gain is the one in the first table.
-
-## What each step does
-
-| Step | What is timed |
+<!-- figures: written by tools/publish_bench.py -->
+| | |
 | --- | --- |
-| `parse` | Text in memory to a finished tree |
-| `find_all` | Every `<a>` |
-| `find_regex` | Every `<a>` whose `href` matches `^https?://` |
-| `select` | `div p > a[href]:not(.external)` |
-| `select_hard` | `section:has(> h2[id]) p:nth-of-type(2n+1):not(.note, :empty)` |
-| `links` | The address and text of every link |
-| `cards` | The number, name, price and tags of every product that isn't sold out |
-| `tables` | Every data table, as rows of cells |
-| `comments` | Who wrote each comment, how deep it is, and what it says |
-| `text` | All the text |
-| `print` | The tree back to HTML |
-| `prettify` | The tree to indented HTML |
-
-A step that finds nothing on a page is left out. A dash means that the library has no call for the step,
-or doesn't take that selector.
-
-## How it is kept fair
-
-### The work is the same
-
-- **The answers are checked.** bsoup and Beautiful Soup with `html.parser` have to give the same number of
-  nodes, matches and bytes at every step, and exactly the same text and HTML, or the script stops without
-  printing a figure.
-- **One page is real.** The other is made to be huge and varied by
-  [a script](../tools/bench_page.py) that anyone can read, and is the same every time.
-- **Usual settings.** Every library is used as its own documentation shows. Python's garbage collector is
-  on, as it is in your program. `--no-gc` turns it off.
-- **Compiled the same way.** bsoup is built with `--release --lto full --opt 3`, and the Rust library with
-  its release profile, `lto = true` and one codegen unit.
-
-### The timing is the same
-
-- **Each run is a new process,** and the library that goes first changes from run to run.
-- **Everyone warms up** for two seconds on a small page, so Java and JavaScript are timed after their
-  compilers have worked.
-- **Each step is repeated** until it has taken half a second, up to 25 times.
-- **Outside the clock:** reading the file, starting the process, freeing the last tree and checking the
-  answer. `parse` for Beautiful Soup includes decoding the bytes, which is under 1% of it.
-- **Memory** is the most that a process used to read the page and parse it once. Java and JavaScript take
-  more than they need while there is plenty.
-
-### Every attempt is shown
-
-- **The tables have the median** of all the runs. An average is pulled up by a few slow attempts, mostly
-  in Java, so the comparisons don't use it.
-- **"Largest spread"** is the gap between a library's fastest and slowest run, for the step where that was
-  widest.
-- **The plots** have the fastest, average and slowest of all the attempts, and
-  [results.json](../tools/bench/results.json) has each one.
-
-## What it doesn't show
-
-- **Not the same trees.** scraper, goquery, jsoup, selectolax and cheerio with parse5 follow the HTML5
-  rules, which say in detail how to mend a page and cost time to follow. bsoup follows Python's
-  `html.parser`, whose rules are simpler. Part of its lead in `parse` is that. If you need the tree that a
-  browser would build, use one of those.
-- **`find_all` by name is a look-up.** While it parses, bsoup notes which tags have each name, so
-  `find_all("a")` copies a list where the others walk the tree. The cost of the notes is in `parse`.
-- **Not the languages.** Python spends its time building an object for every node. This says how much a
-  scraper gains, not how fast Blood or Python is.
-- **Not your whole program.** Downloading a page often takes longer than parsing it in any of these.
-- **One thread, two pages.** Other pages will give other ratios. Try yours.
-- **Not an outsider's view.** The author of bsoup wrote this benchmark. The programs are short so that you
-  can check them: [Blood](../tools/bench/main.blood), [Python](../tools/bench.py) and
-  [the others](../tools/bench/others).
+| Machine | A laptop, left alone for the run. A run on a server is to replace these. |
+| bsoup | 35add73 |
+| Blood | blood 0.0.19 (#54f5e63e, store vintage #c0ae8ad1) |
+| Python | 3.12.5, Clang 13.0.0 (clang-1300.0.29.30) |
+| beautifulsoup4 | 4.15.0 |
+| soupsieve | 4.1.6 |
+| lxml | 6.2.1 |
+| cssselect | 1.6.0 |
+| selectolax | 1.0.2 |
+| scraper | 0.29.0, rustc 1.99.1 (58cf8f9c3 2026-10-13) |
+| goquery | 1.14.0, go version go1.27.5 darwin/arm64 |
+| jsoup | 1.24.1, openjdk 27.0.1.1 2026-11-17 |
+| cheerio | 1.2.0, Node v26.7.0 |
+| Runs of each library | 10 |
+| Python's garbage collector | on |
+<!-- /figures -->
 
 ## Run it
 

@@ -17,15 +17,24 @@ from bench import NAMES, SHARED, STEPS, ms, shared_table, steps_table, summary, 
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
-STAR = "`*`: another answer than Beautiful Soup's, from another tree or other rules for text.\n"
+# Said under the generated page's table, where someone might quote its first row.
+CAUTION = """
+> [!IMPORTANT]
+> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
+> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
+> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
+> count instead. On an ordinary page, expect the gain in the first table.
+"""
 
 
-def put(path, text):
-    """Replaces what is between the two marks in a file."""
+def put(path, *texts):
+    """Replaces what is between each pair of marks in a file, in order."""
     file = ROOT / path
     old = file.read_text()
-    new, n = re.subn(r"(<!-- figures:.*? -->\n).*?(<!-- /figures -->)", lambda m: m[1] + text + m[2], old, flags=re.S)
-    assert n == 1, f"{path} needs one pair of marks"
+    marks = r"(<!-- figures:.*? -->\n).*?(<!-- /figures -->)"
+    assert len(re.findall(marks, old, flags=re.S)) == len(texts), f"{path} needs {len(texts)} pairs of marks"
+    left = iter(texts)
+    new = re.sub(marks, lambda m: m[1] + next(left) + m[2], old, flags=re.S)
     file.write_text(new)
 
 
@@ -237,13 +246,16 @@ def main():
     (ROOT / "tools/bench/results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
     made = next(r for r in data["results"] if r["page"] == MADE)
     real = next(r for r in data["results"] if r["page"] != MADE)
-    text = machine_table(data) + "\nEverything below is in milliseconds. " + STAR
-    for r, picture in [(real, "images/benchmark-real.svg"), (made, "images/benchmark-generated.svg")]:
+    results = (f"Milliseconds, the median of {len(real['ns']['bsoup'])} runs. Lower is better. `*` marks a different answer from Beautiful Soup's,\n"
+               "because the library builds another tree or has other rules for text.\n")
+    every = ""
+    for r, picture, note in [(real, "images/benchmark-real.svg", ""), (made, "images/benchmark-generated.svg", CAUTION)]:
         (ROOT / "docs" / picture).write_text(plot(r))
-        text += (f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}\n"
-                 f"#### Every attempt\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
-                 f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
-    put("docs/benchmarks.md", text)
+        results += f"\n### {title(r)}\n\n{steps_table(r)}{note}\nEvery library, on the steps they share:\n\n{shared_table(r)}"
+        every += (f"\n**{title(r)}**\n\n"
+                  f"![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
+                  f"<details>\n<summary>The same figures as a table</summary>\n\n{attempts_table(r)}\n</details>\n")
+    put("docs/benchmarks.md", results, every, machine_table(data))
     (ROOT / "docs/images/benchmark-parse.svg").write_text(bars(real))
     put("README.md", readme(real))
     put("site/www/index.html", page(real))

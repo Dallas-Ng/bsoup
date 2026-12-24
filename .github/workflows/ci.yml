@@ -1,10 +1,8 @@
-# Runs the checks that a change can affect. Installing takes longer than most of them, so there are few
-# jobs, side by side.
+# Runs every check, side by side. To add one, add a row to the matrix.
 name: ci
 on:
   push:
     branches: [main]
-  # No paths-ignore: a pull request can't merge until "passed" reports, so this always has to start.
   pull_request:
   # Once a week, more documents than usual, and new ones.
   schedule:
@@ -24,110 +22,59 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
-  # Chooses the jobs to run, from the files that changed.
-  changes:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      library: ${{ steps.choose.outputs.library }}
-      docs: ${{ steps.choose.outputs.docs }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          # The commit and its parent. A pull request is checked out as its merge into main.
-          fetch-depth: 2
-      - id: choose
-        run: |
-          library=false docs=false
-          if [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == push ]]; then
-            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-            while IFS= read -r file; do
-              # The first match counts, and * matches a / too. A file that isn't here runs everything.
-              case $file in
-                # Only the docs job reads these.
-                README.md | site/www/* | pkg/bsoup/*.md) docs=true ;;
-                docs/getting-started.md | docs/guide.md | docs/fetching.md) docs=true ;;
-                tools/check_docs.py | tools/build_site.py | tools/release.py) docs=true ;;
-                # tools/upstream.py checks the tables in it.
-                docs/testing.md) library=true ;;
-                # Nothing here reads these.
-                docs/* | tools/bench/results.json | tools/bench/others/* | LICENSE | pkg/bsoup/LICENSE) ;;
-                .github/pull_request_template.md) ;;
-                .github/workflows/ci.yml) library=true docs=true ;;
-                .github/workflows/*) ;;
-                */*) library=true docs=true ;;
-                *.md) ;;
-                *) library=true docs=true ;;
-              esac
-            done <<< "$files"
-          else
-            # Once a week, a release, or a new version of Blood.
-            library=true docs=true
-          fi
-          printf 'library=%s\ndocs=%s\n' "$library" "$docs" | tee -a "$GITHUB_OUTPUT"
-  library:
-    needs: changes
-    if: needs.changes.outputs.library == 'true'
+  check:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+        include:
+          - name: blood
+            run: blood check && blood lint && blood test
+          - name: blood (macOS)
+            os: macos-15
+            run: blood check && blood lint && blood test
+          # The same answers as Beautiful Soup, on random documents.
+          - name: compare (tree, css)
+            run: uv run tools/conformance.py --suite tree css --jobs 4 $CASES
+          - name: compare (find, edit, bytes)
+            run: uv run tools/conformance.py --suite find edit bytes --jobs 4 $CASES
+          # Beautiful Soup's, Soup Sieve's and Python's own tests.
+          - name: upstream (bs4)
+            run: uv run tools/upstream.py --suite bs4 --jobs 4
+          - name: upstream (soupsieve)
+            run: uv run tools/upstream.py --suite soupsieve --jobs 4
+          - name: upstream (crashes)
+            run: uv run tools/upstream.py --suite crashes --jobs 4
+          - name: upstream (codecs)
+            run: uv run tools/upstream.py --suite codecs --jobs 4
+          - name: docs
+            run: python3 tools/release.py --check && python3 tools/check_docs.py
+          - name: site
+            run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python3 tools/build_site.py
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/prepare
+      - uses: ./.github/actions/setup
         with:
           bump: ${{ inputs.bump }}
           blood: ${{ inputs.blood }}
-      - run: blood check
-      - run: blood lint
-      - run: blood test
-      - name: Compare with Beautiful Soup
-        # One system is enough: the answers don't depend on it.
-        if: runner.os == 'Linux'
+      # It installs the Python and the packages that a script names.
+      - if: startsWith(matrix.run, 'uv ')
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: ${{ matrix.run }}
         env:
-          WEEKLY: ${{ github.event_name == 'schedule' && !inputs.blood }}
-        run: |
-          pip install --quiet beautifulsoup4==4.15.0 soupsieve==4.1.6
-          if [[ $WEEKLY == true ]]; then more="--cases 1000000 --seed $GITHUB_RUN_NUMBER"; fi
-          python tools/conformance.py --jobs "$(nproc)" ${more:-}
-      - name: Run Beautiful Soup's and Soup Sieve's own tests
-        if: runner.os == 'Linux'
-        run: |
-          pip install --quiet pytest==9.2.0 lxml==6.2.1 html5lib==1.1
-          python tools/upstream.py --jobs "$(nproc)"
-  docs:
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/prepare
-        with:
-          bump: ${{ inputs.bump }}
-          blood: ${{ inputs.blood }}
-      - run: python tools/release.py --check
-      - run: python tools/check_docs.py
-      - name: Build the landing page
-        run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python tools/build_site.py
-  # The one check that main requires. A job that was skipped is fine.
+          CASES: ${{ github.event_name == 'schedule' && !inputs.blood && format('--cases 1000000 --seed {0}', github.run_number) || '' }}
+  # The one check that main requires.
   passed:
-    needs: [changes, library, docs]
+    needs: check
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "changes, library, docs: $RESULTS"
-          [[ $RESULTS != *failure* && $RESULTS != *cancelled* ]]
+      - run: '[[ "${{ needs.check.result }}" == success ]]'

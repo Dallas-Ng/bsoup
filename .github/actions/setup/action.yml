@@ -1,0 +1,46 @@
+name: setup
+description: Installs Blood, and makes the change that is to be checked, if any.
+inputs:
+  bump:
+    description: The kind of release to try
+    default: ""
+  blood:
+    description: The version of Blood to try, in place of the one in workspace.blood
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: blood
+      shell: bash
+      env:
+        BLOOD: ${{ inputs.blood }}
+      run: |
+        if [[ $BLOOD ]]; then perl -pi -e 's/toolchain: "\K[^"]+/$ENV{BLOOD}/' workspace.blood; fi
+        echo "version=$(sed -nE 's/.*toolchain: "([^"]+)".*/\1/p' workspace.blood)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          ~/.blood
+          ~/.cache/blood/pkgs
+        key: blood-${{ runner.os }}-${{ steps.blood.outputs.version }}-${{ hashFiles('package.lock') }}
+    # Not Blood's own action, which downloads all of Blood's source each time.
+    - shell: bash
+      env:
+        VERSION: ${{ steps.blood.outputs.version }}
+        INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/37743b769c9addf5c6ed0357caede6d6e8979992/tools/install/install.sh # v0.0.21
+      run: |
+        if [[ ! -x ~/.blood/bin/blood ]]; then curl -fsSL --retry 3 "$INSTALLER" | sh -s -- --version "$VERSION"; fi
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+    # Committed, since check_docs.py installs the last commit.
+    - if: inputs.blood || inputs.bump
+      shell: bash
+      env:
+        BLOOD: ${{ inputs.blood }}
+        BUMP: ${{ inputs.bump }}
+      run: |
+        if [[ $BLOOD ]]; then blood pkg update; fi
+        if [[ $BUMP ]]; then python3 tools/release.py "$BUMP"; fi
+        git -c user.name=ci -c user.email=ci@localhost commit -qam "What to check"
+    # Blood doesn't download a package on its own.
+    - shell: bash
+      run: blood pkg fetch

@@ -47,7 +47,7 @@ assert s.select(menu, ":scope > li")?.len() == 3
 
 ## Syntax
 
-Everything that Soup Sieve supports for HTML works, except custom selectors.
+Everything that Soup Sieve supports for HTML works.
 
 | Selector | Matches |
 | --- | --- |
@@ -72,10 +72,16 @@ Everything that Soup Sieve supports for HTML works, except custom selectors.
 | `:-soup-contains-own("x")` | Contains the text outside its child tags |
 | `:lang(fr)`, `:dir(rtl)` | By language or direction |
 | `:link`, `:any-link` | `<a>` and `<area>` with `href` |
-| `:checked`, `:default`, `:indeterminate`, `:disabled`, `:enabled` | Form states |
-| `:required`, `:optional`, `:read-only`, `:read-write` | Form states |
-| `:placeholder-shown`, `:in-range`, `:out-of-range` | Form states |
-| `:open`, `:muted` | By the `open` or `muted` attribute |
+| `:checked` | Ticked boxes and chosen options |
+| `:indeterminate` | Radio buttons with none of their group chosen, and `<progress>` without `value` |
+| `:default` | What a form starts with: its submit button, and the boxes and options that are on |
+| `:disabled`, `:enabled` | Form fields and buttons that are off, by themselves or with their `<fieldset>`, or that aren't |
+| `:required`, `:optional` | Form fields with `required`, or without |
+| `:read-write`, `:read-only` | What a visitor could type in, or everything else |
+| `:placeholder-shown` | Empty text fields that have a `placeholder` |
+| `:in-range`, `:out-of-range` | Inputs whose value is within their `min` and `max`, or not |
+| `:open` | `<details>` and `<dialog>` with `open` |
+| `:muted` | `<audio>` and `<video>` with `muted` |
 
 ```blood
 assert s.query("[href$='.pdf']")?.len() == 1
@@ -211,7 +217,6 @@ the tree with `prettify`: see [broken markup](parsing.md#broken-markup).
 ## Limits
 
 - A selector may go 500 combinators and pseudo-classes deep, and have 8,192 parts.
-- Custom selectors are not supported.
 - A long selector can look at every tag of the page for each of its parts. Limit the time if a
   stranger writes it.
 

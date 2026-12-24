@@ -70,7 +70,7 @@ In a project that has bsoup, the agent can also ask Blood, which answers for the
 
 Each asks for a test on saved HTML, so that you can see it work without the network.
 
-**Write a scraper**
+### Write a scraper
 
 ```text
 Save the page at URL to testdata/page.html with curl. Write a function that takes the HTML and
@@ -78,15 +78,15 @@ returns the name, price and link of each product, using bsoup. Add a test that r
 page and checks the first three products and the count. Keep fetching apart from parsing.
 ```
 
-**Port a bs4 script**
+### Port a bs4 script
 
 ```text
 Port scraper.py from Beautiful Soup to Blood with bsoup. Read bsoup's skill and
-https://bsoup.dallasng.me/docs/from-python.md first. Run the Python on a saved page, and write a test that expects exactly the
-same output from the Blood version.
+https://bsoup.dallasng.me/docs/from-python.md first. Run the Python on a saved page, and write a
+test that expects exactly the same output from the Blood version.
 ```
 
-**Fix a selector that finds nothing**
+### Fix a selector that finds nothing
 
 ```text
 `s.query("SELECTOR")` finds nothing on testdata/page.html. Print the relevant part of the tree with
@@ -94,7 +94,7 @@ same output from the Blood version.
 the HTML at all, or added by JavaScript. Then fix the selector and add a test.
 ```
 
-**Review**
+### Review bsoup code
 
 ```text
 Review the bsoup code in this branch. Look for indexing of results that may be empty, attributes
@@ -131,7 +131,9 @@ The [skill](../pkg/bsoup/skills/bsoup/SKILL.md) has the longer list of what to w
 
 An agent adds dependencies on your behalf, and you may not read them. In Blood, a package from outside
 your project gets no capabilities unless your `package.blood` grants them, and the compiler refuses to
-build code that needs one it wasn't given. bsoup declares `caps: []` and `blood pkg add` grants it
+build code that needs one it wasn't given.
+
+bsoup declares `caps: []` and `blood pkg add` grants it
 nothing, so it can't read files or use the network. A new version that tried would not build until
 someone granted it.
 

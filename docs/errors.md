@@ -3,13 +3,13 @@
 Each error that bsoup raises, which calls raise it, and how to pass it on or handle it with `try` and
 `catch`.
 
-| Error | From | When | It has |
-| --- | --- | --- | --- |
-| `bsoup.ParseError` | `parse`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, or over 1 GB | `at` |
-| `bsoup.UnsupportedEncoding` | `from_bytes`, `decode_markup*`, `encode` | An encoding that bsoup can't read or write, such as UTF-7 | `name` |
-| `bsoup.SelectorError` | `query*`, `select`, `select_one`, `Selector.compile*` | A bad selector | `at`, `reason` |
-| `bsoup.EditError` | `append`, `insert`, `wrap` and the like | An edit that can't work | A variant |
-| `regex.Refused` | `Rule.regex` | A pattern that can't be compiled | |
+| Error | From | When |
+| --- | --- | --- |
+| `bsoup.ParseError { at }` | `parse`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, or over 1 GB |
+| `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `decode_markup*`, `encode` | An encoding that bsoup can't read or write, such as UTF-7 |
+| `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile*` | A bad selector |
+| `bsoup.EditError` | `set_string`, and the calls that place, wrap or unwrap a node | An edit that can't work |
+| `regex.Refused` | `Rule.regex` | A pattern that can't be compiled |
 
 A search that finds nothing is not an error: it gives `None` or an empty `Vec`. `at` is a byte offset.
 
@@ -17,7 +17,7 @@ A search that finds nothing is not an error: it gives `None` or an empty `Vec`. 
 
 `?` hands an error to the caller. The function names each one in `fails`:
 
-```text
+```blood title="A function that can fail"
 fn titles(html: str) -> Vec<str> fails { bsoup.ParseError, bsoup.SelectorError } {
     let s = bsoup.Soup.parse(html)?
     s.query_text("h2")?

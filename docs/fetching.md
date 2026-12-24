@@ -46,7 +46,7 @@ prints a table, see [examples/scrape](../examples/scrape).
 `http` needs more than most packages, and Blood makes you say so. Put this in `package.blood`, below
 the bsoup line that `blood pkg add` wrote, then run `blood pkg lock`:
 
-```text
+```blood title="package.blood"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
     ]

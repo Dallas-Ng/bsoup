@@ -25,8 +25,10 @@ s.set_name(menu, "ol")
 assert s.to_html(menu) == "<ol><li class=\"dish hot\" data-price=\"4\">Leek <i>soup</i></li></ol>"
 ```
 
-Text has no attributes, so setting one on it does nothing. Text is escaped when it is printed, so give
-`set_string` the text you mean, not entities.
+- **Set several classes with `set_attr_list`.** `set_attr(n, "class", "dish hot")` prints the same, but
+  stores one value, as in Python, so `with_class("dish")` no longer finds the tag.
+- **Give `set_string` the text you mean, not entities.** Text is escaped when it is printed.
+- **Text has no attributes,** so setting one on it does nothing.
 
 ## Make nodes
 

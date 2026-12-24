@@ -20,6 +20,7 @@ each kind of change. They are the same for people and for agents.
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
+| `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
 | `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 
 ## Set up
@@ -86,6 +87,9 @@ it is.
 
 To show several ways to do one thing in one box with tabs, write their code blocks one after the other and
 give each a title: ```` ```sh title="Terminal" ````. GitHub shows them one below the other, without titles.
+
+Every ```` ```blood ```` sample runs as part of its page's test. One that can't, such as a part of `package.blood`,
+needs a title, which also keeps it out of the test.
 
 The build also writes the 404 page, `sitemap.xml` and the `llms.txt` files, and makes links to other sites
 open a new tab, so none of that is done by hand.

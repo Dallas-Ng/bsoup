@@ -77,10 +77,11 @@ assert s.to_html(root) == "<ul id=\"menu\"><li class=\"dish\">Pea</li><li class=
 
 | Error | From |
 | --- | --- |
-| `bsoup.ParseError { at }` | `parse`, only for a malformed `<![...]>` section |
+| `bsoup.ParseError { at }` | `parse`, `from_bytes`: only for a malformed `<![...]>` section, or over 1 GB |
 | `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile` |
 | `bsoup.EditError` | `append`, `insert`, `wrap` and the like, which then change nothing |
-| `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `encode` |
+| `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `decode_markup`, `encode` |
+| `regex.Refused` | `Rule.regex` |
 
 Name them in the function's `fails { ... }`.
 

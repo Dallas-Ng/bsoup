@@ -20,7 +20,7 @@ let .Some(p) = s.find_tag(article, "p") else { return }
 | Call | Gives |
 | --- | --- |
 | `parent`, `first_child`, `last_child`, `next_sibling`, `previous_sibling` | One node or `None` |
-| `next_element`, `previous_element` | The node before or after in the document, or `None` |
+| `next_element`, `previous_element` | The node after or before it in the document, or `None` |
 | `children`, `descendants`, `parents` | A `Vec` of nodes |
 | `index` | A node's place among its parent's children |
 
@@ -148,7 +148,7 @@ if code.find_tag(code.root(), "script") is .Some(script) { assert code.text(scri
 ## Compare two trees
 
 `same_tree` asks whether two nodes have the same names, attributes and text, wherever they are. The
-order of attributes doesn't count.
+order of attributes doesn't count, and a comment equals a piece of text that says the same.
 
 ```blood
 let twins = bsoup.Soup.parse("<b x=1 y=2>k</b><b y=2 x=1>k</b>")?

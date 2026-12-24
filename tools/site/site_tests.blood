@@ -20,6 +20,12 @@ test "the highlighter colours words, strings, comments and numbers" {
     assert colour_samples("<p>&amp;</p><code class=\"sh\">cd &amp;&amp;</code>")? == "<p>&amp;</p><code class=\"sh\"><span class=\"k\">cd</span> &amp;&amp;</code>"
 }
 
+test "long words of code may break in a table" {
+    assert breaks("s.find_tag(n, x)") == ["s.find_tag(n, x)"]
+    assert breaks("s.next_sibling(node), .None") == ["s", ".next_", "sibling(", "node), .None"]
+    assert breaks("parse_only=...aaaaaa") == ["parse_", "only=", "...aaaaaa"]
+}
+
 test "a signature keeps its fails and needs clauses" {
     let text = "pub fn a(x: [u8; 2]) -> str\n    needs { std.sys.Fs }\n    fails { E }\n{\n    { x }\n}\n"
     assert signature(text, 0)? == "pub fn a(x: [u8; 2]) -> str\n    needs { std.sys.Fs }\n    fails { E }"

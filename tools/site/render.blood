@@ -352,6 +352,32 @@ priv fn wrap_code(mut s: bsoup.Soup, pre: bsoup.Node, named: Vec<str>, at: u64) 
     count
 }
 
+/// A word of code longer than this may break in a table. The column of a phone holds about as many letters.
+priv const LONG_WORD: u64 = 16
+
+/// `text` cut where a long word may break: before a dot, and after a bracket or an underscore.
+pub fn breaks(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from = 0u64
+    let word = 0u64
+    while word < text.len() {
+        let end = word
+        while end < text.len() && text.byte(end) != ' ' { end += 1 }
+        if end - word > LONG_WORD {
+            for i in word + 1..end {
+                let last = text.byte(i - 1)
+                if last == '(' || last == '_' || (text.byte(i) == '.' && last != '.') {
+                    out.push(text[from..i].clone())
+                    from = i
+                }
+            }
+        }
+        word = end + 1
+    }
+    out.push(text[from..text.len()].clone())
+    out
+}
+
 /// The page's tree with its links rewritten, alerts marked, headings linked, and code and tables
 /// wrapped.
 pub fn prepare(text: str, source: str, mut links: Links) -> bsoup.Soup
@@ -387,6 +413,15 @@ pub fn prepare(text: str, source: str, mut links: Links) -> bsoup.Soup
                 }
                 let _ = s.remove_attr(n, "align")
                 s.set_attr(n, "class", class)
+            }
+        } else if name == "code" && s.find_parent(n, bsoup.Filter.tags(["th", "td"])) != .None {
+            let parts = breaks(s.text(n))
+            if parts.len() > 1 {
+                s.set_string(n, parts[0])?
+                for part in parts[1..parts.len()] {
+                    s.append(n, s.new_tag("wbr", []))?
+                    let _ = s.append_text(n, part)?
+                }
             }
         } else if name == "blockquote" {
             alert(mut s, n)?

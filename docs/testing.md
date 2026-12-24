@@ -42,7 +42,9 @@ Use Python 3.12.5 if you want every case to agree. Other releases read a few bro
 ## Beautiful Soup's and Soup Sieve's own tests
 
 [`tools/upstream.py`](../tools/upstream.py) downloads the tests that both projects wrote for themselves,
-and runs them unmodified on the real libraries. While a test runs, a
+and runs them unmodified on the real libraries.
+
+While a test runs, a
 [recorder](../tools/upstream/recorder.py) writes down every call it makes on a document, and what Python
 answered. bsoup then gets the same calls in the same order, and the test fails unless every answer is the
 same. After a parse and after every edit, the answer is the whole tree: each node's place, name,
@@ -138,11 +140,11 @@ the list, or no page uses a word that the site explains.
 
 | When | What runs |
 | --- | --- |
-| A pull request, or a push to `main` | The same checks as a release, but only those its files can affect |
+| A pull request, or a push to `main` | Only the checks that its files can affect |
 | A release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
 | Every Monday | The same, but the comparison makes a million new cases for each suite |
 
-A pull request, or a push to `main`, runs only the checks that its files can affect. A change to the
+A change to the
 documentation or the landing page skips the library's tests, but builds every documentation page, checks
 its links and runs its samples. The `changes` job in `ci.yml` has the list.
 

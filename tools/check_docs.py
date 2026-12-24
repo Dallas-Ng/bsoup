@@ -38,6 +38,7 @@ def blood(*args, cwd):
 
 
 def samples(path):
+    """The samples of a page. One with a title, such as part of a file, doesn't run."""
     return re.findall(r"```blood\n(.*?)```", (ROOT / path).read_text(), re.S)
 
 
@@ -64,6 +65,7 @@ def main():
             if old.name != "package.blood" and ".blood" not in old.relative_to(app).parts:
                 old.unlink()
         program, = samples("README.md")
+        assert program in (ROOT / "docs/getting-started.md").read_text(), "Getting started has another program than the README"
         (app / "main.blood").write_text(program)
         # Each page is one test, since its samples follow on from each other.
         for page in DOCS:
@@ -82,7 +84,7 @@ def main():
             old.unlink()
         program, = samples(FETCHING)
         (app / "main.blood").write_text(program)
-        extra = re.search(r"```text\n    deps: \[\n(.*?)    \]\n(.*?)```", (ROOT / FETCHING).read_text(), re.S)
+        extra = re.search(r"```blood title=\"package.blood\"\n    deps: \[\n(.*?)    \]\n(.*?)```", (ROOT / FETCHING).read_text(), re.S)
         manifest = app / "package.blood"
         text, n = re.subn(r"deps: \[\s*(.*?),?\s*\]\s*\}\s*$", lambda m: f"deps: [\n        {m[1]},\n{extra[1]}    ]\n{extra[2]}}}\n", manifest.read_text(), flags=re.S)
         assert n == 1, manifest.read_text()

@@ -96,7 +96,7 @@ assert w.text(w.root()) == "caf\u{e9}"
 | --- | --- |
 | `from_encoding` | Tries this encoding first, for example the one the server named |
 | `exclude` | Doesn't try these |
-| `smart_quotes_to` | Turns the curly quotes of Windows-1252 into plain ones: `.Some(.Ascii)` |
+| `smart_quotes_to` | Turns the curly quotes of Windows-1252 and the like into plain ones: `.Some(.Ascii)` |
 | `parse` | The `ParseOptions` |
 
 | Ask the `Soup` | To learn |

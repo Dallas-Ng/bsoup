@@ -123,7 +123,7 @@ Each search takes the node to start from and a filter.
 | Among the siblings before it | `find_previous_sibling` | `find_previous_siblings` |
 | Through the rest of the document | `find_next` | `find_all_next` |
 | Through what comes before it | `find_previous` | `find_all_previous` |
-| Among its direct children | | `find_children` |
+| Among its direct children | `find_one_along` | `find_children` |
 
 ```blood
 let .Some(second) = s.find(root, bsoup.Filter.any().with_attr("data-price", "3")) else { return }
@@ -136,10 +136,11 @@ if s.find_next(second, bsoup.Filter.tag("li")) is .Some(n) { assert s.text(n) ==
 Searches that go backwards give the nearest first.
 
 `find_along(n, axis, filter, limit)` is the call behind all of these. It stops after `limit` matches,
-or takes them all when `limit` is 0.
+or takes them all when `limit` is 0. `find_one_along(n, axis, filter)` gives the first as an `Option`.
 
 ```blood
 assert s.find_along(root, .Descendants, bsoup.Filter.tag("li"), 2).len() == 2
+assert s.find_one_along(root, .Children, bsoup.Filter.tag("li")) == .None
 ```
 
 `filter.matches(s, n)` asks about one node, and `find_all_tags` and `find_tag` are short for a filter on

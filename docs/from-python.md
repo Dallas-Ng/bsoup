@@ -54,56 +54,115 @@ The habits to change:
 
 ## Parsing
 
+In these tables `n` is a node, and names such as `Filter` and `Soup` have `bsoup.` in front of them in a
+program.
+
 | Beautiful Soup | bsoup |
 | --- | --- |
 | `BeautifulSoup(text, "html.parser")` | `Soup.parse(text)?` |
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
-| `UnicodeDammit`, `UnicodeDammit.detwingle` | `decode_markup`, `detwingle` |
+| `soup.original_encoding` | `s.original_encoding()` |
+| `UnicodeDammit(data)` | `decode_markup(data, .None, [])?` |
 | `UnicodeDammit(data, smart_quotes_to="html")` | `decode_markup_with(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
+| `UnicodeDammit.detwingle(data)` | `detwingle(data)` |
 
 ## Reading
 
 | Beautiful Soup | bsoup |
 | --- | --- |
-| `tag.name`, `tag["href"]`, `tag["class"]` | `s.name(n)`, `s.attr(n, "href")`, `s.attr_list(n, "class")` |
-| `tag.string`, `tag.get_text()`, `tag.stripped_strings` | `s.string(n)`, `s.text(n)`, `s.stripped_strings(n)` |
+| `tag.name` | `s.name(n)` |
+| `tag.get("href")` | `s.attr(n, "href")` |
+| `tag["class"]` | `s.attr_list(n, "class")` |
+| `tag.attrs` | `s.attrs(n)` |
+| `tag.has_attr("href")` | `s.has_attr(n, "href")` |
+| `tag.string` | `s.string(n)` |
+| `tag.get_text()`, `tag.text` | `s.text(n)` |
+| `tag.get_text(" ", strip=True)` | `s.clean_text(n)` |
 | `tag.get_text(separator, strip=True)` | `s.text_with(n, TextOptions { separator, strip: true })` |
-| `tag.contents`, `.parent`, `.next_sibling`, `.next_element` | `s.children(n)`, `s.parent(n)`, `s.next_sibling(n)`, `s.next_element(n)` |
+| `tag.stripped_strings` | `s.stripped_strings(n)` |
+| `tag.sourceline`, `tag.sourcepos` | `s.position(n)` |
+| `isinstance(node, Tag)` | `s.is_tag(n)` |
+| `isinstance(node, Comment)` | `s.kind(n) is .Comment` |
+
+## Moving around
+
+| Beautiful Soup | bsoup |
+| --- | --- |
+| `tag.contents`, `tag.children` | `s.children(n)` |
+| `tag.descendants` | `s.descendants(n)` |
+| `tag.parent`, `tag.parents` | `s.parent(n)`, `s.parents(n)` |
+| `tag.next_sibling`, `tag.previous_sibling` | `s.next_sibling(n)`, `s.previous_sibling(n)` |
+| `tag.next_element`, `tag.previous_element` | `s.next_element(n)`, `s.previous_element(n)` |
+| `tag.parent.index(tag)` | `s.index(n)` |
 
 ## Searching
 
 | Beautiful Soup | bsoup |
 | --- | --- |
-| `tag.find(...)`, `find_all`, `find_parent`, `find_next_siblings` | The same names, with a `Filter` |
-| `find_all("a", class_="x", href=True)` | `Filter.tag("a").with_class("x").having_attr("href")` |
-| `re.compile(...)`, `True`, `None` in a search | `Rule.regex(...)?`, `Rule.Present`, `Rule.Absent` |
-| A function in a search | `s.find_where(n, .Descendants, { s, n => ... })` |
+| `tag.find("a")` | `s.find_tag(n, "a")` |
+| `tag.find_all("a")` | `s.find_all_tags(n, "a")` |
+| `tag.find_all("a", limit=2)` | `s.find_along(n, .Descendants, Filter.tag("a"), 2)` |
+| `tag.find_all("a", recursive=False)` | `s.find_children(n, Filter.tag("a"))` |
+| `tag.find_all(lambda t: ...)` | `s.find_where(n, .Descendants, { s, n => ... })` |
+| `find_parent`, `find_next_sibling`, `find_all_next` and the rest | The same names, with a `Filter` |
+
+For anything but a name, give `s.find(n, filter)` or `s.find_all(n, filter)` a `Filter`:
+
+| In `find` or `find_all` | The `Filter` |
+| --- | --- |
+| `["h1", "h2"]` | `Filter.tags(["h1", "h2"])` |
+| `"a", class_="x"` | `Filter.tag("a").with_class("x")` |
+| `id="x"` | `Filter.any().with_id("x")` |
+| `href=True` | `Filter.any().having_attr("href")` |
+| `"a", href=None` | `Filter.tag("a").with_attr_rule("href", .Absent)` |
+| `re.compile("^h")` | `Filter.name_rule(Rule.regex("^h")?)` |
+| `"a", href=re.compile("pdf$")` | `Filter.tag("a").with_attr_rule("href", Rule.regex("pdf$")?)` |
+| `"a", string="Next"` | `Filter.tag("a").with_string("Next")` |
+| `string="Next"` | `Filter.string("Next")` |
 
 ## CSS selectors
 
 | Beautiful Soup | bsoup |
 | --- | --- |
-| `soup.select(css)`, `soup.select_one(css)` on the whole document | `s.query(css)?`, `s.query_one(css)?` |
-| `tag.select(css)`, `select_one`, `soupsieve.compile` | `s.select(n, css)?`, `s.select_one(n, css)?`, `Selector.compile(css)?` |
-| `soupsieve.compile(css, namespaces, custom={":--dish": "li"})` | `Selector.compile_custom(css, namespaces, [(":--dish", "li")])?` |
-| `[t.get_text(" ", strip=True) for t in soup.select(css)]` | `s.query_text(css)?`, or `s.clean_text(n)` for one node |
+| `soup.select(css)` | `s.query(css)?` |
+| `soup.select_one(css)` | `s.query_one(css)?` |
+| `tag.select(css)` | `s.select(n, css)?` |
+| `tag.select_one(css)` | `s.select_one(n, css)?` |
+| `[t.get_text(" ", strip=True) for t in soup.select(css)]` | `s.query_text(css)?` |
 | `[t["href"] for t in soup.select("a[href]")]` | `s.query_attr("a", "href")?` |
+| `soupsieve.compile(css)` | `Selector.compile(css)?` |
+| `soupsieve.compile(css, namespaces, custom={":--dish": "li"})` | `Selector.compile_custom(css, namespaces, [(":--dish", "li")])?` |
+| `soupsieve.escape(text)` | `Selector.escape(text)` |
+
+A compiled selector has `select`, `select_one`, `match` (here `matches`), `closest` and `filter`, as in
+Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 
 ## Editing
 
 | Beautiful Soup | bsoup |
 | --- | --- |
-| `tag["id"] = "x"`, `del tag["id"]` | `s.set_attr(n, "id", "x")`, `s.remove_attr(n, "id")` |
-| `append`, `insert`, `insert_before`, `replace_with`, `wrap`, `unwrap`, `extract`, `decompose`, `clear`, `smooth` | The same names |
+| `tag["id"] = "x"` | `s.set_attr(n, "id", "x")` |
+| `tag["class"] = ["a", "b"]` | `s.set_attr_list(n, "class", ["a", "b"])` |
+| `del tag["id"]` | `s.remove_attr(n, "id")` |
+| `tag.name = "p"` | `s.set_name(n, "p")` |
+| `tag.string = "x"` | `s.set_string(n, "x")?` |
+| `soup.new_tag("a", href="/x")` | `s.new_tag("a", [("href", "/x")])` |
+| `Comment("x")` | `s.new_string_of(.Comment, "x")` |
+| `tag.append(child)`, `tag.append("text")` | `s.append(n, child)?`, `s.append_text(n, "text")?` |
+| `tag.insert_before(a, b)` | `s.insert_before(n, [a, b])?` |
+| `insert`, `insert_after`, `replace_with`, `wrap`, `unwrap`, `extract`, `decompose`, `clear`, `smooth` | The same names |
 | `copy.copy(tag)` | `s.copy_tree(n)`, or `s.adopt(other, n)` from another document |
 
 ## Printing
 
 | Beautiful Soup | bsoup |
 | --- | --- |
-| `str(tag)`, `prettify()`, `decode(formatter="html")`, `encode("latin-1")` | `s.to_html(n)`, `s.prettify(n)`, `s.decode(n, options)`, `s.encode(n, "latin-1", options)?` |
+| `str(tag)` | `s.to_html(n)` |
 | `tag.decode_contents()` | `s.inner_html(n)` |
+| `tag.prettify()` | `s.prettify(n)` |
+| `tag.decode(formatter="html")` | `s.decode(n, DecodeOptions { formatter: Formatter.html() })` |
+| `tag.encode("latin-1")` | `s.encode(n, "latin-1", DecodeOptions {})?` |
 
 ## Differences
 

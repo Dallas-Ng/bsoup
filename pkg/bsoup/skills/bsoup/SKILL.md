@@ -33,12 +33,16 @@ for a in s.query("li.new > a[href]")? {
 | --- | --- |
 | `s.text(n)`, `s.parent(n)`, `s.attr(n, "href")` | `n.text`, `n.parent`, `n["href"]` |
 | `s.query("a")?` for the document, `s.select(n, "a")?` inside `n` | `s.select("a")` |
-| `s.query_attr("a", "href")?`, `s.query_text("h1")?` | A loop that only collects one attribute or the text |
+| `s.query_attr("a", "href")?`, `s.query_text("h1")?` | A loop to collect them |
 | `s.attr(n, "href") ?? ""` | Treating an attribute as a `str`: it is an `Option<view str>` |
 | `s.attr_list(n, "class")` for the classes | Splitting `attr(n, "class")` |
 | `if s.select_one(root, "h1")? is .Some(h) { ... }` | Indexing a `Vec` that may be empty: `[0]` traps |
 | `s.clean_text(n)` for tidy text | `s.text(n)` when words in separate tags must not run together |
-| `s.name(n).to_owned()` to keep it past an edit | Holding the view that `s.name(n)`, `s.data(n)`, `s.attr(n, "href")` or `s.string(n)` gives |
+| `s.query(".dish.new")?` for tags with both classes | `with_class("dish").with_class("new")`, which finds either |
+| `s.find_next_sibling(n, bsoup.Filter.any())` for the next tag | `s.next_sibling(n)`, which is often a line break |
+| `s.set_attr_list(n, "class", ["dish", "hot"])` | `s.set_attr(n, "class", "dish hot")`, which `with_class("dish")` misses |
+| `std.url.resolve(address, href)?.text` for a full address | Joining strings |
+| `s.name(n).to_owned()` to keep it past an edit | Holding the view that `name`, `data`, `attr` or `string` gives |
 | `bsoup.Selector.escape(id)` inside a selector | Pasting text you don't control into a selector |
 | `bsoup.Soup.from_bytes(data, bsoup.ByteOptions {})?` for a download | Turning bytes into a `str` yourself |
 
@@ -52,6 +56,7 @@ assert s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^(ul|a)$")?)).l
 
 let dish = bsoup.Selector.compile(".dish")?
 assert dish.select(s, root).len() == 2
+assert s.query("li:-soup-contains('Pea')")?.len() == 1
 ```
 
 - `find*` takes a `Filter` and gives an `Option`; `find_all*`, `query` and `select` give a `Vec`.
@@ -78,8 +83,8 @@ assert s.to_html(root) == "<ul id=\"menu\"><li class=\"dish\">Pea</li><li class=
 | Error | From |
 | --- | --- |
 | `bsoup.ParseError { at }` | `parse`, `from_bytes`: only for a malformed `<![...]>` section, or over 1 GB |
-| `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile` |
-| `bsoup.EditError` | `append`, `insert`, `wrap` and the like, which then change nothing |
+| `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile*` |
+| `bsoup.EditError` | `set_string`, `append`, `insert`, `wrap` and the like, which then change nothing |
 | `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `decode_markup`, `encode` |
 | `regex.Refused` | `Rule.regex` |
 
@@ -91,12 +96,16 @@ Name them in the function's `fails { ... }`.
   `<ul><li>a<li>b</ul>` the second `li` is inside the first and `ul > li` finds one.
 - No `<html>`, `<head>` or `<body>` is added, so don't select through them unless the page has them.
 - Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
+- `with_string` compares the whole string, spaces and case included. `:-soup-contains` finds part of one.
 - There is no XML mode.
+
+## Check your work
+
+- **Nothing found?** `curl` the page and look for the text: JavaScript may add it. Then print the tree with
+  `s.prettify(n)`. It isn't an error to bsoup, so fail yourself if a page should have items.
+- **Test on saved HTML,** and assert the number of results. Keep downloading in a function of its own.
 
 ## More
 
-- [Guide](https://github.com/dallas-ng/bsoup/blob/main/docs/guide.md): how it works, and the page for each area
-- [CSS selectors](https://github.com/dallas-ng/bsoup/blob/main/docs/css-selectors.md): the syntax that works
-- [Recipes](https://github.com/dallas-ng/bsoup/blob/main/docs/recipes.md): tables, links, metadata and more
-- [Coming from Python](https://github.com/dallas-ng/bsoup/blob/main/docs/from-python.md): what each `bs4`
-  call is here, and every known difference
+In <https://github.com/dallas-ng/bsoup/blob/main/docs/>: `css-selectors.md` (syntax), `recipes.md` (tables, links,
+metadata), `from-python.md` (each `bs4` call), `tutorial.md`, `test-your-scraper.md` and `troubleshooting.md`.

@@ -241,7 +241,7 @@ priv fn shell(frame: Frame, pages: Vec<Page>, sheet: Sheet) -> str fails { regex
     values.insert("sidebar", sidebar(frame.groups, pages, sheet.current, sheet.folder))
     values.insert("article", sheet.article.clone())
     values.insert("toc", sheet.toc.clone())
-    fill(frame.template, values)?
+    new_tabs(fill(frame.template, values)?)?
 }
 
 priv fn card(pages: Vec<Page>, at: u64, label: str, class: str, folder: str) -> str {

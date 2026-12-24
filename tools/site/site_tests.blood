@@ -154,3 +154,7 @@ test "a page's first use of a term is linked or explained" {
     mark_terms(mut again, mut terms)?
     assert again.query("a")?.len() == 1
 }
+
+test "links that leave the site open a new tab" {
+    assert new_tabs("<a class=\"x\" href=\"https://lxml.de/\" id=\"y\">l</a> <a href=\"/docs/\">d</a> <a href=\"https://bsoup.dallasng.me/docs/\">s</a> &lt;a href=\"https://no.example\">")? == "<a class=\"x\" href=\"https://lxml.de/\" id=\"y\" target=\"_blank\" rel=\"noopener\">l</a> <a href=\"/docs/\">d</a> <a href=\"https://bsoup.dallasng.me/docs/\">s</a> &lt;a href=\"https://no.example\">"
+}

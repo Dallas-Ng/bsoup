@@ -204,6 +204,22 @@ pub fn Links.for_markdown(mut l: Links, dest: str, source: str) -> str
     }
 }
 
+/// A finished document in which each link that leaves the site opens a tab of its own.
+pub fn new_tabs(html: str) -> str fails { regex.Refused } {
+    let outward = matcher(r#"<a [^>]*href="(https?://[^"]*)"[^>]*"#)?
+    let out = ""
+    let done = 0u64
+    loop {
+        let .Some(c) = outward.captures_at(html, done) else { break }
+        let (_, to) = bounds(c, 0)
+        out.push(html[done..to])
+        if !std.text.starts_with(group(c, html, 1), SITE) { out.push(" target=\"_blank\" rel=\"noopener\"") }
+        done = to
+    }
+    out.push(html[done..html.len()])
+    out
+}
+
 /// The offset after the code span that opens with the backticks from `from` to `to`: the next run of
 /// as many, before a blank line.
 priv fn code_span(text: str, from: u64, to: u64) -> Option<u64> {

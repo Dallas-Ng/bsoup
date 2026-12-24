@@ -13,21 +13,21 @@ entities, odd characters and names.
 ### Run it
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
-.venv/bin/python tools/conformance.py
+uv run tools/conformance.py
 ```
+
+[uv](https://docs.astral.sh/uv/) installs Python 3.12.5 and the packages that the script names.
 
 | Option | What it does |
 | --- | --- |
-| `--suite css` | Runs one suite |
+| `--suite css find` | Runs only these suites |
 | `--cases 5000` | Runs this many cases for each suite, instead of 100,000 |
 | `--seed 7` | Makes other documents. The same seed always makes the same ones |
 
 If any answer differs, the script prints the shortest document that shows it, with both answers, and
 fails.
 
-Use Python 3.12.5 if you want every case to agree. Other releases read a few broken pages differently.
+Other releases of Python read a few broken pages differently.
 
 ### Suites
 
@@ -49,18 +49,17 @@ same. After a parse and after every edit, the answer is the whole tree: each nod
 attributes and text, and the nodes it links to.
 
 ```sh
-.venv/bin/pip install pytest==9.2.0 lxml==6.2.1 html5lib==1.1
-.venv/bin/python tools/upstream.py
+uv run tools/upstream.py
 ```
 
 | Option | What it does |
 | --- | --- |
-| `--suite bs4` | Runs one project's tests: `bs4`, `soupsieve` or [`codecs`](#pythons-tests-of-east-asian-encodings) |
+| `--suite bs4` | Runs one part: `bs4`, `soupsieve`, `crashes` or [`codecs`](#pythons-tests-of-east-asian-encodings) |
 | `-k decompose` | Runs the tests with this in their name |
 | `--update` | Writes the list and the tables of what is left out again |
 
 The 16 files from fuzzers that come with Beautiful Soup, which once crashed it or its parsers, are also all
-parsed, searched and printed by both.
+parsed, searched and printed by both. That is the `crashes` part.
 
 ### What is left out
 
@@ -130,13 +129,10 @@ guides, the skill and the landing page. It also checks each repair that the land
 
 | When | What runs |
 | --- | --- |
-| A pull request, or a push to `main` | The same checks as a release, but only those its files can affect |
-| A release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
+| A pull request, a push to `main`, a release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
 | Every Monday | The same, but the comparison makes a million new cases for each suite |
 
-A pull request, or a push to `main`, runs only the checks that its files can affect. A change to a guide
-or the landing page skips the library's tests, and a change to nothing but text that no check reads, such
-as [the benchmarks](benchmarks.md), skips them all. The `changes` job in `ci.yml` has the list.
+The checks run side by side, one for each row of the matrix in `ci.yml`.
 
 ## What this can't show
 

@@ -1045,7 +1045,7 @@ async function download(where, step) {
   else if (!/^https?:/.test(address)) address = `https://${address}`
   let answer
   try {
-    answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) })
+    answer = await fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) })
   } catch (error) {
     if (error.name === 'TimeoutError') throw error
     throw new Error('Most sites don’t let a page in your browser read them. Save the page from your browser, then choose Open a file.')

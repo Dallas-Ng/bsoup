@@ -128,7 +128,7 @@ priv fn parse_selectors(src: str, usage: ListUse, ns: Map<str, str>, custom: Vec
             if b == '#' { c.sel.ids.push(move name) } else { c.sel.classes.push(move name) }
             i = end
         } else if b == '[' {
-            let end = parse_attribute(mut c.sel, src, i)
+            let end = parse_attribute(mut c.sel, src, i, ns)
             if end == NOWHERE { bad(i, "malformed attribute selector")? }
             i = end
         } else {
@@ -157,6 +157,7 @@ priv fn finish_list(mut c: ListContext, at: u64, mut ids: u64) -> Vec<Compound> 
             c.items.push(move sel)
         }
     } else if c.usage is .Forgiving && (c.items.is_empty() || c.before.is_empty()) {
+        sel.dead = true
         sel.never = true
         c.items.push(move sel)
     } else {
@@ -178,6 +179,7 @@ priv fn take_compound(mut c: ListContext, mut ids: u64) -> Compound {
     ids += 1
     let sel = std.mem.replace(mut c.sel, Compound {})
     sel.id = ids
+    if sel.dead { sel.never = true }
     for a in mut sel.attrs {
         ids += 1
         a.id = ids
@@ -277,22 +279,34 @@ priv fn parse_tag(mut c: ListContext, src: str, i: u64, ns: Map<str, str>) -> u6
     let from = i
     let to = first
     let elsewhere = false
+    let space: SpaceTest = .Any
     if (if first == NOWHERE { src.byte(i) } else { peek(src, first) }) == '|' {
         let bar = if first == NOWHERE { i } else { first }
         let prefix = css_unescape(src, i, bar)
         // Only a tag outside HTML would match these.
         elsewhere = prefix != "*" && (prefix.is_empty() || ns.get_cloned_str(prefix) != .Some(XHTML))
+        space = space_named(prefix, ns)
         from = bar + 1
         to = if peek(src, from) == '*' { from + 1 } else { ident_end(src, from) }
     } else if ns.get_cloned_str("") is .Some(uri) {
         elsewhere = uri != XHTML
+        space = .Of(uri.clone())
     }
     if to == NOWHERE { bad(i, "unexpected character")? }
     if c.started { bad(i, "a tag name has to come first")? }
-    c.sel.tag = if src.byte(from) == '*' { "" } else { std.text.ascii_lower_str(css_unescape(src, from, to)) }
+    c.sel.exact_tag = if src.byte(from) == '*' { "" } else { css_unescape(src, from, to) }
+    c.sel.tag = std.text.ascii_lower_str(c.sel.exact_tag)
+    c.sel.space = move space
     c.sel.tagged = true
     if elsewhere { c.sel.never = true }
     to
+}
+
+/// The namespace that `prefix` stands for in `prefix|name`.
+priv fn space_named(prefix: str, ns: Map<str, str>) -> SpaceTest {
+    if prefix == "*" { return .Any }
+    if prefix.is_empty() { return .Of("") }
+    if ns.get_cloned_str(prefix) is .Some(uri) { .Of(uri) } else { .Nowhere }
 }
 
 priv const XHTML: str = "http://www.w3.org/1999/xhtml"
@@ -307,20 +321,24 @@ priv const CASELESS_ATTRS: [str; 46] = [
 ]
 
 /// Reads the `[...]` at `i` and returns the offset after it, or `NOWHERE` when it is malformed.
-priv fn parse_attribute(mut sel: Compound, src: str, i: u64) -> u64 {
+priv fn parse_attribute(mut sel: Compound, src: str, i: u64, ns: Map<str, str>) -> u64 {
     let from = skip_css_space(src, i + 1)
     let to = if peek(src, from) == '*' { from + 1 } else { ident_end(src, from) }
     let bar = if to == NOWHERE { from } else { to }
+    let space: Option<SpaceTest> = .None
     if peek(src, bar) == '|' && peek(src, bar + 1) != '=' {
-        // HTML attributes have no namespace, so the prefix makes no difference.
+        // HTML attributes have no namespace, so there the prefix makes no difference.
+        let prefix = css_unescape(src, from, bar)
+        if !prefix.is_empty() { space = .Some(space_named(prefix, ns)) }
         from = bar + 1
         to = ident_end(src, from)
     }
     if to == NOWHERE || peek(src, from) == '*' { return NOWHERE }
-    let name = std.text.ascii_lower_str(css_unescape(src, from, to))
+    let exact_name = css_unescape(src, from, to)
+    let name = std.text.ascii_lower_str(exact_name)
     let at = skip_css_space(src, to)
     if peek(src, at) == ']' {
-        sel.attrs.push(AttrTest { name, op: .Exists, value: "", ignore_case: false })
+        sel.attrs.push(AttrTest { name, op: .Exists, value: "", ignore_case: false, exact_name, exact_value: "", folds: false, space: move space })
         return at + 1
     }
     let op: AttrOp = match peek(src, at) {
@@ -341,14 +359,17 @@ priv fn parse_attribute(mut sel: Compound, src: str, i: u64) -> u64 {
     let value = css_value(src, value_from, value_to)
     let ignore_case = one_of(name, CASELESS_ATTRS)
     at = skip_css_space(src, value_to)
+    let folds = false
     let flag = std.text.ascii_lower(peek(src, at))
     if flag == 'i' || flag == 's' {
         ignore_case = flag == 'i'
+        folds = ignore_case
         at = skip_css_space(src, at + 1)
     }
     if peek(src, at) != ']' { return NOWHERE }
+    let exact_value = if folds { std.text.ascii_lower_str(value) } else { value.clone() }
     if ignore_case { value = std.text.ascii_lower_str(value) }
-    sel.attrs.push(AttrTest { name, op, value, ignore_case })
+    sel.attrs.push(AttrTest { name, op, value, ignore_case, exact_name, exact_value, folds, space: move space })
     at + 1
 }
 
@@ -367,7 +388,7 @@ priv fn parse_argument(mut sel: Compound, src: str, name: str, i: u64, at: u64, 
         "is" | "where" => .Opens { usage: .Forgiving, on_close: .AddList, end: i }
         "matches" => .Opens { usage: .Strict, on_close: .AddList, end: i }
         "current" | "host" | "host-context" => {
-            sel.never = true
+            sel.dead = true
             .Opens { usage: .Strict, on_close: .Drop, end: i }
         }
         "contains" | "-soup-contains" | "-soup-contains-own" => {
@@ -393,7 +414,7 @@ priv fn parse_argument(mut sel: Compound, src: str, name: str, i: u64, at: u64, 
             } else if dir == "rtl" {
                 sel.checks |= IS_RTL
             } else {
-                sel.never = true
+                sel.dead = true
             }
             .Done(end + 1)
         }
@@ -480,14 +501,18 @@ priv fn parse_pseudo(mut sel: Compound, name: str, at: u64, mut ids: u64, mut bu
         "active" | "autofill" | "buffering" | "current" | "focus" | "focus-visible" | "focus-within"
             | "fullscreen" | "future" | "host" | "hover" | "local-link" | "past" | "paused"
             | "picture-in-picture" | "playing" | "popover-open" | "seeking" | "stalled" | "target"
-            | "target-within" | "user-invalid" | "volume-locked" | "visited" => { sel.never = true }
+            | "target-within" | "user-invalid" | "volume-locked" | "visited" => { sel.dead = true }
         _ => {
             let (text, checks) = pseudo_definition(name)
             if text.is_empty() { fail SelectorError { at, reason: "unknown pseudo-class :$name" } }
             // Lists inside the definition use the prefix too.
             let ns: Map<str, str> = Map.new()
             ns.insert("html", XHTML.clone())
-            sel.lists.push(parse_selectors(text, .Definition { checks }, ns, [], mut ids, mut budget)?)
+            ns.insert("svg", "http://www.w3.org/2000/svg")
+            ns.insert("xlink", "http://www.w3.org/1999/xlink")
+            let list = parse_selectors(text, .Definition { checks }, ns, [], mut ids, mut budget)?
+            list.html = true
+            sel.lists.push(move list)
         }
     }
 }
@@ -507,7 +532,7 @@ priv const RANGE_INPUT: str = "html|input:is(:is([type=date i], [type=month i], 
 /// checks to add to its last alternative. The text is empty for an unknown name.
 priv fn pseudo_definition(name: str) -> (str, u32) {
     match name {
-        "link" | "any-link" => ("html|*:is(a, area)[href]", 0)
+        "link" | "any-link" => ("html|*:is(a, area)[href], svg|a:is([href], [xlink|href])", 0)
         "checked" => ("html|input[type=checkbox i][checked], html|*:is(input[type=radio i][checked], option)", IS_CHECKED)
         "default" => (
             "html|*:is(input[type=checkbox i], input[type=radio i])[checked], html|option[selected], html|*:is(button:is([type=submit i], :not([type=button i], [type=reset i], [commandfor], [command])), input:is([type=submit i], [type=image i]))",

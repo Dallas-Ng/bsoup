@@ -126,9 +126,30 @@ priv const PREFIXED: u32 = 0x80000000
 priv struct Space {
     // A place in `Soup.tag_names`: `NO_NAME` for none.
     prefix: u32
-    // Empty when it isn't known.
-    uri: Span = Span {}
+    // A place in `Soup.uris`: `NO_URI` when it isn't known.
+    uri: u32 = NO_URI
+    // The last of `Soup.scopes` that was in force where the tag is, or `NIL`.
+    scope: u32 = NIL
 }
+
+/// What an `xmlns:prefix` attribute of a parsed document said.
+@derive(Copy)
+priv struct Scope {
+    prefix: u32
+    uri: u32
+    // The one before it that was still in force, or `NIL`.
+    outer: u32
+}
+
+// Where these are in `Soup.uris` of a document that has any namespaces.
+priv const NO_URI: u32 = 0
+priv const XML_URI: u32 = 1
+priv const XMLNS_URI: u32 = 2
+priv const XHTML_URI: u32 = 3
+priv const SVG_URI: u32 = 4
+priv const USUAL_URIS: [str; 5] = [
+    "", "http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2000/xmlns/", "http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg",
+]
 
 /// One attribute of a tag, in 16 bytes.
 @derive(Copy)
@@ -140,6 +161,8 @@ priv struct AttrCell {
     // If the markup around the value is ` name="value"`, the way it would print, and has nothing that
     // `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
+    // The namespace, as a place in `Soup.uris`. Only XML has any.
+    uri: u16 = 0
     // The value. A list has one space between its items.
     text: Span
 }
@@ -167,6 +190,11 @@ pub struct Soup {
     priv tag_names: NameTable
     priv tags: Vec<TagInfo>
     priv spaces: Vec<Space>
+    priv scopes: Vec<Scope>
+    // How many of those the document itself had when it was parsed.
+    priv declared_scopes: u64
+    // Every namespace, each kept once. Empty until there is one.
+    priv uris: NameTable
     priv attr_names: NameTable
     priv attr_info: Vec<AttrInfo>
     // How many of the first cells are the document's nodes, numbered in document order. An edit that
@@ -195,6 +223,9 @@ pub fn Soup.new() -> Soup {
         tag_names: new_names(),
         tags: Vec.with_capacity(FEW_NAMES),
         spaces: [],
+        scopes: [],
+        declared_scopes: 0,
+        uris: new_names(),
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,
@@ -312,7 +343,38 @@ pub fn Soup.name(s: Soup, n: Node) -> view str { name_at(s, n.at) }
 pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s, s.cells[n.at]).to_u64()] }
 
 /// The namespace of a tag in XML, such as `http://www.w3.org/2005/Atom`, or empty when it has none.
-pub fn Soup.namespace(s: Soup, n: Node) -> view str { text_at(s, space_of(s, s.cells[n.at]).uri) }
+pub fn Soup.namespace(s: Soup, n: Node) -> view str { uri_text(s, uri_of(s, n.at)) }
+
+/// The namespace of attribute `name` in XML, or empty when it has none.
+pub fn Soup.attr_namespace(s: Soup, n: Node, name: str) -> view str {
+    let i = find_attr(s, n.at, name)
+    uri_text(s, if i == NOWHERE { NO_URI } else { s.attrs[i].uri.to_u32() })
+}
+
+@inline
+priv fn uri_text(s: Soup, uri: u32) -> view str { if uri == NO_URI { "" } else { s.uris.texts[uri.to_u64()] } }
+
+/// The place in `Soup.uris` of the namespace of the node at `at`.
+@inline
+priv fn uri_of(s: Soup, at: u32) -> u32 { space_of(s, s.cells[at]).uri }
+
+/// The place in `Soup.uris` for `uri`, which is new if the document has not had it before.
+priv fn uri_id(mut s: Soup, uri: view str) -> u32 {
+    if s.uris.texts.is_empty() {
+        for usual in USUAL_URIS { let _ = add_name(mut s.uris, usual) }
+    }
+    let id = recall_name(mut s.uris, uri)
+    if id == NIL { add_name(mut s.uris, uri) } else { id }
+}
+
+/// The most namespaces that attributes can be in. Any others count as none.
+priv const MAX_ATTR_URIS: u32 = 0xffff
+priv fn attr_uri(uri: u32) -> u16 { if uri > MAX_ATTR_URIS { 0 } else { uri.to_u16() } }
+
+/// The name of an attribute without its prefix.
+priv fn local_name(name: view str) -> view str {
+    if find_byte(name, 0, ':') is .Some(colon) { name[(colon + 1)..name.len()] } else { name }
+}
 
 /// The prefix and the namespace of a node.
 @inline
@@ -613,6 +675,14 @@ pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
     put_attr(mut s, n.at, name, ONE, text)
 }
 
+/// `set_attr` for an attribute in a namespace of XML: `("xlink:href", "http://www.w3.org/1999/xlink", "/x")`. The
+/// document has to declare the prefix as well, with an `xmlns` attribute.
+pub fn Soup.set_attr_in_namespace(mut s: Soup, n: Node, name: str, uri: str, value: str) {
+    s.set_attr(n, name, value)
+    let i = find_attr(s, n.at, name)
+    if i != NOWHERE { s.attrs[i].uri = attr_uri(uri_id(mut s, uri)) }
+}
+
 /// Sets attribute `name` to a list, which prints joined with spaces.
 pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
     if !(s.cells[n.at].kind is .Tag) { return }
@@ -643,7 +713,7 @@ pub fn Soup.remove_attr(mut s: Soup, n: Node, name: str) -> bool {
 priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
     let i = find_attr(s, at, name)
     if i != NOWHERE {
-        s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
+        s.attrs[i] = AttrCell { name: s.attrs[i].name, uri: s.attrs[i].uri, form, text }
         return
     }
     let id = attr_name_id(mut s, name)

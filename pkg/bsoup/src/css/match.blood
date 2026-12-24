@@ -25,9 +25,13 @@ priv struct Matcher {
     start: u32
     // The number of the name `class` plus one, once it has been looked up, or `ABSENT`.
     class: u32 = 0
+    // In XML, whether the document is XHTML, as `YES` or `NO`, once that is known.
+    xhtml: u32 = 0
     // By the id of a part of the selector, the number of the name it tests, once that has been looked
     // up, plus one. `ABSENT` if the page never uses it.
     names: Vec<u32> = []
+    // The same for the namespace it asks for, in XML.
+    uris: Vec<u32> = []
     // By the id of a part of the selector, what it has worked out about each node from `start` on, 32
     // nodes to a number. On a big page, more than two bits for each would fall out of the cache.
     notes: Vec<Vec<u64>> = []
@@ -114,15 +118,32 @@ pub fn Selector.filter(sel: Selector, s: Soup, n: Node) -> Vec<Node> {
     out
 }
 
-/// The descendants of `n` that match the CSS selector `css`, in document order. To run one
-/// selector many times, use `Selector.compile`.
+/// The descendants of `n` that match the CSS selector `css`, in document order. In XML, `dc|creator` uses the
+/// prefixes that are declared where `n` is. To run one selector many times, use `Selector.compile`.
 pub fn Soup.select(s: Soup, n: Node, css: str) -> Vec<Node> fails { SelectorError } {
-    Selector.compile(css)?.select(s, n)
+    Selector.compile_with(css, prefixes_at(s, n, css))?.select(s, n)
 }
 
 /// The first descendant of `n` that matches the CSS selector `css`.
 pub fn Soup.select_one(s: Soup, n: Node, css: str) -> Option<Node> fails { SelectorError } {
-    Selector.compile(css)?.select_one(s, n)
+    Selector.compile_with(css, prefixes_at(s, n, css))?.select_one(s, n)
+}
+
+/// What the prefixes that `css` may use stand for at `n`: for the document those it declares anywhere, the
+/// first time each, and for a tag those in force there.
+priv fn prefixes_at(s: Soup, n: Node, css: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    if s.scopes.is_empty() || find_byte(css, 0, '|') is .None { return out }
+    // Any other prefix can stay out. A page picks those, and could pick ones that collide in a `Map`.
+    let written = css_unescape(css, 0, css.len())
+    let i = if s.kind(n) is .Document { 0 } else { space_of(s, s.cells[n.at]).scope }
+    while i != NIL && i.to_u64() < s.scopes.len() {
+        let scope = s.scopes[i.to_u64()]
+        let prefix = s.tag_names.texts[scope.prefix.to_u64()]
+        if written.contains(prefix) && !out.contains(prefix) { out.insert(prefix.clone(), uri_text(s, scope.uri).to_owned()) }
+        i = if !(s.kind(n) is .Document) { scope.outer } else if i.to_u64() + 1 < s.declared_scopes { i + 1 } else { NIL }
+    }
+    out
 }
 
 priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
@@ -136,8 +157,8 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
     let deepest = NOWHERE
     if single {
         let only = sel.list.items[0]
-        if !only.tag.is_empty() && !s.tag_names.mixed_case {
-            name = known_name(s.tag_names, only.tag)
+        if !only.tag.is_empty() && (s.xml || !s.tag_names.mixed_case) {
+            name = known_name(s.tag_names, if s.xml { only.exact_tag } else { only.tag })
             if name == NIL { return out }
         }
         if m.scope == n.at { deepest = steps_from_scope(only) }
@@ -195,7 +216,7 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, limit: u64) -> Vec<Node> {
 /// to have. `named_holds` does the same for one tag. `many` is about how many tags the whole search
 /// looks at.
 priv fn narrow(mut m: Matcher, s: Soup, c: Compound, many: u64, mut block: Vec<u32>) {
-    if s.tag_names.mixed_case || s.attr_names.mixed_case || !c.ids.is_empty() || !c.langs.is_empty() || !c.texts.is_empty() || c.checks != 0 {
+    if s.xml || s.tag_names.mixed_case || s.attr_names.mixed_case || !c.ids.is_empty() || !c.langs.is_empty() || !c.texts.is_empty() || c.checks != 0 {
         keep_where(mut block) { _, i => named_holds(mut m, s, i, c) }
         return
     }
@@ -393,7 +414,22 @@ priv fn grow_notes(mut m: Matcher, id: u64, at: u32, what: u32) -> bool {
 // Moving between tags
 
 @inline
-priv fn is_template(s: Soup, at: u32) -> bool { s.tags[s.cells[at].name.to_u64()].is_template }
+priv fn is_template(s: Soup, at: u32) -> bool { s.tags[s.cells[at].name.to_u64()].is_template && is_html_tag(s, at) }
+
+/// Whether the tag at `at` is one of HTML, as all are but those of XML.
+@inline
+priv fn is_html_tag(s: Soup, at: u32) -> bool { !s.xml || uri_of(s, at) == XHTML_URI }
+
+/// Whether the document is HTML or XHTML, which the pseudo-classes of HTML need. The first tag decides.
+priv fn is_html(mut m: Matcher, s: Soup) -> bool {
+    if !s.xml { return true }
+    if m.xhtml == 0 {
+        let top = top_of(s, m.start)
+        if s.cells[top].kind is .Document { top = tag_from(s, s.cells[top].first) }
+        m.xhtml = if top != NIL && is_html_tag(s, top) { YES } else { NO }
+    }
+    m.xhtml == YES
+}
 
 /// The parent tag, or `NIL` below the document or a `<template>`, whose contents stand alone.
 @inline
@@ -424,7 +460,11 @@ priv fn previous_tag(s: Soup, at: u32) -> u32 {
 @inline
 priv fn first_inside(s: Soup, at: u32) -> u32 { if is_template(s, at) { NIL } else { s.cells[at].first } }
 
-priv fn named(s: Soup, at: u32, name: str) -> bool { std.text.eq_ignore_ascii_case(name_at(s, at), name) }
+/// Whether the tag at `at` is the one of HTML that is called `name`, in lower case.
+priv fn named(s: Soup, at: u32, name: str) -> bool {
+    if s.xml { return name_at(s, at) == name && is_html_tag(s, at) }
+    std.text.eq_ignore_ascii_case(name_at(s, at), name)
+}
 
 priv fn named_one_of(s: Soup, at: u32, names: [str]) -> bool {
     for name in names {
@@ -436,9 +476,13 @@ priv fn named_one_of(s: Soup, at: u32, names: [str]) -> bool {
 /// Whether a string of this kind is text to CSS. Scripts and styles are; comments are not.
 priv fn is_content(k: Kind) -> bool { !k.is_tag() && !is_preformatted(k) }
 
-/// The place in `Soup.attrs` of attribute `name` in any case, or `NOWHERE`. `name` is in lower case.
+/// The place in `Soup.attrs` of attribute `name` in any case, or `NOWHERE`. `name` is in lower case. In XML the
+/// case has to be right.
 priv fn css_attr(s: Soup, at: u32, name: str) -> u64 {
-    if !s.attr_names.mixed_case { return find_attr(s, at, name) }
+    if s.xml || !s.attr_names.mixed_case { find_attr(s, at, name) } else { attr_in_any_case(s, at, name) }
+}
+
+priv fn attr_in_any_case(s: Soup, at: u32, name: str) -> u64 {
     if !(s.cells[at].kind is .Tag) { return NOWHERE }
     let (i, to) = bounds(attrs_of(s, s.cells[at]))
     while i < to {
@@ -511,6 +555,7 @@ priv fn has_word(s: str, word: str) -> bool {
 // Matching
 
 priv fn list_holds(mut m: Matcher, s: Soup, at: u32, list: SelectorList) -> bool {
+    if list.html && !is_html(mut m, s) { return false }
     for c in list.items {
         if holds(mut m, s, at, c) { return !list.negate }
     }
@@ -524,7 +569,11 @@ priv fn holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 
 /// `holds`, for a tag that is known to have the right name.
 priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
-    if c.never { return false }
+    if s.xml {
+        if c.dead || !in_space(mut m, s, at, c) { return false }
+    } else if c.never {
+        return false
+    }
     // Whether the tag around this one has the right name is cheap to ask, and often settles it.
     for r in c.related {
         if r.relation is .Parent {
@@ -548,7 +597,7 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if k & IS_SCOPE != 0 && at != m.scope { return false }
     if k & IS_ROOT != 0 && !is_root(mut m, s, at) { return false }
     if k & IS_EMPTY != 0 && !is_empty_tag(s, at) { return false }
-    if k & IS_DEFINED != 0 && !is_defined(s, at) { return false }
+    if k & IS_DEFINED != 0 && !(is_html(mut m, s) && is_defined(s, at)) { return false }
     if k & IS_PLACEHOLDER_SHOWN != 0 && !shows_placeholder(s, at) { return false }
     if k & IS_IN_RANGE != 0 && in_range(s, at) != .Some(true) { return false }
     if k & IS_OUT_OF_RANGE != 0 && in_range(s, at) != .Some(false) { return false }
@@ -569,6 +618,7 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if k & IS_INDETERMINATE != 0 && radio_checked(mut m, s, at) != NIL { return false }
     if k & IS_CHECKED != 0 && !is_checked(mut m, s, at) { return false }
     if k & IS_DISABLED != 0 && !in_disabled(mut m, s, at) { return false }
+    if k & (IS_LTR | IS_RTL) != 0 && !is_html(mut m, s) { return false }
     if k & IS_LTR != 0 && direction(mut m, s, at) != LTR { return false }
     if k & IS_RTL != 0 && direction(mut m, s, at) != RTL { return false }
     for t in c.texts {
@@ -581,8 +631,31 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 @inline
 priv fn has_name(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     if c.tag.is_empty() { return true }
+    if s.xml { return m.number_of(s.tag_names, c.id, c.exact_tag) == s.cells[at].name + 1 }
     if s.tag_names.mixed_case { return named(s, at, c.tag) }
     m.number_of(s.tag_names, c.id, c.tag) == s.cells[at].name + 1
+}
+
+/// Whether the tag at `at`, in XML, is in the namespace that `c` asks for.
+priv fn in_space(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
+    match c.space {
+        .Any => true
+        .Nowhere => false
+        .Of(uri) => uri_of(s, at) == m.uri_number(s, c.id, uri)
+    }
+}
+
+/// The place in `Soup.uris` of the namespace that the part of the selector with this id asks for, or `NIL`.
+priv fn Matcher.uri_number(mut m: Matcher, s: Soup, id: u64, uri: str) -> u32 {
+    if uri.is_empty() { return NO_URI }
+    if id == 0 { return known_name(s.uris, uri) }
+    while m.uris.len() <= id { m.uris.push(0) }
+    // One more than the place, as in `names`.
+    if m.uris[id] == 0 {
+        let known = known_name(s.uris, uri)
+        m.uris[id] = if known == NIL { ABSENT } else { known + 1 }
+    }
+    number_or_nil(m.uris[id])
 }
 
 /// The number that `number_of` gave, or `NIL` for `ABSENT`.
@@ -615,7 +688,43 @@ priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
 }
 
 priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
+    if s.xml { return xml_attr_holds(mut m, s, at, t) }
     attr_passes(s, css_attr_of(mut m, s, at, t.id, t.name), t)
+}
+
+/// `attr_holds` in XML, where case matters and a prefix means something.
+priv fn xml_attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
+    let missing = t.op is .NotEquals
+    let .Some(space) = t.space else {
+        let known = m.number_of(s.attr_names, t.id, t.exact_name)
+        let i = if known == ABSENT { NOWHERE } else { attr_numbered(s, at, known - 1) }
+        return if i == NOWHERE { missing } else { exact_holds(s, s.attrs[i], t) }
+    }
+    let any = space is .Any
+    let uri = NO_URI
+    if space is .Of(wanted) { uri = m.uri_number(s, t.id, wanted) }
+    if !any && (uri == NO_URI || uri == NIL) { return missing }
+    let (from, to) = bounds(attrs_of(s, s.cells[at]))
+    for i in from..to {
+        let a = s.attrs[i]
+        let name: view str = s.attr_names.texts[a.name.to_u64()]
+        if !any && a.uri.to_u32() != uri || (if a.uri == 0 { name } else { local_name(name) }) != t.exact_name { continue }
+        // `xmlns` itself has no name of its own.
+        if !any && a.uri.to_u32() == XMLNS_URI && name == "xmlns" { continue }
+        if !any { return exact_holds(s, a, t) }
+        // One attribute that passes is enough, but for `!=` all of them have to.
+        if exact_holds(s, a, t) != missing { return !missing }
+    }
+    missing
+}
+
+priv fn exact_holds(s: Soup, a: AttrCell, t: AttrTest) -> bool {
+    t.op is .Exists || exact_value_holds(text_at(s, a.text), t)
+}
+
+priv fn exact_value_holds(value: str, t: AttrTest) -> bool {
+    if t.folds { return compare(std.text.ascii_lower_str(value), t.op, t.exact_value) }
+    compare(value, t.op, t.exact_value)
 }
 
 /// Whether the attribute at `i` in `Soup.attrs`, or `NOWHERE`, passes `t`.
@@ -626,13 +735,12 @@ priv fn attr_passes(s: Soup, i: u64, t: AttrTest) -> bool {
 }
 
 priv fn value_holds(value: str, t: AttrTest) -> bool {
-    if t.ignore_case { return compare(std.text.ascii_lower_str(value), t) }
-    compare(value, t)
+    if t.ignore_case { return compare(std.text.ascii_lower_str(value), t.op, t.value) }
+    compare(value, t.op, t.value)
 }
 
-priv fn compare(value: str, t: AttrTest) -> bool {
-    let want = t.value
-    match t.op {
+priv fn compare(value: str, op: AttrOp, want: str) -> bool {
+    match op {
         .Exists => true
         .Equals => value == want
         .NotEquals => value != want
@@ -783,6 +891,10 @@ priv fn nth_holds(mut m: Matcher, s: Soup, at: u32, n: NthTest, one_name: bool) 
         }
         return recall(m, n.id, at) == YES
     }
+    if n.of_type && s.xml {
+        nth_of_xml_type(mut m, s, i, n)
+        return recall(m, n.id, at) == YES
+    }
     // By name in lower case. A tree, as for `NameTable.places`.
     let by_name: std.BTreeMap<str, i64> = std.BTreeMap.new()
     while i != NIL {
@@ -802,6 +914,22 @@ priv fn nth_holds(mut m: Matcher, s: Soup, at: u32, n: NthTest, one_name: bool) 
         i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
     }
     recall(m, n.id, at) == YES
+}
+
+/// Notes for the tag at `from` and the siblings after it, or before it when `n` counts from the end, whether each
+/// is where `n` asks for among those with its name and its namespace.
+priv fn nth_of_xml_type(mut m: Matcher, s: Soup, from: u32, n: NthTest) {
+    let counts: std.BTreeMap<(u32, u32), i64> = std.BTreeMap.new()
+    let i = from
+    while i != NIL {
+        if s.cells[i].kind.is_tag() {
+            let kind = (s.cells[i].name, uri_of(s, i))
+            let count = (counts.get_cloned(kind) ?? 0) + 1
+            counts.insert(kind, count)
+            remember(mut m, n.id, i, if has_place(n, count) { YES } else { NO })
+        }
+        i = if n.from_end { prev_of(s, i) } else { s.cells[i].next }
+    }
 }
 
 /// Whether `place`, counting from 1, is one that `n` asks for.
@@ -842,7 +970,10 @@ priv const RESERVED_NAMES: [str; 8] = [
 ]
 
 priv fn is_defined(s: Soup, at: u32) -> bool {
+    if !is_html_tag(s, at) { return true }
     if has_css_attr(s, at, "is") { return false }
+    // In XHTML, a name with a capital isn't one for a custom element.
+    if s.xml && std.text.ascii_lower_str(name_at(s, at).to_owned()) != name_at(s, at) { return true }
     let name = std.text.ascii_lower_str(s.tag_names.texts[s.cells[at].name.to_u64()])
     !(name.contains("-") && std.text.is_ascii_alpha(peek(name, 0)) && !one_of(name, RESERVED_NAMES))
 }

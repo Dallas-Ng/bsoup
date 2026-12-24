@@ -89,7 +89,8 @@ priv fn dump(s: bsoup.Soup) -> str {
         if s.position(n) is .Some(p) { out.push(" ${p.line}:${p.column}") }
         for a in s.attrs(n) {
             let list = if a.value is .Many(_) { "*" } else { "" }
-            out.push(" ${a.name}$list=<${a.value.to_text()}>")
+            let space = s.attr_namespace(n, a.name)
+            out.push(" ${a.name}$list${if space.is_empty() { "" } else { "{$space}" }}=<${a.value.to_text()}>")
         }
         out.push(" ${s.data(n)}\n")
     }
@@ -171,6 +172,8 @@ priv fn css(s: bsoup.Soup, args: Vec<str>) -> str {
         i += 2
     }
     try {
+        // With the prefixes of the document.
+        if args[2] == "own" { return places(all, s.select(start, args[0])?) }
         let sel = bsoup.Selector.compile_custom(args[0], names, custom)?
         let found: Vec<bsoup.Node> = match args[2] {
             "select" => sel.select(s, start)
@@ -236,12 +239,10 @@ priv fn filter(args: Vec<str>) -> bsoup.Filter {
 priv const LOOKS: [str; 11] = ["p", "b", "div", "renamed", "[class]", "[data-k]", "p:not(:empty)", "div > *", "a, br", ".a", "*"]
 
 /// What a selector finds from `a`, and for a name also what the searches by name do.
-priv fn look(s: bsoup.Soup, all: Vec<bsoup.Node>, a: bsoup.Node, move k: u64) -> str {
-    // In XML only the names, since the selectors still go by HTML's rules.
-    if s.is_xml() { k = k % 4 }
+priv fn look(s: bsoup.Soup, all: Vec<bsoup.Node>, a: bsoup.Node, k: u64) -> str {
     let css = LOOKS[k]
     let start = if s.is_tag(a) { a } else { s.root() }
-    let out = if s.is_xml() { "" } else { try { "[${places(all, s.select(start, css)?)}]" } catch { bsoup.SelectorError { .. } => "!syntax" } }
+    let out = try { "[${places(all, s.select(start, css)?)}]" } catch { bsoup.SelectorError { .. } => "!syntax" }
     if k < 4 {
         out.push("[${places(all, s.find_all_tags(start, css))}]")
         // From the document they differ: see docs/from-python.md.

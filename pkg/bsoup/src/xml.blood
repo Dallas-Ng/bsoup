@@ -9,17 +9,15 @@ namespace bsoup
 /// a reference to an entity that a DOCTYPE declares, and on more than 1 GB.
 pub fn Soup.parse_xml(markup: str) -> Soup fails { ParseError } { Soup.parse_with(markup, ParseOptions { xml: true })? }
 
-priv const XML_SPACE: str = "http://www.w3.org/XML/1998/namespace"
-priv const XMLNS_SPACE: str = "http://www.w3.org/2000/xmlns/"
-
 /// A tag that is still open.
 @derive(Copy)
 priv struct OpenTag {
     // Its name as written, prefix and all: from where to where.
     from: u64
     to: u64
-    // How many of `XmlParser.bindings` there were before it.
+    // How many of `XmlParser.bindings` there were before it, and the last of `Soup.scopes`.
     bindings: u64
+    scope: u32
     // Whether it is in the tree, or `ParseOptions.only` left it out.
     kept: bool
 }
@@ -27,10 +25,11 @@ priv struct OpenTag {
 /// What an `xmlns` attribute says, for as long as its tag is open.
 @derive(Copy)
 priv struct Binding {
-    // Places in `Soup.tag_names`, `XmlParser.uris` and `Soup.spaces`. `space` is `NIL` for `xmlns=""`.
+    // Places in `Soup.tag_names` and `Soup.uris`.
     prefix: u32
     uri: u32
-    space: u32
+    // The last place in `Soup.spaces` made for it.
+    space: u32 = NIL
     // The bindings that this one hides: of the same prefix, and to the same namespace.
     same_prefix: u32
     same_uri: u32
@@ -52,9 +51,12 @@ priv struct XmlParser {
     // Whether the outermost tag has begun, and whether there was a DOCTYPE.
     has_root: bool = false
     has_doctype: bool = false
-    uris: NameTable
     bindings: Vec<Binding> = []
-    // The innermost binding of each prefix, by its place in `Soup.tag_names`, and to each of `uris`.
+    // The last of `Soup.scopes` that is in force, and the last place in `Soup.spaces` made for a tag without a
+    // namespace.
+    scope: u32 = NIL
+    plain: u32 = NIL
+    // The innermost binding of each prefix, by its place in `Soup.tag_names`, and to each of `Soup.uris`.
     by_prefix: Vec<u32> = []
     by_uri: Vec<u32> = []
     // Goes up by two for each start tag. `AttrInfo.tag` is this for a name as written in the tag, and one
@@ -93,7 +95,8 @@ priv fn XmlParser.read(mut p: XmlParser, src: str) fails { ParseError } {
     if bad != d.len() { fail ParseError { at: bad } }
     p.build.soup.xml = true
     prepare(mut p.build.soup, src)
-    p.declare("xml", XML_SPACE)
+    let _ = uri_id(mut p.build.soup, "")
+    p.bind("xml", XML_URI)
     let i: u64 = if src.starts_with("\u{feff}") { 3 } else { 0 }
     let start = skip_xml_space(d, i)
     if src.matches_at(start, "<?xml") && is_xml_space(peek(src, start + 5)) {
@@ -123,6 +126,7 @@ priv fn XmlParser.read(mut p: XmlParser, src: str) fails { ParseError } {
     }
     if !p.open.is_empty() { fail ParseError { at: d.len() } }
     // An empty document is as `Soup.new` makes it, so that a tree put into it gets its fast lookup back.
+    p.build.soup.declared_scopes = p.build.soup.scopes.len()
     if p.build.soup.cells.len() > 1 { p.build.soup.sorted = p.build.soup.cells.len().to_u32() }
 }
 
@@ -364,6 +368,7 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
     let d: [u8] = src
     let (to, colon) = xml_name(src, i + 1)?
     let before = p.bindings.len()
+    let scope = p.scope
     p.tag += 2
     p.attrs.truncate(0)
     p.declared.truncate(0)
@@ -384,11 +389,11 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
     let from = p.build.soup.attrs.len()
     for a in p.attrs { p.settle_attr(src, a) }
     for a in p.declared { p.put_xml_attr(a) }
-    let space = p.bound(if colon == 0 { "" } else { src[(i + 1)..colon] })
+    let space = p.space_for(p.bound(if colon == 0 { "" } else { src[(i + 1)..colon] }))
     // A prefix that nothing declares is dropped.
     let name = tag_name_id(mut p.build.soup, if colon == 0 { src[(i + 1)..to] } else { src[(colon + 1)..to] })
-    let kept = open_xml(mut p.build, name, from, if space == NIL { 0 } else { PREFIXED + space })
-    let tag = OpenTag { from: i + 1, to, bindings: before, kept }
+    let kept = open_xml(mut p.build, name, from, PREFIXED + space)
+    let tag = OpenTag { from: i + 1, to, bindings: before, scope, kept }
     if closed {
         p.close_xml(tag)
         return k + 2
@@ -436,6 +441,7 @@ priv fn XmlParser.close_xml(mut p: XmlParser, tag: OpenTag) {
         p.by_uri[b.uri.to_u64()] = b.same_uri
         p.bindings.truncate(p.bindings.len() - 1)
     }
+    p.scope = tag.scope
 }
 
 /// Reads the attribute at `i` into `attrs`, or into `declared` if it is an `xmlns`.
@@ -460,12 +466,14 @@ priv fn XmlParser.xml_attr(mut p: XmlParser, src: str, i: u64) -> u64 fails { Pa
     } else if d[i - 1] == ' ' && quote == to + 1 && d[quote] == '"' && from - i < 255 && std.bytes.find_byte(d, from, close, '>') == close {
         cell.written = (from - i + 1).to_u8()
     }
+    let prefix = if colon == 0 { "" } else { src[(colon + 1)..to] }
     if colon == 0 && src[i..to] != "xmlns" || colon != 0 && src[i..colon] != "xmlns" {
         p.attrs.push(XmlAttr { cell, from: i, colon, to })
         return close + 1
     }
     let uri = text_at(p.build.soup, cell.text).to_owned()
-    if p.declare(if colon == 0 { "" } else { src[(colon + 1)..to] }, uri) { p.declared.push(cell) }
+    cell.uri = XMLNS_URI.to_u16()
+    if p.declare(prefix, uri) { p.declared.push(cell) }
     close + 1
 }
 
@@ -497,15 +505,17 @@ priv fn XmlParser.settle_attr(mut p: XmlParser, src: str, a: XmlAttr) {
         return
     }
     let written = src[a.from..a.colon]
-    let space = p.bound(written)
-    let prefix: view str = p.build.soup.tag_names.texts[(if space == NIL { NO_NAME } else { p.build.soup.spaces[space.to_u64()].prefix }).to_u64()]
+    let bound = p.bound(written)
+    let binding = if bound == NIL { Binding { prefix: NO_NAME, uri: NO_URI, same_prefix: NIL, same_uri: NIL } } else { p.bindings[bound.to_u64()] }
+    let uri = attr_uri(binding.uri)
+    let prefix: view str = p.build.soup.tag_names.texts[binding.prefix.to_u64()]
     if prefix == written {
-        p.put_xml_attr(a.cell)
+        p.put_xml_attr(AttrCell { uri, ..a.cell })
         return
     }
     let local = src[(a.colon + 1)..a.to]
     let name = if prefix.is_empty() { local.clone() } else { "$prefix:$local" }
-    p.put_xml_attr(AttrCell { name: attr_name_id(mut p.build.soup, name), form: ONE, text: a.cell.text })
+    p.put_xml_attr(AttrCell { name: attr_name_id(mut p.build.soup, name), uri, form: ONE, text: a.cell.text })
 }
 
 /// Adds an attribute to the tag being read. Two that come to the same name, which only two prefixes for one
@@ -514,7 +524,7 @@ priv fn XmlParser.put_xml_attr(mut p: XmlParser, a: AttrCell) {
     let k = a.name.to_u64()
     let info = p.build.soup.attr_info[k]
     if info.tag == p.tag + 1 {
-        p.build.soup.attrs[info.at] = a
+        p.build.soup.attrs[info.at] = AttrCell { uri: p.build.soup.attrs[info.at].uri, ..a }
         return
     }
     p.build.soup.attr_info[k].tag = p.tag + 1
@@ -526,38 +536,56 @@ priv fn XmlParser.put_xml_attr(mut p: XmlParser, a: AttrCell) {
 
 /// Makes `prefix` stand for `uri` until the tag being read closes. Refuses what the standard doesn't allow.
 priv fn XmlParser.declare(mut p: XmlParser, prefix: str, uri: str) -> bool {
-    let reserved = prefix == "xml" || prefix == "xmlns" || uri == XML_SPACE || uri == XMLNS_SPACE
-    // The parser declares `xml` itself, before anything else.
-    if !p.bindings.is_empty() && reserved || !prefix.is_empty() && uri.is_empty() { return false }
-    let name = tag_name_id(mut p.build.soup, prefix)
-    let id = recall_name(mut p.uris, uri)
-    if id == NIL { id = add_name(mut p.uris, uri) }
-    while p.by_prefix.len() <= name.to_u64() { p.by_prefix.push(NIL) }
-    while p.by_uri.len() <= id.to_u64() { p.by_uri.push(NIL) }
-    let space = NIL
-    if !uri.is_empty() {
-        space = p.build.soup.spaces.len().to_u32()
-        let held = keep(mut p.build.soup, uri)
-        p.build.soup.spaces.push(Space { prefix: name, uri: held })
-    }
-    let at = p.bindings.len().to_u32()
-    p.bindings.push(Binding { prefix: name, uri: id, space, same_prefix: p.by_prefix[name.to_u64()], same_uri: p.by_uri[id.to_u64()] })
-    p.by_prefix[name.to_u64()] = at
-    p.by_uri[id.to_u64()] = at
+    if prefix == "xml" || prefix == "xmlns" || !prefix.is_empty() && uri.is_empty() { return false }
+    let id = uri_id(mut p.build.soup, uri)
+    if id == XML_URI || id == XMLNS_URI { return false }
+    p.bind(prefix, id)
     true
+}
+
+/// Makes `prefix` stand for the namespace at `uri` in `Soup.uris`.
+priv fn XmlParser.bind(mut p: XmlParser, prefix: str, uri: u32) {
+    let name = tag_name_id(mut p.build.soup, prefix)
+    while p.by_prefix.len() <= name.to_u64() { p.by_prefix.push(NIL) }
+    while p.by_uri.len() <= uri.to_u64() { p.by_uri.push(NIL) }
+    let at = p.bindings.len().to_u32()
+    p.bindings.push(Binding { prefix: name, uri, same_prefix: p.by_prefix[name.to_u64()], same_uri: p.by_uri[uri.to_u64()] })
+    p.by_prefix[name.to_u64()] = at
+    p.by_uri[uri.to_u64()] = at
+    // As in Beautiful Soup, a selector can't use a namespace that was declared without a prefix.
+    if prefix.is_empty() { return }
+    p.build.soup.scopes.push(Scope { prefix: name, uri, outer: p.scope })
+    p.scope = p.build.soup.scopes.len().to_u32() - 1
 }
 
 /// The longest prefix that can take the place of another one. Without a limit, a page could have one huge
 /// prefix copied into the name of every attribute.
 priv const LONG_PREFIX: u64 = 64
 
-/// The place in `Soup.spaces` for what has the prefix `written`, or `NIL` when that stands for no
-/// namespace. As in Beautiful Soup, that is where the namespace was last declared, which may have been
-/// with another prefix.
+/// The place in `bindings` for what has the prefix `written`, or `NIL` when that stands for no namespace. As in
+/// Beautiful Soup, that is where the namespace was last declared, which may have been with another prefix.
 priv fn XmlParser.bound(p: XmlParser, written: str) -> u32 {
     let prefix = known_name(p.build.soup.tag_names, written)
     if prefix == NIL || prefix.to_u64() >= p.by_prefix.len() || p.by_prefix[prefix.to_u64()] == NIL { return NIL }
-    let own = p.bindings[p.by_prefix[prefix.to_u64()].to_u64()]
-    let last = p.bindings[p.by_uri[own.uri.to_u64()].to_u64()]
-    if p.build.soup.tag_names.texts[last.prefix.to_u64()].len() > LONG_PREFIX { own.space } else { last.space }
+    let own = p.by_prefix[prefix.to_u64()]
+    let uri = p.bindings[own.to_u64()].uri
+    if uri == NO_URI { return NIL }
+    let last = p.by_uri[uri.to_u64()]
+    if p.build.soup.tag_names.texts[p.bindings[last.to_u64()].prefix.to_u64()].len() > LONG_PREFIX { own } else { last }
+}
+
+/// The place in `Soup.spaces` for a tag that the binding at `bound` is for, or none when that is `NIL`.
+priv fn XmlParser.space_for(mut p: XmlParser, bound: u32) -> u32 {
+    // Tags side by side nearly always share one.
+    let known = if bound == NIL { p.plain } else { p.bindings[bound.to_u64()].space }
+    if known != NIL && p.build.soup.spaces[known.to_u64()].scope == p.scope { return known }
+    let space = Space { prefix: NO_NAME, scope: p.scope }
+    if bound != NIL {
+        space.prefix = p.bindings[bound.to_u64()].prefix
+        space.uri = p.bindings[bound.to_u64()].uri
+    }
+    let at = p.build.soup.spaces.len().to_u32()
+    p.build.soup.spaces.push(space)
+    if bound == NIL { p.plain = at } else { p.bindings[bound.to_u64()].space = at }
+    at
 }

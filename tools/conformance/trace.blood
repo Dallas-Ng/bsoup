@@ -292,15 +292,17 @@ priv fn Trace.css(t: Trace, n: bsoup.Node, a: Vec<str>) -> str {
 priv fn Trace.edit(mut t: Trace, a: Vec<str>) fails { bsoup.EditError } {
     let n = t.node(a[1])
     match a[0] {
-        // `[_, _, prefix, name, attribute, "one" or "many", value, ...]`
+        // `[_, _, prefix, name, namespace, attribute, "one" or "many", value, ...]`
         "edit.new_tag" => {
-            let made = if a[2].is_empty() {
+            let made = if !a[4].is_empty() {
+                t.soup.new_tag_in_namespace(a[4], a[2], a[3], [])
+            } else if a[2].is_empty() {
                 t.soup.new_tag(a[3], [])
             } else {
                 t.soup.new_tag_with_prefix(a[2], a[3], [])
             }
             t.add(made)
-            t.set_attrs(made, a, 4)
+            t.set_attrs(made, a, 5)
         }
         "edit.new_string" => for made in t.given(a, 2) { t.add(made) }
         "edit.copy" => t.add(t.soup.copy_tree(n))

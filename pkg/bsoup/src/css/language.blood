@@ -63,11 +63,12 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
             break
         }
         let found: Option<str> = .None
+        if s.xml { found = xml_lang(s, i) }
         for a in attrs_at(s, i) {
-            if std.text.eq_ignore_ascii_case(s.attr_names.texts[a.name.to_u64()], "lang") { found = .Some(text_at(s, a.text).to_owned()) }
+            if !s.xml && std.text.eq_ignore_ascii_case(s.attr_names.texts[a.name.to_u64()], "lang") { found = .Some(text_at(s, a.text).to_owned()) }
         }
         let up = parent_tag(s, i)
-        if found is .None && up == NIL { found = .Some(meta_lang(s, i)) }
+        if found is .None && up == NIL { found = .Some(if s.xml && !named(s, i, "html") { "" } else { meta_lang(s, i) }) }
         if found is .Some(lang) {
             slot = m.langs.len()
             m.langs.push(lang.clone())
@@ -83,6 +84,18 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
         j = parent_tag(s, j)
     }
     slot
+}
+
+/// The language that a tag of XML gives itself: in `xml:lang`, or in `lang` for HTML and SVG.
+priv fn xml_lang(s: Soup, at: u32) -> Option<str> {
+    let uri = uri_of(s, at)
+    let found: Option<str> = .None
+    for a in attrs_at(s, at) {
+        let name: view str = s.attr_names.texts[a.name.to_u64()]
+        if a.uri.to_u32() == XML_URI && local_name(name) == "lang" { return .Some(text_at(s, a.text).to_owned()) }
+        if a.uri == 0 && name == "lang" && (uri == XHTML_URI || uri == SVG_URI) { found = .Some(text_at(s, a.text).to_owned()) }
+    }
+    found
 }
 
 /// The language that `<meta http-equiv="content-language">` in the head gives, or empty. `top`
@@ -104,8 +117,8 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
     if !found { return "" }
     let i = last_of(s, within)
     while i != NIL {
-        if s.cells[i].kind.is_tag() && named(s, i, "meta") && keyword(s, i, "http-equiv") == "content-language" {
-            let content = css_attr_text(s, i, "content")
+        if s.cells[i].kind.is_tag() && named(s, i, "meta") && std.text.ascii_lower_str(any_case_text(s, i, "http-equiv")) == "content-language" {
+            let content = any_case_text(s, i, "content")
             if !content.contains(",") {
                 let from: u64 = 0
                 while from < content.len() && is_css_space(content.byte(from)) { from += 1 }
@@ -117,6 +130,12 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
         i = prev_of(s, i)
     }
     ""
+}
+
+/// Attribute `name`, whose case doesn't matter in XHTML either, or empty when it is missing.
+priv fn any_case_text(s: Soup, at: u32, name: str) -> str {
+    let i = attr_in_any_case(s, at, name)
+    if i == NOWHERE { "" } else { text_at(s, s.attrs[i].text).to_owned() }
 }
 
 priv const LTR: u32 = 1
@@ -155,6 +174,7 @@ priv fn direction(mut m: Matcher, s: Soup, at: u32) -> u32 {
 
 /// The direction `at` sets for itself, or 0 when it takes its parent's.
 priv fn own_direction(s: Soup, at: u32) -> u32 {
+    if !is_html_tag(s, at) { return 0 }
     let dir = keyword(s, at, "dir")
     if dir == "ltr" { return LTR }
     if dir == "rtl" { return RTL }
@@ -174,7 +194,7 @@ priv fn own_direction(s: Soup, at: u32) -> u32 {
         let skip = false
         if s.cells[i].kind.is_tag() {
             skip = is_template(s, i) || named_one_of(s, i, ["bdi", "script", "style", "textarea"])
-                || one_of(keyword(s, i, "dir"), ["ltr", "rtl", "auto"])
+                || is_html_tag(s, i) && one_of(keyword(s, i, "dir"), ["ltr", "rtl", "auto"])
         } else if is_content(s.cells[i].kind) {
             if text_direction(data_at(s, i)) is .Some(d) { return d }
         }

@@ -16,7 +16,7 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
     if options.xml {
-        let x = XmlParser { build: Builder.new(move options), uris: new_names() }
+        let x = XmlParser { build: Builder.new(move options) }
         read_xml(mut x, markup)?
         let Builder { soup, .. } = move x.build
         return soup

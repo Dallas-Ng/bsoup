@@ -226,7 +226,7 @@ def twin_of(node, selecting=False):
 def plant(twin, node):
     if isinstance(node, Tag):
         twin.add(node)
-        twin.ask(["edit.new_tag", "0", node.prefix or "", node.name, *written(attrs_of(node))], "\n" + twin.state())
+        twin.ask(["edit.new_tag", "0", node.prefix or "", node.name, "", *written(attrs_of(node))], "\n" + twin.state())
     else:
         twin.add(node)
         twin.ask(["edit.new_string", "0", f"{kind_of(node)}:{text_of(node)}"], "\n" + twin.state())
@@ -546,10 +546,9 @@ def step_clear(twin, node, decompose=False):
 
 
 def step_new_tag(twin, node, name, namespace=None, nsprefix=None, attrs=None, sourceline=None, sourcepos=None, string=None, **kw):
-    check(namespace is None or not node.is_xml, "a new tag with a namespace")
     check(sourceline is None and sourcepos is None, "a new tag with a line number")
     both = {**kw, **(attrs or {})}
-    made = ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, *written(attrs_of(Tag(name="x", attrs=both, builder=type(node.builder)())))]
+    made = ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, (namespace or "") if node.is_xml else "", *written(attrs_of(Tag(name="x", attrs=both, builder=type(node.builder)())))]
     return made if string is None else [made, ["edit.string", str(len(twin.nodes)), text_of(string)]]
 
 
@@ -693,7 +692,6 @@ def select_hook(mode):
             limit = (args[1] if len(args) > 1 else kwargs.get("limit", 0)) if mode == "select" else 0
             names = selector_args(sel.pattern, sel.namespaces, source_of(sel), sel.flags)
             twin = twin_of(node, selecting=True)
-            check(not twin.nodes[0].is_xml, "a selector on XML")
             found = [node] if result is True else [] if result is False or result is None else [result] if isinstance(result, Tag) else list(result)
             if twin.again:
                 there = twin.again
@@ -789,7 +787,7 @@ def hook_rules(rules_of):
             [value] = args
             rules = [rule(r) for r in rules_of(self)]
             check(rules and (value is None or isinstance(value, str)), "a search rule given something that isn't text")
-            made = ["edit.new_tag", "0", "", "a", *([] if value is None else ["x", "one", text_of(value)])]
+            made = ["edit.new_tag", "0", "", "a", "", *([] if value is None else ["x", "one", text_of(value)])]
             Run.single.append((trace("", made, ["matches", "1", "0", "0", "x", str(len(rules)), *rules]), str(bool(result)).lower(),
                                f"{rules} on {value!r}", lambda have: have[2]))
         except LeftOut as why:
@@ -854,7 +852,7 @@ def hook_escape(name, entities):
         if Run.active and not Run.depth:
             if (args or tuple(kwargs.values())) == (True,):
                 # bsoup only does this when it prints an attribute.
-                made = ["edit.new_tag", "0", "", "a", "x", "one", value]
+                made = ["edit.new_tag", "0", "", "a", "", "x", "one", value]
                 Run.single.append((trace("", made, ["decode", "1", "", "", entities, "/", "", " ", ""]), f"<a x={result}></a>", name, lambda have: have[2]))
             else:
                 Run.single.append(({"op": "escape", "markup": value.encode().hex(), "args": [entities]}, result, name))

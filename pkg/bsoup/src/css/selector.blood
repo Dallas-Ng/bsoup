@@ -25,12 +25,29 @@ priv enum Relation {
 @derive(Copy, Eq)
 priv enum AttrOp { Exists, Equals, NotEquals, Prefix, Suffix, Contains, Word, Dash }
 
+/// Which namespace a selector asks for. HTML has only one, so there this is settled when it is compiled.
+priv enum SpaceTest {
+    Any
+    // This one, or none when it is empty.
+    Of { uri: str }
+    // One that a prefix stands for which isn't known, so nothing matches.
+    Nowhere
+}
+
 priv struct AttrTest {
     id: u64 = 0
+    // In lower case, as HTML compares them.
     name: str
     op: AttrOp
     value: str
     ignore_case: bool
+    // As they are written, for XML.
+    exact_name: str
+    exact_value: str
+    // Whether an `i` after the value says that case doesn't matter.
+    folds: bool
+    // `None` for a name without a prefix, which is compared with the attribute's whole name.
+    space: Option<SpaceTest>
 }
 
 /// `:nth-child(an+b of S)`, which `:first-child` and the others are short for.
@@ -54,9 +71,14 @@ priv struct TextTest {
 priv struct Compound {
     id: u64 = 0
     // Can never match, like `:hover`.
+    dead: bool = false
+    // The same, or for a tag outside HTML, which HTML has none of.
     never: bool = false
     // Lower case, or empty for any.
     tag: str = ""
+    // As it is written, and its namespace, for XML.
+    exact_tag: str = ""
+    space: SpaceTest = .Any
     // Whether a tag or `*` was written.
     tagged: bool = false
     ids: Vec<str> = []
@@ -82,6 +104,8 @@ priv struct Compound {
 priv struct SelectorList {
     items: Vec<Compound>
     negate: bool
+    // Whether it stands for a pseudo-class of HTML, such as `:checked`, and so matches nothing in other XML.
+    html: bool = false
 }
 
 // Tests that need more than one attribute, for `Compound.checks`.
@@ -121,11 +145,12 @@ pub struct Selector {
     priv list: SelectorList
 }
 
-/// Compiles `text`. Everything Soup Sieve supports for HTML works.
+/// Compiles `text`. Everything Soup Sieve supports works. To use a prefix, such as `dc|creator`, give
+/// `compile_with` its namespace.
 pub fn Selector.compile(text: str) -> Selector fails { SelectorError } { Selector.compile_with(text, Map.new())? }
 
-/// `compile`, with the namespaces that prefixes such as `html|a` stand for. Every tag that this
-/// parser makes is in `http://www.w3.org/1999/xhtml`.
+/// `compile`, with the namespaces that prefixes such as `html|a` stand for. An empty prefix is for tags without
+/// one. Every tag of a page of HTML is in `http://www.w3.org/1999/xhtml`.
 pub fn Selector.compile_with(text: str, namespaces: Map<str, str>) -> Selector fails { SelectorError } {
     Selector.compile_custom(text, namespaces, [])?
 }
@@ -153,7 +178,9 @@ pub fn Selector.compile_custom(text: str, namespaces: Map<str, str>, custom: Vec
     // The default namespace applies even where no tag is written.
     if namespaces.get_cloned_str("") is .Some(uri) {
         for c in mut list.items {
-            if !c.tagged && uri != XHTML { c.never = true }
+            if c.tagged { continue }
+            if uri != XHTML { c.never = true }
+            c.space = .Of(uri.clone())
         }
     }
     Selector { list }

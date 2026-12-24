@@ -110,7 +110,8 @@ def dump(soup):
             line += f" {n.sourceline}:{n.sourcepos}" if n.sourceline else ""
             for k, v in n.attrs.items():
                 many = isinstance(v, list)
-                line += f" {k}{'*' if many else ''}=<{' '.join(v) if many else v}>"
+                space = getattr(k, "namespace", None)
+                line += f" {k}{'*' if many else ''}{f'{{{space}}}' if space else ''}=<{' '.join(v) if many else v}>"
         out.append(line + f" {'' if tag else str(n)}\n")
     return "".join(out)
 
@@ -351,7 +352,11 @@ def complex_list(r, depth, in_has=False):
 
 def css_cases(r):
     m = css_document(r)
-    nodes = list(BeautifulSoup(m, "html.parser").descendants)
+    return css_cases_on(r, "css", m, BeautifulSoup(m, "html.parser"))
+
+
+def css_cases_on(r, op, m, soup):
+    nodes = list(soup.descendants)
     size = len(nodes) + 1
     FIT[:] = [n for n in nodes if isinstance(n, Tag)]
     out = []
@@ -371,7 +376,11 @@ def css_cases(r):
             sel = sel[:i] + r.choice(["", "", "(", ")", ",", ">", "[", "]", ":", "::", "\\", '"', "/*", "@", " ", "-", "|", "\0", "1", "\n", "."]) + sel[i + r.randint(0, 2):]
         start = 0 if r.random() < 0.6 else r.randrange(size)
         mode = r.choice(["select", "select", "select", "one", "match", "closest", "filter"])
-        out.append(("css", m, [sel, str(start), mode, r.choice([""] * 12 + ["urn:other", XHTML]), *custom]))
+        if op != "css" and r.random() < 0.3:
+            out.append((op, m, [sel.replace("html|", "h|").replace("other|", r.choice(["o|", "s|", "l|", "xml|"])), str(start), "own", ""]))
+            CUSTOM.clear()
+            continue
+        out.append((op, m, [sel, str(start), mode, r.choice([""] * 12 + ["urn:other", XHTML]), *custom]))
         CUSTOM.clear()
     return out
 
@@ -385,7 +394,10 @@ def places(all_nodes, found):
 
 
 def css_answer(_op, markup, args):
-    soup = BeautifulSoup(markup, "html.parser")
+    return ask_css(BeautifulSoup(markup, "html.parser"), args)
+
+
+def ask_css(soup, args):
     nodes = [soup, *soup.descendants]
     css, start, mode, default, *rest = args
     ns = {"html": XHTML, "other": "urn:other"} | ({"": default} if default else {})
@@ -403,6 +415,8 @@ def css_answer(_op, markup, args):
     n = nodes[int(start)]
     if not isinstance(n, Tag):
         return ""
+    if mode == "own":
+        return places(nodes, n.select(css))
     if mode == "select":
         found = sel.select(n)
     elif mode == "filter":
@@ -611,9 +625,7 @@ def ask_edit(s, args):
                 a.name = "Renamed"
             elif op == "look":
                 start = a if is_tag else s
-                # In XML only the names, since the selectors still go by HTML's rules.
-                k = k % 4 if s.is_xml else k
-                found = [] if s.is_xml else [soupsieve.select(LOOKS[k], start)]
+                found = [soupsieve.select(LOOKS[k], start)]
                 if k < 4:
                     found += [start.find_all(LOOKS[k]), *([a.find_all_next(LOOKS[k])] if a is not s else []), a.find_all_previous(LOOKS[k])]
                 log += "".join(f"[{places(nodes, x)}]" for x in found)
@@ -804,8 +816,8 @@ def xml_document(r):
 
 
 def xml_cases(r):
-    if r.random() < 0.15:
-        return xml_byte_cases(r)
+    if r.random() < 0.4:
+        return xml_css_cases(r) if r.random() < 0.7 else xml_byte_cases(r)
     m = xml_document(r)
     if not well_formed(m):
         return [("xml dump", m, [])]
@@ -817,6 +829,42 @@ def xml_cases(r):
     return ([(f"xml {op}", m, []) for op in ("dump", "str", "html", "raw", "pretty", "text", "stripped")]
             + [("xml lines", m, lines), ("xml edit", m, edit_args(r)), ("xml encode", m, [r.choice(["utf-8", "latin-1", "ascii", "utf-16", "koi8-r", "Shift_JIS"])]), ("xml part", m, finds[0])]
             + [("xml find", m, args) for args in finds])
+
+
+CSS_SPACES = [f'xmlns="{XHTML}"', f'xmlns="{XHTML}" xmlns:o="urn:other"', f'xmlns:h="{XHTML}" xmlns:o="urn:other"', 'xmlns="urn:other"', 'xmlns="http://www.w3.org/2000/svg"', ""]
+
+
+def xml_css_document(r):
+    """A page for selectors, as XML: closed as html.parser closes it, with namespaces and capitals."""
+    page = BeautifulSoup(css_document(r).replace("<!DOCTYPE html>", ""), "html.parser")
+    plain = r.random() < 0.5
+    for tag in page.find_all(True):
+        if not plain and r.random() < 0.15:
+            tag.prefix = r.choice(["h", "h", "o", "s", "none"])
+        if r.random() < 0.05:
+            tag.name = tag.name.upper()
+        if r.random() < 0.1:
+            tag[r.choice(["xml:lang", "xml:lang", "h:lang", "o:id", "o:class", "s:href", "xml:id", "HREF", "Class", "l:href", "xmlns:o", "o:type"])] = r.choice(["en", "de-DE", "a b", "x", "#", "text"])
+        if not plain and r.random() < 0.08:
+            k, v = r.choice(["xmlns", "xmlns", "xmlns:h", "xmlns:o"]), r.choice([XHTML, XHTML, "urn:other", "http://www.w3.org/2000/svg", "urn:new"])
+            tag[k] = v
+    if r.random() < 0.3:
+        # One tag alone, which may be the `<html>` of a real page.
+        tags = [t for t in page.contents if isinstance(t, Tag)]
+        if tags:
+            tag = tags[0]
+            tag["xmlns"] = r.choice([XHTML, XHTML, "urn:other"])
+            tag["xmlns:o"] = "urn:other"
+            return tag.decode()
+    root = r.choice(["html", "r", "h:html", "h:r", "body"])
+    return f'<{root} xmlns:s="http://www.w3.org/2000/svg" xmlns:l="http://www.w3.org/1999/xlink" {r.choice(CSS_SPACES)}>{page.decode_contents()}</{root}>'
+
+
+def xml_css_cases(r):
+    m = xml_css_document(r)
+    if not well_formed(m):
+        return []
+    return css_cases_on(r, "xml css", m, BeautifulSoup(m, "xml"))
 
 
 def xml_byte_cases(r):
@@ -846,6 +894,8 @@ def xml_answer(op, markup, args):
     s = BeautifulSoup(markup, "xml")
     if op == "encode":
         return s.encode(args[0]).hex()
+    if op == "css":
+        return ask_css(s, args)
     if op == "find":
         return ask_find(s, args)
     return ask_edit(s, args) if op == "edit" else ask_tree(s, op, args)

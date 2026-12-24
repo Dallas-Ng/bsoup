@@ -52,7 +52,7 @@ assert r.text(r.root()) == "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"
 | --- | --- |
 | `from_encoding` | Tries this encoding first |
 | `exclude` | Doesn't try these |
-| `smart_quotes_to` | Turns the curly quotes of Windows-1252 into `.Ascii`, or entities: `.Xml` or `.Html` |
+| `smart_quotes_to` | Turns the curly quotes of Windows-1252 into `.Ascii`, or entities: `.Xml` or `.Html`. Parsing turns an entity back into its quote, so those two are for `decode_markup_with`, which only decodes |
 | `parse` | The `ParseOptions` |
 
 Shift JIS, EUC, ISO-2022, GB 18030, Big5 and the other encodings of East Asia work too:

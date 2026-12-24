@@ -91,12 +91,7 @@ priv fn from_bytes(c: Case) -> str {
     let options = bsoup.ByteOptions {
         from_encoding: if c.args[0].is_empty() { .None } else { .Some(c.args[0].clone()) },
         exclude: if c.args[1].is_empty() { [] } else { [c.args[1].clone()] },
-        smart_quotes_to: match c.args[2] {
-            "ascii" => .Some(bsoup.SmartQuotes.Ascii)
-            "xml" => .Some(bsoup.SmartQuotes.Xml)
-            "html" => .Some(bsoup.SmartQuotes.Html)
-            _ => .None
-        }
+        smart_quotes_to: smart_quotes(c.args[2]),
     }
     try {
         let s = bsoup.Soup.from_bytes(std.text.from_hex(c.markup) ?? [], move options)?
@@ -104,6 +99,15 @@ priv fn from_bytes(c: Case) -> str {
     } catch {
         bsoup.ParseError { .. } => "!rejected"
         bsoup.UnsupportedEncoding { .. } => "!unsupported"
+    }
+}
+
+priv fn smart_quotes(name: str) -> Option<bsoup.SmartQuotes> {
+    match name {
+        "ascii" => .Some(.Ascii)
+        "xml" => .Some(.Xml)
+        "html" => .Some(.Html)
+        _ => .None
     }
 }
 

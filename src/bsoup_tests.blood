@@ -246,6 +246,10 @@ test "curly quotes made straight" {
         let s = Soup.from_bytes(page, ByteOptions { smart_quotes_to: .Some(how) })?
         assert s.text(s.root()) == want
     }
+    // Before it is parsed, an entity is still there.
+    for (how, want) in [(SmartQuotes.Xml, "&#x201C;"), (SmartQuotes.Html, "&ldquo;")] {
+        assert decode_markup_with(b"\x93", ByteOptions { smart_quotes_to: .Some(how) })?.text == want
+    }
     // Any other charset keeps them.
     let s = Soup.from_bytes(b"\x93", ByteOptions { from_encoding: .Some("windows-1250"), smart_quotes_to: .Some(.Ascii) })?
     assert s.text(s.root()) == "“"

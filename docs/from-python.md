@@ -12,7 +12,7 @@ is that a `Soup` owns every node, so a call on a tag becomes a call on the `Soup
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
 | `UnicodeDammit`, `UnicodeDammit.detwingle` | `decode_markup`, `detwingle` |
-| `UnicodeDammit(data, smart_quotes_to="html")` | `Soup.from_bytes(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
+| `UnicodeDammit(data, smart_quotes_to="html")` | `decode_markup_with(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
 
 ## Reading
 

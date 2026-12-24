@@ -110,12 +110,7 @@
    "bs4/tests/test_filter.py::TestSoupStrainer::test_match_against_multi_valued_attribute_as_string"
   ],
   "an encoding that bsoup doesn't have": [
-   "bs4/tests/test_dammit.py::TestEncodingDetector::test_detect_html5_style_meta_tag",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_html5_style_meta_tag_reflects_current_encoding",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_meta_tag_reflects_current_encoding",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_python_specific_encodings_not_used_in_charset",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_real_shift_jis_document",
-   "bs4/tests/test_pageelement.py::TestFormatters::test_encoding_substitution"
+   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_python_specific_encodings_not_used_in_charset"
   ],
   "another parser": [
    "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document[clusterfuzz-testcase-minimized-bs4_fuzzer-5000587759190016]",
@@ -431,11 +426,6 @@
   "skipped: Skipped: lxml not installed, cannot parse XML document": [
    "bs4/tests/test_soup.py::TestNewTag::test_xml_tag_inherits_self_closing_rules_from_builder"
   ],
-  "smart_quotes_to, which is a listed difference": [
-   "bs4/tests/test_dammit.py::TestUnicodeDammit::test_smart_quotes_to[ascii-''\"\"]",
-   "bs4/tests/test_dammit.py::TestUnicodeDammit::test_smart_quotes_to[html-&lsquo;&rsquo;&ldquo;&rdquo;]",
-   "bs4/tests/test_dammit.py::TestUnicodeDammit::test_smart_quotes_to[xml-&#x2018;&#x2019;&#x201C;&#x201D;]"
-  ],
   "text given to UnicodeDammit": [
    "bs4/tests/test_dammit.py::TestUnicodeDammit::test_empty_input",
    "bs4/tests/test_dammit.py::TestUnicodeDammit::test_unicode_input"
@@ -551,12 +541,15 @@
    "tests/test_nesting_1/test_amp.py::TestAmp::test_amp_is_select_target"
   ],
   "a Soup Sieve option": [
+   "tests/test_api.py::TestSoupSieve::test_copy_pickle",
    "tests/test_api.py::TestSoupSieve::test_ignore",
    "tests/test_api.py::TestSoupSieve::test_ignore_aliases",
    "tests/test_api.py::TestSoupSieve::test_ignore_escaped_and_cased_names",
    "tests/test_api.py::TestSoupSieve::test_ignore_names_with_a_null_or_a_non_ascii_letter",
    "tests/test_api.py::TestSoupSieve::test_max_selectors_default",
    "tests/test_api.py::TestSoupSieve::test_names_agree",
+   "tests/test_api.py::TestSoupSieve::test_uses_scope",
+   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_flags",
    "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_ignore",
    "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_ignore_iterator",
    "tests/test_extra/test_custom.py::TestCustomSelectors::test_precompiled_custom_ignore",
@@ -566,32 +559,6 @@
    "tests/test_level4/test_has.py::TestHas::test_has_next_sibling",
    "tests/test_level4/test_has.py::TestHas::test_many_siblings",
    "tests/test_level4/test_has.py::TestHas::test_nested_has"
-  ],
-  "a custom selector": [
-   "tests/test_api.py::TestSoupSieve::test_copy_pickle",
-   "tests/test_api.py::TestSoupSieve::test_pickle_mapping_hash",
-   "tests/test_api.py::TestSoupSieve::test_pickle_nested",
-   "tests/test_api.py::TestSoupSieve::test_uses_scope",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_bad_custom",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_bad_custom_invalid_escapes_and_quotes",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_bad_custom_syntax",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_bad_custom_trailing_newline",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_dependency",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_dependency_out_of_order",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_dependency_recursion",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_escaped_dashes",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_escaped_special_chars",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_escapes",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_flags",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_ignore",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_null_preprocessing",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_select",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_selectors",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_selectors_exotic",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_pseudo_class_collision",
-   "tests/test_level1/test_escapes.py::TestEscapes::test_uppercase_hex_escape_before_space",
-   "tests/test_threads.py::TestThreads::test_compile_and_purge",
-   "tests/test_threads.py::TestThreads::test_select"
   ],
   "a piece of another parser's tree": [
    "tests/test_extra/test_template.py::TestTemplate::test_detached_template",
@@ -894,10 +861,6 @@
    "tests/test_api.py::TestInvalid::test_excessive_selectors",
    "tests/test_api.py::TestSoupSieve::test_ignore_invalid_names",
    "tests/test_api.py::TestSoupSieve::test_max_selectors_default",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_collision",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_escaped_dashes",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_escaped_special_chars",
-   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_null_preprocessing",
    "tests/test_level1/test_escapes.py::TestEscapes::test_unescape_hex_before_comment"
   ],
   "an escaped star, which is a listed difference": [
@@ -938,6 +901,10 @@
    "tests/test_level4/test_scope.py::TestScope::test_scope_is_select_target",
    "tests/test_nesting_1/test_amp.py::TestAmp::test_amp_cannot_select_target",
    "tests/test_nesting_1/test_amp.py::TestAmp::test_amp_is_select_target"
+  ],
+  "custom selectors that Python has compiled already": [
+   "tests/test_api.py::TestSoupSieve::test_pickle_nested",
+   "tests/test_extra/test_custom.py::TestCustomSelectors::test_custom_flags"
   ],
   "nothing that bsoup has": [
    "tests/test_api.py::TestInvalid::test_immutable_dict_hashable_key",

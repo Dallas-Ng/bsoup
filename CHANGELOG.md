@@ -5,7 +5,8 @@
 - Reading and writing the multi-byte encodings of East Asia: Shift JIS, EUC-JP, ISO-2022-JP, GB2312, GBK,
   GB 18030, HZ, Big5, EUC-KR, CP949, Johab, ISO-2022-KR and their variants.
 - `Selector.compile_custom` takes pseudo-classes of your own, as Soup Sieve's `custom` does.
-- `ByteOptions.smart_quotes_to` turns curly quotes into ASCII or entities, as `UnicodeDammit` does.
+- `ByteOptions.smart_quotes_to` turns curly quotes into ASCII or entities, as `UnicodeDammit` does. The new
+  `decode_markup_with` takes it too, and gives the text before it is parsed.
 - `encode` refuses `x-sjis`, a name that Python only reads.
 - `:in-range` and `:out-of-range` no longer match an input inside a `<datalist>`.
 - A decomposed tag, or one named `""` or `[document]`, prints its own name, not the start of the page.

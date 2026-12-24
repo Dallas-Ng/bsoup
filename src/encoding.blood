@@ -58,6 +58,11 @@ pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) 
     decode_bytes(data, from_encoding, exclude, .None)?
 }
 
+/// The same with every option but `parse`: `UnicodeDammit` with `smart_quotes_to`.
+pub fn decode_markup_with(data: [u8], move options: ByteOptions) -> DecodedText fails { UnsupportedEncoding } {
+    decode_bytes(data, options.from_encoding, options.exclude, options.smart_quotes_to)?
+}
+
 priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, smart: Option<SmartQuotes>) -> DecodedText fails { UnsupportedEncoding } {
     let (skip, sniffed) = byte_order_mark(data)
     let body = data[skip..data.len()]

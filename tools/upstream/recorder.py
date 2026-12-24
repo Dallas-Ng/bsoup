@@ -48,7 +48,7 @@ SUBSTITUTIONS = {
 # What `types=None` means: every kind of string.
 STRINGS = [k for k in KINDS if issubclass(k, NavigableString)]
 # Encodings that bsoup says it doesn't have: see "Left out" in docs/from-python.md.
-MISSING = element.PYTHON_SPECIFIC_ENCODINGS | {"shift-jis", "shift_jis", "x-sjis", "euc-jp", "euc_jp", "gb2312", "big5", "euc-kr"}
+MISSING = element.PYTHON_SPECIFIC_ENCODINGS
 
 
 class LeftOut(Exception):
@@ -659,18 +659,17 @@ def select_hook(mode):
             node = args[0] if args else kwargs.get("tag", kwargs.get("iterable"))
             if mode == "filter" and not isinstance(node, Tag):
                 check(isinstance(node, (list, tuple)), "a selector on a list of nodes that isn't a list")
-                check_selector(sel.pattern, sel.custom, sel.flags)
-                names = [x for pair in (sel.namespaces or {}).items() for x in pair]
+                names = selector_args(sel.pattern, sel.namespaces, source_of(sel), sel.flags)
                 for n in node:
                     if isinstance(n, Tag):
                         twin = twin_of(n)
                         twin.sync()
-                        twin.ask(["css", str(twin.at[id(n)]), "match", "0", sel.pattern, *names],
+                        twin.ask(["css", str(twin.at[id(n)]), "match", "0", *names],
                                  twin.place(n) if any(n is m for m in result) else "")
                 return result
             check(isinstance(node, Tag), "a selector on a list of nodes")
             limit = (args[1] if len(args) > 1 else kwargs.get("limit", 0)) if mode == "select" else 0
-            check_selector(sel.pattern, sel.custom, sel.flags)
+            names = selector_args(sel.pattern, sel.namespaces, source_of(sel), sel.flags)
             twin = twin_of(node, selecting=True)
             found = [node] if result is True else [] if result is False or result is None else [result] if isinstance(result, Tag) else list(result)
             if twin.again:
@@ -681,8 +680,7 @@ def select_hook(mode):
                 same = [node] if same is True else [] if same is False or same is None else [same] if isinstance(same, Tag) else list(same)
                 check([id(n) for n in same] == [id(n) for n in found], "an answer that depends on the parser")
             twin.sync()
-            names = [x for pair in (sel.namespaces or {}).items() for x in pair]
-            twin.ask(["css", str(twin.at[id(node)]), mode, str(limit), sel.pattern, *names], twin.all(found))
+            twin.ask(["css", str(twin.at[id(node)]), mode, str(limit), *names], twin.all(found))
         except LeftOut as why:
             leave_out(str(why))
         # Another, because a test may change the tree on the way.
@@ -690,22 +688,44 @@ def select_hook(mode):
     return hook
 
 
-def check_selector(pattern, custom, flags):
-    check(not custom, "a custom selector")
+# What a compiled selector's custom ones were written as, which it doesn't keep: its id, itself, and those.
+SOURCES = {}
+COMPILED = "custom selectors that Python has compiled already"
+
+
+def source_of(sel):
+    check(not sel.custom or id(sel) in SOURCES, COMPILED)
+    return SOURCES[id(sel)][1] if sel.custom else None
+
+
+def selector_args(pattern, namespaces, custom, flags):
+    """A selector and what it goes with, as the last part of a "css" step."""
+    check(isinstance(custom or {}, dict) and all(isinstance(x, str) for pair in (custom or {}).items() for x in pair), COMPILED)
     check(not (flags or 0) & ~(soupsieve.DEBUG | soupsieve.NOCACHE), "a Soup Sieve option")
     check("\\*" not in pattern, "an escaped star, which is a listed difference")
+    namespaces = namespaces or {}
+    return [pattern, str(len(namespaces)), *(x for pairs in (namespaces, custom or {}) for pair in pairs.items() for x in pair)]
 
 
 def compile_hook(original):
     @functools.wraps(original)
     def compile(pattern, namespaces=None, flags=0, *, custom=None, **kw):
+        def compiled():
+            sel = original(pattern, namespaces, flags, custom=custom, **kw)
+            if isinstance(custom, dict):
+                SOURCES[id(sel)] = sel, dict(custom)
+            return sel
         if not Run.active or Run.depth or not isinstance(pattern, str):
-            return original(pattern, namespaces, flags, custom=custom, **kw)
+            return compiled()
         want, options = "[]", kw
         try:
-            return original(pattern, namespaces, flags, custom=custom, **kw)
+            return compiled()
         except (soupsieve.SelectorSyntaxError, NotImplementedError):
             want = "!syntax"
+            raise
+        except KeyError:
+            # Two custom selectors with one name, which bsoup has the same error for.
+            want = "!syntax" if custom else None
             raise
         except Exception:
             want = None
@@ -714,9 +734,7 @@ def compile_hook(original):
             try:
                 check(want, "an error that isn't about syntax")
                 check(all(v is None for v in options.values()), "a Soup Sieve option")
-                check_selector(pattern, custom, flags)
-                names = [x for pair in (namespaces or {}).items() for x in pair]
-                step = json.dumps(["css", "0", "compile", "0", pattern, *names])
+                step = json.dumps(["css", "0", "compile", "0", *selector_args(pattern, namespaces, custom, flags)])
                 Run.single.append(({"op": "trace", "markup": "", "args": [json.dumps(["text", ""]), step]}, want, "compile " + pattern[:200]))
             except LeftOut as why:
                 leave_out(str(why))
@@ -788,7 +806,7 @@ def hook_declared(original):
         result = original(markup, is_html, search_entire_document)
         if Run.active and not Run.depth:
             if is_html and not search_entire_document and (result or "") not in MISSING:
-                Run.single.append(({"op": "dammit", "markup": (markup if isinstance(markup, bytes) else markup.encode()).hex(), "args": ["", "", "declared"]}, result or "-", "declared encoding",
+                Run.single.append(({"op": "dammit", "markup": (markup if isinstance(markup, bytes) else markup.encode()).hex(), "args": ["", "", "declared", ""]}, result or "-", "declared encoding",
                                    lambda have: have.split(" ")[1]))
             else:
                 leave_out("looking for a declared encoding with other options")
@@ -826,7 +844,6 @@ def hook_dammit(original, self, args, kwargs):
     a = dict(zip(names, args)) | kwargs
     try:
         check(isinstance(a["markup"], bytes), "text given to UnicodeDammit")
-        check(not a.get("smart_quotes_to"), "smart_quotes_to, which is a listed difference")
         check(not a.get("user_encodings") and not a.get("override_encodings"), "a second list of encodings to try")
         first = list(a.get("known_definite_encodings") or [])
         check(len(first) < 2, "several encodings to try first")
@@ -836,7 +853,7 @@ def hook_dammit(original, self, args, kwargs):
         check(a.get("is_html") or find(a["markup"], True) == find(a["markup"], False), "markup that isn't HTML and names its encoding")
         want = f"{self.original_encoding or '-'} {self.declared_html_encoding or '-'} {str(self.contains_replacement_characters).lower()} {self.unicode_markup}"
         Run.single.append(({"op": "dammit", "markup": a["markup"].hex(), "args": [first[0] if first else "", " ".join(a.get("exclude_encodings") or []),
-                                     "declared" if a.get("is_html") else ""]},
+                                     "declared" if a.get("is_html") else "", a.get("smart_quotes_to") or ""]},
                            want, "UnicodeDammit"))
     except LeftOut as why:
         leave_out(str(why))
@@ -1079,7 +1096,11 @@ def pytest_runtest_call(item):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
-    if report.skipped and item.nodeid not in results:
+    # A unittest.TestCase keeps its failures and skips to itself until here.
+    unseen = results.get(item.nodeid, {"status": "same"})["status"] == "same"
+    if report.failed and unseen:
+        results[item.nodeid] = {"status": "failed in Python", "why": [str(call.excinfo.value)[:200]]}
+    if report.skipped and unseen:
         results[item.nodeid] = {"status": "skipped", "why": [report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)]}
 
 

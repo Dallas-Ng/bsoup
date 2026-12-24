@@ -41,7 +41,7 @@ Other releases of Python read a few broken pages differently.
 | `find` | Searches with random names, attributes, strings and regular expressions, inside a tag and in every direction from it | Which nodes it finds, and in what order |
 | `edit` | Makes a run of random changes | The whole tree afterwards, and the last node taken out |
 | `bytes` | Reads and writes documents in many encodings, some of them damaged | The encoding it detects, the text, and the bytes it writes |
-| `xml` | Does all of that but selectors on XML, with prefixes and namespaces | The same, with each tag's prefix and namespace. A document that lxml finds something wrong with has to fail |
+| `xml` | Does all of that on XML, with prefixes and namespaces, and on XML that isn't well-formed | The same, with each tag's prefix and namespace. A document that lxml finds something wrong with has to fail, and to be repaired as lxml does it |
 
 ## Beautiful Soup's and Soup Sieve's own tests
 
@@ -78,21 +78,21 @@ too. In full means every call that bsoup has an equivalent of.
 | Tests | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
 | All of them | 905 | 830 |
-| Compared in full | 555 | 397 |
-| Compared in part | 56 | 391 |
-| Not compared | 286 | 42 |
+| Compared in full | 564 | 491 |
+| Compared in part | 54 | 297 |
+| Not compared | 279 | 42 |
 | Skip themselves | 8 | 0 |
 
 | Why something is left out | Beautiful Soup | Soup Sieve |
 | --- | --- | --- |
-| It needs html5lib, lxml's HTML, or something that bsoup's XML doesn't do | 204 | 379 |
+| It needs html5lib, lxml's HTML, or something that bsoup's XML doesn't do | 193 | 285 |
 | It is about Python itself: its classes, functions, types, pickles or memory | 139 | 31 |
 | It uses an option or an encoding that bsoup doesn't have | 26 | 25 |
-| bsoup answers differently on purpose | 1 | 3 |
+| bsoup answers differently on purpose | 2 | 3 |
 
 <!-- /upstream -->
 
-- Tests of lxml's XML parser are compared when the XML is well-formed, but for their selectors.
+- Tests of lxml's XML parser are compared too, with repairs where the XML isn't well-formed.
 - Most of the tests that need another parser are for that parser alone, or repeat a check for each parser.
   Where a test repeats itself, the `html.parser` run is compared. Selectors are compared on the other
   parsers' trees too, when `html.parser` builds the same tree from their markup.

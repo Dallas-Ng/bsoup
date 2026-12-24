@@ -49,8 +49,6 @@ Neither `<li>` was closed, and the page still reads.
   [Security](../SECURITY.md).
 - **It isn't a browser.** It reads HTML as Python's `html.parser` does, so a few broken pages read
   differently from what a browser shows.
-- **It doesn't repair XML.** It [reads feeds, sitemaps and other XML](parsing.md#parse-xml), but fails where
-  they aren't well-formed.
 
 ## Status
 

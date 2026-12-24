@@ -4,8 +4,12 @@
 
 - `Soup.parse_xml` reads RSS and Atom feeds, sitemaps and other well-formed XML, as `BeautifulSoup(markup, "xml")`
   does: names keep their case, CDATA is text, and no tag has HTML's rules. `ParseOptions { xml: true }` does the
-  same for `parse_with` and `from_bytes`. `namespace` gives a tag's namespace, and `is_xml` says how a
-  document was read. See [Parse XML](https://bsoup.dallasng.me/docs/parsing/#parse-xml).
+  same for `parse_with` and `from_bytes`. `namespace` and `attr_namespace` give the namespace of a tag and an
+  attribute, and `is_xml` says how a document was read. See
+  [Parse XML](https://bsoup.dallasng.me/docs/parsing/#parse-xml).
+- `ParseOptions.repair` reads XML that isn't well-formed the way lxml repairs it, instead of failing.
+- Selectors on XML mind the case, and take namespaces: `query("dc|creator")` and `query("[xlink|href]")`.
+- `new_tag_in_namespace` and `set_attr_in_namespace` make tags and attributes in a namespace of XML.
 - A [documentation site](https://bsoup.dallasng.me/docs/) with search and explained terms. It has new pages
   on parsing, moving around, selectors, filters, editing, printing, errors, recipes, coding agents and
   preparing pages for a model, and says which tool to fetch a page with. A tutorial builds a whole scraper, and

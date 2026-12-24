@@ -62,7 +62,8 @@ In a project that has bsoup, the agent can also ask Blood, which answers for the
 - Parse downloads with `bsoup.Soup.from_bytes`, not as a `str`.
 - Escape outside text with `bsoup.Selector.escape` before putting it in a selector.
 - It parses like Python's `html.parser`: no implied `<body>`, and `<li>` doesn't close `<li>`.
-- Read feeds, sitemaps and other XML with `bsoup.Soup.parse_xml`, not `parse`.
+- Read feeds, sitemaps and other XML with `bsoup.Soup.parse_xml`, not `parse`. A selector for `<dc:creator>` is
+  `dc|creator`.
 - Don't guess a call: `blood map bsoup --docs` lists them all.
 - Test against saved HTML, without the network. Then run `blood check` and `blood test`.
 ```

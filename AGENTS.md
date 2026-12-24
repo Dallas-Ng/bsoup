@@ -6,8 +6,8 @@ another project, read [pkg/bsoup/skills/bsoup/SKILL.md](pkg/bsoup/skills/bsoup/S
 ## Rules
 
 - **Python decides.** The right answer is whatever Beautiful Soup 4.15.0 and Soup Sieve 4.1.6 give on
-  Python 3.12.5: with `html.parser` for HTML, and with `"xml"`, which is lxml 6.2.1, for XML that is
-  well-formed. Any other XML is a `ParseError`. Read their source before you change behaviour. List a
+  Python 3.12.5: with `html.parser` for HTML, and with `"xml"`, which is lxml 6.2.1, for XML. XML that isn't
+  well-formed is a `ParseError` without `ParseOptions.repair`. Read their source before you change behaviour. List a
   deliberate difference in [docs/from-python.md](docs/from-python.md#differences).
 - **No capabilities.** `pkg/bsoup/package.blood` has `caps: []`. The library never reads files, the network, the
   clock or the environment.

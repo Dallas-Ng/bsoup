@@ -36,7 +36,8 @@ assert s.to_html(menu) == "<ol><li class=\"dish hot\" data-price=\"4\">Leek <i>s
 | --- | --- |
 | `new_tag`, `new_string` | A tag or a piece of text, outside the tree until you place it |
 | `new_string_of` | A comment, CDATA section or other kind of string |
-| `new_tag_with_prefix` | A tag that prints as `prefix:name`. Declare the prefix yourself, with an `xmlns` attribute |
+| `new_tag_with_prefix` | A tag that prints as `prefix:name`, in no namespace |
+| `new_tag_in_namespace` | A tag in a namespace of XML. Declare it yourself as well, with an `xmlns` attribute |
 | `copy_tree` | A copy of a node and everything inside it |
 | `adopt` | A copy of a node from another `Soup` |
 
@@ -49,6 +50,18 @@ assert s.attr_list(pea, "class") == ["dish", "new"]
 
 s.insert(menu, 0, s.new_string_of(.Comment, " today "))?
 assert s.inner_html(menu).starts_with("<!-- today -->")
+```
+
+In XML, `set_attr_in_namespace` does the same for an attribute:
+
+```blood
+let feed = bsoup.Soup.parse_xml("<feed xmlns:m='urn:m' xmlns:l='urn:l'/>")?
+let .Some(top) = feed.find_tag(feed.root(), "feed") else { return }
+let thumb = feed.new_tag_in_namespace("urn:m", "m", "thumb", [])
+feed.set_attr_in_namespace(thumb, "l:href", "urn:l", "/pea.png")
+feed.append(top, thumb)?
+assert feed.to_html(thumb) == "<m:thumb l:href=\"/pea.png\"/>"
+assert feed.query("m|thumb[l|href]")?.len() == 1
 ```
 
 ## Place nodes

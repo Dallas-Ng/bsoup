@@ -5,7 +5,7 @@ Each error that bsoup raises, which calls raise it, and how to pass it on or han
 
 | Error | From | When |
 | --- | --- | --- |
-| `bsoup.ParseError { at }` | `parse`, `parse_xml`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, XML that isn't well-formed, or over 1 GB |
+| `bsoup.ParseError { at }` | `parse`, `parse_xml`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, XML that isn't well-formed unless you ask for repairs, or over 1 GB |
 | `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `decode_markup*`, `encode` | An encoding that bsoup can't read or write, such as UTF-7 |
 | `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile*` | A bad selector |
 | `bsoup.EditError` | `set_string`, and the calls that place, wrap or unwrap a node | An edit that can't work |

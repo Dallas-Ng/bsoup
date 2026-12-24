@@ -87,7 +87,7 @@ repository:
 ## Status
 
 Version 0.1.0. The API may still change. HTML is read as Python's `html.parser` does, and
-[XML](docs/parsing.md#parse-xml) as lxml does, if it is well-formed.
+[XML](docs/parsing.md#parse-xml) as lxml does. XML that isn't well-formed is an error unless you ask for repairs.
 [Differences](docs/from-python.md#differences) has the whole list.
 
 - To change bsoup, see [CONTRIBUTING.md](CONTRIBUTING.md).

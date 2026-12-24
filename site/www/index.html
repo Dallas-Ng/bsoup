@@ -608,7 +608,6 @@ assert s.text(s.root()) == "Суп"
         <tr><th scope="row">Run JavaScript</th><td>It reads the HTML a server sends. If a page fills itself in later, that part isn’t there.</td></tr>
         <tr><th scope="row">Copy a browser’s tree</th><td>It follows Python’s <code>html.parser</code>, so it adds no missing <code>&lt;body&gt;</code>, and a new <code>&lt;li&gt;</code> doesn’t close the last one.</td></tr>
         <tr><th scope="row">Make HTML safe to show</th><td>Taking out the scripts isn’t enough. Use a sanitiser for that.</td></tr>
-        <tr><th scope="row">Repair XML</th><td>It reads feeds, sitemaps and other XML, but stops with an error where they aren’t well-formed.</td></tr>
       </tbody>
     </table>
   </div>

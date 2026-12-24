@@ -649,6 +649,7 @@ priv fn in_space(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
 priv fn Matcher.uri_number(mut m: Matcher, s: Soup, id: u64, uri: str) -> u32 {
     if uri.is_empty() { return NO_URI }
     if id == 0 { return known_name(s.uris, uri) }
+    if m.uris.len() <= id { m.uris.reserve(id + 1 - m.uris.len()) }
     while m.uris.len() <= id { m.uris.push(0) }
     // One more than the place, as in `names`.
     if m.uris[id] == 0 {

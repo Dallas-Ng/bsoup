@@ -127,8 +127,7 @@ last is given to all its tags.
 ### XML that isn't well-formed
 
 XML has to be well-formed, so anything else fails with `ParseError`. A tag that isn't closed, a bare `&`
-and an entity of HTML such as `&nbsp;` are the usual reasons. Beautiful Soup goes on with what lxml makes of
-such a document, which can be missing a part.
+and an entity of HTML such as `&nbsp;` are the usual reasons.
 
 ```blood
 let bad = "<item><title>Tea & jam</title></item>"
@@ -141,12 +140,31 @@ let stopped = try {
 assert bad[0..stopped] == "<item><title>Tea "
 ```
 
+`ParseOptions { xml: true, repair: true }` reads on after a mistake, as Beautiful Soup does with lxml:
+
+```blood
+let mended = bsoup.Soup.parse_with(bad, bsoup.ParseOptions { xml: true, repair: true })?
+assert mended.query_text("title")? == ["Tea  jam"]
+```
+
+A repair can lose text without telling you, so parse strictly first and repair only what fails.
+
+| The mistake | What the repair does |
+| --- | --- |
+| A bare `&`, or an entity that XML doesn't have | Leaves it out |
+| A tag that is never closed | Closes it at the end |
+| An end tag with the wrong name | Closes the innermost open tag |
+| `<a b=1>` | Leaves out the attribute, and makes the rest of the tag text |
+| A `<` that starts no tag, as in `a < b` | Drops everything from there on |
+| Anything but comments and instructions after the outermost tag, or text before it | Drops everything from there on |
+
 Blank lines before `<?xml ...?>` are an error too, but so common in feeds that bsoup allows them. As in
 Beautiful Soup, the declaration then becomes a node, and prints after the new one.
 
 Entities that a document declares in its DOCTYPE are never replaced, since a small file could grow without
-end that way. Using one is an error too. bsoup reads past everything else in a DOCTYPE, and never loads
-another file.
+end that way. Using one is an error too, which a repair leaves out. bsoup never loads another file, so of a
+DOCTYPE only an `<!ATTLIST` inside it matters: it can declare namespaces, and say that a value is a list of words
+with one space between them.
 
 An empty text gives an empty document, to [build](editing.md#make-nodes) XML in.
 

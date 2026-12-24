@@ -183,8 +183,8 @@ assert odd.query("[id=$id]")?.len() == 1
 
 ## Namespaces
 
-`compile_with` takes the namespaces that prefixes such as `html|a` stand for. This parser puts every
-tag in `http://www.w3.org/1999/xhtml`, including what is inside `<svg>`, so you will rarely need it.
+`compile_with` takes the namespaces that prefixes such as `html|a` stand for. In HTML every tag is in
+`http://www.w3.org/1999/xhtml`, including what is inside `<svg>`, so there you will rarely need it.
 
 ```blood
 let names: Map<str, str> = Map.new()
@@ -194,19 +194,26 @@ assert prefixed.select(s, s.root()).len() == 3
 assert s.query("h|a")?.is_empty()
 ```
 
-A prefix that you didn't name matches nothing.
+A prefix that you didn't name matches nothing. For XML, `query` and `select` already know those of the document.
 
 ## In XML
 
-Selectors work on [XML](parsing.md#parse-xml) too, but go by the rules of HTML: `pubdate` finds
-`<pubDate>`, and prefixes such as `dc|creator` find nothing. Give the name without its prefix, or use
-`find_all_tags`, which takes both and minds the case.
+Selectors work on [XML](parsing.md#parse-xml) too. There, the case of names and values counts. A prefix is
+written with `|`, not `:`.
 
 ```blood
 let feed = bsoup.Soup.parse_xml("<item xmlns:dc='urn:dc'><pubDate>Mon</pubDate><dc:creator>Ann</dc:creator></item>")?
-assert feed.query_text("item > pubDate, item > creator")? == ["Mon", "Ann"]
-assert feed.find_all_tags(feed.root(), "dc:creator").len() == 1
+assert feed.query_text("item > pubDate")? == ["Mon"]
+assert feed.query("pubdate")?.is_empty()
+assert feed.query_text("dc|creator")? == ["Ann"]
+assert feed.query_text("creator")? == ["Ann"]
 ```
+
+- A name without a prefix finds a tag in any namespace. `|name` finds one that has none.
+- `[xlink|href]` finds an attribute in a namespace, `[href]` one without, and `[*|href]` both.
+- `query` and `select` know the prefixes that the document declares. If it declares one twice, as in Beautiful Soup
+  the first counts. A `Selector` that you compile yourself has to be told them, with `compile_with`.
+- Selectors about forms and links, such as `:checked` and `:any-link`, only find tags of XHTML.
 
 ## Bad selectors
 

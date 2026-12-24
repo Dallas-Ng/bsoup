@@ -16,7 +16,7 @@ Try it in your browser on the [landing page](https://bsoup.dallasng.me/).
 <!-- figures: written by tools/publish_bench.py -->
 Time to read Wikipedia's article on World War II, 2.1 MB and 32,698 nodes. Shorter is better.
 
-[![A bar for each library. bsoup takes 1.4 ms and Beautiful Soup takes 184 ms.](docs/benchmark-parse.svg)](docs/benchmarks.md#results)
+[![A bar for each library. bsoup takes 1.4 ms and Beautiful Soup takes 184 ms.](docs/images/benchmark-parse.svg)](docs/benchmarks.md#results)
 
 Each bar is the median of 10 runs. bsoup and Beautiful Soup give exactly the same output. Most of the others
 build the tree a browser would, which is more work.

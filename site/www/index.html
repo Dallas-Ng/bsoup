@@ -133,8 +133,8 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-color: var(--mark) } .html > textarea:focus { outline: 0 }
 /* A button that opens a menu. */
 .pick { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font: 600 15px/1 var(--body); white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s }
-.pick > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 } .pick::after { content: ""; flex: none; width: 10px; height: 6px; background: var(--soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
-.pick:is(:hover, .open) { background: var(--raised); border-color: var(--edge) } #b-page { max-width: 70% }
+.pick i { margin-right: 4px; font-style: normal; font-weight: 500; color: var(--soft) } .pick b { font-weight: 600 } .pick > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 } .pick::after { content: ""; flex: none; width: 10px; height: 6px; background: var(--soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
+.pick:is(:hover, .open) { background: var(--raised); border-color: var(--edge) } #b-page { max-width: 78% }
 /* The search: how to look, what for, and examples, as one box. */
 .search { flex: 1; min-width: 0; display: flex; height: 40px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raised) } .search:focus-within { border-color: var(--mark) }
 .search > .pick { flex: none; height: 38px; border: 0; border-radius: 7px } .search > .pick:is(:hover, .open) { background: var(--line) } .search > .pick:first-child { border-right: 1px solid var(--line); border-radius: 7px 0 0 7px }
@@ -146,7 +146,7 @@ textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-c
 .item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 38px; margin: 0; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: 500 15px/1.3 var(--body); text-align: left; cursor: pointer } .item:is(:hover, :focus-visible, :has(:focus-visible)) { background: #2b2f37 } .item:focus-visible { outline-offset: -2px }
 .item i { margin-left: auto; font-style: normal; color: var(--soft); font-size: 14px; white-space: nowrap } .item code { font-size: 14px } .item input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer }
 .item:has(input)::after { content: ""; flex: none; width: 14px; height: 11px } .item:has(:checked)::after { background: var(--red); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 11'%3E%3Cpath d='M1 5.5l4 4L13 1' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
-.menu fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } .menu .title { display: block; padding: 10px 10px 6px; color: var(--soft); font-size: 13px; font-weight: 550; line-height: 1.3 }
+#m-by { width: 300px } #m-runs { width: 220px } .menu fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } .menu .title { display: block; padding: 10px 10px 6px; color: var(--soft); font-size: 13px; font-weight: 550; line-height: 1.3 }
 .menu .field-of { display: block; margin: 0; padding: 8px 10px; color: var(--soft); font-size: 14px; font-weight: 550 } .menu input[type=text] { display: block; height: 40px; margin-top: 6px; padding: 0 12px; background: var(--ground); border-color: var(--line); font-size: 16px } .menu input[type=text]:focus { outline: 0; border-color: var(--mark) }
 .menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--line) }
 #m-page { width: 520px } .get { display: flex; gap: 8px; padding: 0 10px 10px } .get input[type=text] { flex: 1; min-width: 0; margin: 0 } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px }
@@ -155,7 +155,8 @@ textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-c
 .size input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink) } .size input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink) }
 #m-filter { width: 340px } #m-give { width: 300px } @media (min-width: 801px) { #m-give .item { min-height: 34px } #m-give .title { padding-top: 8px } }
 .out { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 0; container-type: inline-size } .out > [role=tabpanel] { flex: 1; min-height: 0; margin-top: 10px; padding-bottom: 14px; overflow-y: auto } .out > #p-found { display: flex; flex-direction: column; padding: 0 }
-.picks { flex: none; display: flex; gap: 8px } #b-give { max-width: 200px } .out .tabs { margin: 4px 0 0 }
+/* Beside the tabs, so that the headline has the whole line. */
+.out { position: relative } .picks { position: absolute; top: 72px; right: 16px; display: flex; gap: 8px } #b-give { max-width: 200px } .out .tabs { margin: 4px 0 0 }
 /* One choice out of a few, side by side. */
 .seg { display: flex; width: fit-content; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0 } .seg legend { padding: 0; margin-bottom: 8px; font-weight: 600 }
 .seg label { position: relative; margin: 0 0 0 -1px } .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
@@ -170,7 +171,7 @@ textarea { display: block; width: 100%; resize: none; color: var(--ink); caret-c
 .first .html > pre::before { inset: 68px 16px 0 } .first #p-found { position: relative } .first #p-found::after { inset: 0 } .first .takes::after { visibility: hidden }
 .out:not(.none) #times:empty { position: relative; height: 274px } .out:not(.none) #times:empty::after { inset: 20px 0 }
 .waiting .html > .head::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 2px; background: var(--mark) } .html { overflow: hidden }
-.html > pre, .out { transition: opacity .2s var(--out) } .waiting :is(.html > pre, .out) { opacity: .45 }
+#shown .p.cut { display: block; margin-top: 14px; font-family: var(--body) } .html > pre, .out { transition: opacity .2s var(--out) } .waiting :is(.html > pre, .out) { opacity: .45 }
 .quiet { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; transition: border-color .15s } .quiet:hover { border-color: var(--edge) }
 .menu [aria-disabled], #race[aria-disabled] { opacity: .45; cursor: default; transition: opacity .2s .2s }
 /* Ruled to the bottom, however few there are. */
@@ -265,6 +266,9 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .about { max-width: 62ch }
   /* The links go below what they are about. The script then moves them there, for the Tab key. */
   .row:has(.go) { row-gap: 16px } .row > .about:has(> .go) { display: contents } .about > :not(.go) { max-width: 62ch }
+  .out .tabs { gap: 0 16px }
+  #b-give { max-width: 112px } #b-give i { display: none } #b-give b { text-transform: capitalize } #b-copy { width: 40px; justify-content: center; padding: 0 } #b-copy > span { display: none }
+  #b-copy::after { width: 18px; height: 18px; background: var(--ink); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Crect x='6' y='6' width='10' height='10' rx='2'/%3E%3Cpath d='M12 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h.5'/%3E%3C/svg%3E") }
   .row .go { order: 1 } .row:has(.go) > .about + * { margin-top: 16px }
 }
 /* Too narrow for the parts side by side, so one shows at a time. */
@@ -273,7 +277,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .bench { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) }
   .bench .panes { display: flex; width: 100%; max-width: none; border-bottom: 1px solid var(--line) } .panes label { flex: 1; margin: 0 } .bench .panes span { justify-content: center; border: 0; border-radius: 0; gap: 6px } .panes b { font-weight: 550; color: var(--red) }
   .html { border: 0 }
-  .menu, #m-page, #m-filter, #m-give { inset: 11svh 12px auto !important; width: auto; max-width: none; max-height: 78svh !important; padding: 8px } .menu::backdrop { background: #000a } .item { min-height: 44px }
+  .menu, #m-page, #m-filter, #m-give, #m-by, #m-runs { inset: 11svh 12px auto !important; width: auto; max-width: none; max-height: 78svh !important; padding: 8px } .menu::backdrop { background: #000a } .item { min-height: 44px }
   .bench:has(.panes [value=side]:checked) .html, .bench:has(.panes [value=html]:checked) .side { display: none }
 }
 @media (max-width: 800px) and (max-height: 740px) { .intro .lead { display: none } }
@@ -294,8 +298,7 @@ footer .hit { --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
   .field { padding-right: 162px }
   @media (max-width: 374px) { .trip .far { display: none } }
   .facts { grid-template-columns: minmax(0, 1fr) }
-  #b-give { max-width: 112px } #b-copy { width: 40px; justify-content: center; padding: 0 } #b-copy > span { display: none }
-  #b-copy::after { width: 18px; height: 18px; background: var(--ink); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Crect x='6' y='6' width='10' height='10' rx='2'/%3E%3Cpath d='M12 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h.5'/%3E%3C/svg%3E") }
+  .picks { top: 70px; right: 12px } #race { padding-inline: 10px; font-size: 14px } #p-times .over { gap: 8px }
   .out { padding: 12px 12px 0 } .sum { font-size: 19px }
   .seg span { min-height: 44px; padding-inline: clamp(7px, 2.6vw, 12px) } .quiet { min-height: 44px }
   .lib { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px } .chart { gap: 16px } .lib .bar-of { grid-column: 1 / -1; grid-row: 2 }  .who i { display: inline; margin-left: 4px }
@@ -600,7 +603,7 @@ assert s.text(s.root()) == "Суп"
   <div class="wrap">
     <div class="intro">
       <h2>Playground</h2>
-      <p class="lead">Search any page with bsoup, in your browser.</p>
+      <p class="lead">Pick a page, say what to find in it, and copy the code when you like the result.</p>
     </div>
     <div class="bench first" id="bench">
       <fieldset class="seg panes"><legend class="unseen-text">Part of the playground</legend>
@@ -609,15 +612,15 @@ assert s.text(s.root()) == "Суп"
       </fieldset>
       <div class="html">
         <div class="head">
-          <button type="button" class="pick" id="b-page" popovertarget="m-page"><span id="name">bsoup.dallasng.me</span></button>
+          <button type="button" class="pick" id="b-page" popovertarget="m-page"><span><i>Page</i> <b id="name">bsoup.dallasng.me</b></span></button>
           <p id="told" role="status">bsoup is getting ready</p>
         </div>
         <form class="menu" id="m-page" popover aria-label="Open a page">
-          <label class="title" for="from">Address, or a Wikipedia article</label>
-          <div class="get"><input type="text" id="from" inputmode="url" value="https://bsoup.dallasng.me/" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button" type="submit">Get</button></div>
+          <label class="title" for="from">Web address, or the name of a Wikipedia article</label>
+          <div class="get"><input type="text" id="from" inputmode="url" value="https://bsoup.dallasng.me/" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button" type="submit">Open</button></div>
           <hr>
           <div class="two">
-            <div role="group" aria-labelledby="g-pages"><span class="title" id="g-pages">Examples</span>
+            <div role="group" aria-labelledby="g-pages"><span class="title" id="g-pages">Example pages</span>
               <button type="button" class="item" data-page="https://bsoup.dallasng.me/">This page</button>
               <button type="button" class="item" data-page="Soup">Soup <i>Wikipedia</i></button>
               <button type="button" class="item" data-page="https://www.rfc-editor.org/rfc/rfc9110.html">HTTP spec <i>1 MB</i></button>
@@ -625,15 +628,15 @@ assert s.text(s.root()) == "Суп"
               <button type="button" class="item" data-page="https://html.spec.whatwg.org/">HTML spec <i>16 MB</i></button>
             </div>
             <div role="group" aria-labelledby="g-own"><span class="title" id="g-own">Your own</span>
-              <button type="button" class="item" data-own="menu">Write HTML</button>
-              <button type="button" class="item" data-own="broken">Broken tags</button>
-              <button type="button" class="item" data-own="table">A table</button>
+              <button type="button" class="item" data-own="menu">Write some HTML</button>
+              <button type="button" class="item" data-own="broken">Try broken HTML</button>
+              <button type="button" class="item" data-own="table">Try a table</button>
               <button type="button" class="item" id="open">Open a file</button>
               <input type="file" id="file" accept=".html,.htm,.xhtml,.txt,text/html" aria-label="A page to open" hidden>
             </div>
           </div>
           <hr>
-          <div class="size"><label for="size">A made-up shop, <output id="cards" for="size"></output></label><input type="range" id="size" min="1" max="50" value="10"><button class="quiet" type="button" id="make">Make it</button></div>
+          <div class="size"><label for="size">A big test page, <output id="cards" for="size"></output></label><input type="range" id="size" min="1" max="50" value="10"><button class="quiet" type="button" id="make">Open</button></div>
         </form>
         <div id="oops" role="status"></div>
         <pre id="shown" tabindex="0" aria-label="The HTML of the page"></pre>
@@ -648,8 +651,8 @@ assert s.text(s.root()) == "Суп"
           <button type="button" class="pick" popovertarget="m-picks" data-side="right" data-by-is="css"><span>Examples</span></button>
         </div>
         <fieldset class="menu" id="m-by" popover><legend class="unseen-text">Find with</legend>
-            <label class="item"><input type="radio" name="by" value="css" checked>CSS selector</label>
-            <label class="item"><input type="radio" name="by" value="filter">Filter</label>
+            <label class="item"><input type="radio" name="by" value="css" checked>CSS selector <i>like a[href]</i></label>
+            <label class="item"><input type="radio" name="by" value="filter">Filter <i>by tag, class or text</i></label>
         </fieldset>
         <div class="menu" id="m-picks" popover role="group" aria-label="Selectors to try">
               <button type="button" class="item" data-css="h2"><code>h2</code> <i>headings</i></button>
@@ -661,31 +664,31 @@ assert s.text(s.root()) == "Суп"
           <label class="field-of">Tags<input type="text" name="tags" value="h2, h3" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label class="field-of">Class<input type="text" name="class" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label class="field-of">Attribute<input type="text" name="attr" placeholder="href or rel=next" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label class="field-of">Whole text<input type="text" name="text" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of">Exact text<input type="text" name="text" placeholder="any" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         </div>
         <div class="menu" id="m-give" popover>
-          <fieldset><legend class="title">Give back</legend>
+          <fieldset><legend class="title">Show each match as</legend>
             <label class="item"><input type="radio" name="give" value="text" checked>Text</label>
             <label class="item"><input type="radio" name="give" value="attr">An attribute</label>
             <label class="item"><input type="radio" name="give" value="html">HTML</label>
-            <label class="item"><input type="radio" name="give" value="pretty">Indented HTML</label>
+            <label class="item"><input type="radio" name="give" value="pretty">HTML, neatly indented</label>
           </fieldset>
           <label class="field-of" data-give-is="attr" hidden>Which attribute<input type="text" name="name" value="href" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <fieldset data-give-is="html pretty" hidden><legend class="title">Entities</legend>
-            <label class="item"><input type="radio" name="escape" value="minimal" checked>Only &amp;, &lt; and &gt;</label>
-            <label class="item"><input type="radio" name="escape" value="html">Names where there are any</label>
-            <label class="item"><input type="radio" name="escape" value="html5">Names, as in HTML5</label>
-            <label class="item"><input type="radio" name="escape" value="raw">None <i>may not be valid</i></label>
+          <fieldset data-give-is="html pretty" hidden><legend class="title">Special characters</legend>
+            <label class="item"><input type="radio" name="escape" value="minimal" checked>Escape only &amp;, &lt; and &gt;</label>
+            <label class="item"><input type="radio" name="escape" value="html">Use names, like &amp;eacute;</label>
+            <label class="item"><input type="radio" name="escape" value="html5">Use names, as HTML5 does</label>
+            <label class="item"><input type="radio" name="escape" value="raw">Escape nothing <i>can break</i></label>
           </fieldset>
           <hr>
-          <label class="field-of">Take out first<input type="text" name="without" placeholder="script, style" aria-describedby="got" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="field-of">Ignore everything inside<input type="text" name="without" placeholder="script, style" aria-describedby="got" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         </div>
       </form>
       <div class="out" data-tabs id="out">
         <div class="over">
           <div><p class="sum" id="sum"></p><p class="got" id="got" role="status"></p></div>
           <div class="picks">
-            <button type="button" class="pick" id="b-give" popovertarget="m-give" data-side="right"><span id="give-name">Text</span></button>
+            <button type="button" class="pick" id="b-give" popovertarget="m-give" data-side="right"><span><i>Show</i> <b id="give-name">text</b></span></button>
             <button type="button" class="pick" id="b-copy" popovertarget="m-copy" data-side="right" aria-label="Copy"><span>Copy</span></button>
           </div>
         </div>
@@ -703,12 +706,13 @@ assert s.text(s.root()) == "Суп"
         </div>
         <div role="tabpanel" id="p-times" aria-labelledby="t-times" hidden>
           <div class="over">
-            <fieldset class="seg"><legend class="unseen-text">How many runs</legend>
-              <label><input type="radio" name="runs" value="5"><span>5 runs</span></label>
-              <label><input type="radio" name="runs" value="20" checked><span>20</span></label>
-              <label><input type="radio" name="runs" value="50"><span>50</span></label>
-            </fieldset>
-            <button type="button" class="button" id="race">Race your browser</button>
+            <button type="button" class="pick" popovertarget="m-runs"><span><i>Repeat</i> <b id="runs-name">20×</b></span></button>
+            <div class="menu" id="m-runs" popover role="radiogroup" aria-labelledby="g-runs"><span class="title" id="g-runs">Time each step</span>
+              <label class="item"><input type="radio" name="runs" value="5">5 times <i>quick</i></label>
+              <label class="item"><input type="radio" name="runs" value="20" checked>20 times</label>
+              <label class="item"><input type="radio" name="runs" value="50">50 times <i>steadier</i></label>
+            </div>
+            <button type="button" class="button" id="race">Compare with browser</button>
           </div>
           <div id="times"></div>
           <p class="fine" id="fine" role="status"></p>

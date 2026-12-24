@@ -2,7 +2,7 @@
 // work happens in live.js, in a worker.
 import { timing } from './measure.js'
 import { attribute, program } from './program.js'
-import { ms, number, scraper } from './worker.js'
+import { count, ms, number, scraper } from './worker.js'
 
 const $ = id => document.getElementById(id)
 const source = $('m-page'), settings = $('settings'), form = settings.elements
@@ -79,10 +79,11 @@ const SHOWN = 20000
 function display() {
   if (!$('own').hidden || !page || page.onShow) return
   $('shown').replaceChildren(...markup(page.html.slice(0, SHOWN)))
+  if (page.html.length > SHOWN) $('shown').append(make('span', { className: 'p cut', textContent: 'The page goes on. This is the start of it, and bsoup searches it all.' }))
   $('shown').scrollTop = 0
   page.onShow = true
 }
-const settled = () => say(`${size(page.bytes)}${page.html.length > SHOWN ? ', the start below' : ''}`)
+const settled = () => say(`${kind === 'own' ? 'Editable, ' : ''}${size(page.bytes)}`)
 
 let complaining
 /** Says what is wrong with a selector, once the typing has stopped: most are wrong until they are whole. */
@@ -116,14 +117,15 @@ function described(s) {
 
 // The kind of page that is open. The visitor's own is the one that can be edited.
 let kind = 'web'
-const named = ({ from }) => from.html != null ? 'Your HTML' : from.made ? `A shop, ${from.made}\u00a0MB` : from.file ?? from.page.replace(/^https?:\/\/|\/$/g, '')
+const named = ({ from }) => from.html != null ? 'Your HTML' : from.made ? `big test, ${from.made}\u00a0MB` : from.file ?? from.page.replace(/^https?:\/\/|\/$/g, '')
 
 /** Shows the parts of the forms that go with what is chosen, and names the choices on the buttons. */
 function arrange() {
   const s = chosen()
+  $('runs-name').textContent = `${runs()}×`
   $('by-name').textContent = s.by === 'css' ? 'CSS' : 'Filter'
   $('b-filter').textContent = described({ ...s, by: 'filter' })
-  $('give-name').textContent = { text: 'Text', attr: s.name, html: 'HTML', pretty: 'Indented' }[s.give] + (s.without ? `, no ${s.without}` : '')
+  $('give-name').textContent = { text: 'text', attr: s.name, html: 'HTML', pretty: 'indented' }[s.give] + (s.without ? `, no ${s.without}` : '')
   if (page) $('name').textContent = named(page)
   $('size').style.setProperty('--at', `${($('size').value - 1) / 49 * 100}%`)
   for (const part of settings.querySelectorAll('[data-by-is]')) part.hidden = part.dataset.byIs !== form.by.value
@@ -344,7 +346,7 @@ async function search() {
   }
   page.found = got
   const whole = took(page.parsed) + took(got.searched)
-  $('sum').replaceChildren(`Found ${number(got.count)} in `, make('b', { textContent: ms(whole) }))
+  $('sum').replaceChildren(`${count(got.count)} in `, make('b', { textContent: ms(whole) }))
   list(got, s)
   if (page.steps && !page.flow) way(got)
   $('way').hidden = !page.flow
@@ -360,7 +362,7 @@ function list(got, s) {
   $('many').textContent = number(got.count)
   const some = got.values.length < got.count
   const more = s.give === 'attr' && got.values.length < Math.min(got.count, 100) ? `, ${number(got.values.length)} with ${s.name}` : some && got.values.length ? `, the first ${number(got.values.length)} below` : ''
-  $('got').textContent = `${described(s)}${got.removed == null ? '' : `, after taking out ${number(got.removed)}`}${more}`
+  $('got').textContent = `for ${described(s)}${got.removed == null ? '' : `, ignoring ${number(got.removed)}`}${more}`
 }
 
 /** HTML with its names, attributes and values coloured. It stays text. */
@@ -628,12 +630,12 @@ function follow() {
     // Whoever wrote the link chose this address. Only our own pages are fetched without a press.
     if (has.get('page').startsWith(HOME)) web()
     else {
-      $('sum').textContent = 'This link has a page to get'
+      $('sum').textContent = 'Open the page to see the results'
       loaded()
       turnTo('html')
       say('')
       $('name').textContent = has.get('page')
-      tell(false, 'Your browser downloads it when you say so.', make('button', { type: 'button', className: 'button', textContent: 'Get the page', onclick: web }))
+      tell(false, `This link opens ${has.get('page')}. Your browser will download it.`, make('button', { type: 'button', className: 'button', textContent: 'Open the page', onclick: web }))
     }
   } else {
     web()
@@ -700,7 +702,10 @@ for (const menu of $('playground').querySelectorAll('.menu')) {
 addEventListener('scroll', () => {
   if (!sheets.matches) $('playground').querySelector('.menu:popover-open')?.hidePopover()
 }, { passive: true })
-// A press on a way to search is all there is to do there. The arrow keys only pass through.
+// One press is all there is to do in these. The arrow keys only pass through.
+$('m-runs').addEventListener('click', event => {
+  if (event.detail && event.target.closest('.item')) setTimeout(() => $('m-runs').hidePopover())
+})
 $('m-by').addEventListener('click', event => {
   if (!event.detail || !event.target.closest('.item')) return
   setTimeout(() => {
@@ -746,6 +751,7 @@ settings.addEventListener('input', event => {
 })
 $('p-program').addEventListener('change', write)
 $('p-times').addEventListener('change', () => {
+  arrange()
   times = undefined
   show()
   measure()

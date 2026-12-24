@@ -1,0 +1,369 @@
+namespace conformance
+
+// Replays the calls that tools/upstream/recorder.py saw a test make on one document
+
+/// One document and the nodes seen so far, which steps name by their number.
+priv struct Trace {
+    soup: bsoup.Soup
+    nodes: Vec<bsoup.Node>
+    at: Map<bsoup.Node, u64>
+    // The numbers of nodes that went to another document.
+    away: Map<u64, bool>
+}
+
+priv fn Trace.add(mut t: Trace, n: bsoup.Node) {
+    if t.at.get_cloned(n) is .None {
+        t.at.insert(n, t.nodes.len())
+        t.nodes.push(n)
+    }
+}
+
+priv fn Trace.node(t: Trace, text: str) -> bsoup.Node { t.nodes[number(text)] }
+
+priv fn Trace.place(t: Trace, n: Option<bsoup.Node>) -> str {
+    let .Some(found) = n else { return "-" }
+    if t.at.get_cloned(found) is .Some(i) { "$i" } else { "?" }
+}
+
+priv fn Trace.all(t: Trace, found: Vec<bsoup.Node>) -> str {
+    std.text.join([t.place(.Some(n)) for n in found], " ")
+}
+
+/// The answer to each step, in a list. The first step parses `markup`.
+priv fn trace(markup: Vec<u8>, args: Vec<str>) -> str {
+    let out: Vec<str> = []
+    try {
+        let _ = replayed(markup, args, mut out)?
+    } catch {
+        bsoup.ParseError { .. } => out.push("!rejected")
+        bsoup.UnsupportedEncoding { .. } => out.push("!unsupported")
+    }
+    std.json.encode<Vec<str>>(out)
+}
+
+/// The document after the steps in `args`, each of them JSON, whose answers go in `out`.
+priv fn replayed(markup: Vec<u8>, args: Vec<str>, mut out: Vec<str>) -> Trace fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let steps: Vec<Vec<str>> = []
+    for line in args { steps.push(std.json.decode<Vec<str>>(line) ?? []) }
+    let s = opened(markup, steps[0])?
+    let t = Trace { soup: move s, nodes: [], at: Map.new(), away: Map.new() }
+    t.add(t.soup.root())
+    let from = "${t.soup.original_encoding() ?? "-"} ${t.soup.declared_encoding() ?? "-"} ${t.soup.contains_replacement_characters()}"
+    out.push("$from\n${t.state()}")
+    for i in 1..steps.len() { out.push(t.step(steps[i])) }
+    t
+}
+
+/// `["text", keep first, filter...]` or `["bytes", keep first, encoding, excluded, filter...]`.
+priv fn opened(markup: Vec<u8>, a: Vec<str>) -> bsoup.Soup fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let rest: u64 = if a[0] == "bytes" { 4 } else { 2 }
+    let parse = bsoup.ParseOptions {
+        only: if a.len() > rest { .Some(filter_from(a, rest)) } else { .None },
+        duplicate_attr: if a[1] == "first" { .Ignore } else { .Replace },
+    }
+    if a[0] != "bytes" { return bsoup.Soup.parse_with(std.text.from_utf8(markup) ?? "", move parse)? }
+    bsoup.Soup.from_bytes(markup, bsoup.ByteOptions {
+        from_encoding: if a[2].is_empty() { .None } else { .Some(a[2].clone()) },
+        exclude: words(a[3]),
+        parse: move parse,
+    })?
+}
+
+priv fn words(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for w in text.split(" ") {
+        if !w.is_empty() { out.push(w.clone()) }
+    }
+    out
+}
+
+/// Numbers the nodes that have come into reach, then says everything about each one: its place, name,
+/// attributes and text.
+priv fn Trace.state(mut t: Trace) -> str {
+    let i: u64 = 0
+    while i < t.nodes.len() {
+        if t.away.get_cloned(i) is .None {
+            for c in t.soup.children(t.nodes[i]) { t.add(c) }
+        }
+        i += 1
+    }
+    let out = ""
+    for k in 0..t.nodes.len() {
+        let n = t.nodes[k]
+        if t.away.get_cloned(k) is .Some(_) {
+            out.push("$k away\n")
+            continue
+        }
+        if t.soup.is_decomposed(n) {
+            out.push("$k dead\n")
+            continue
+        }
+        let s = t.soup
+        let tag = s.is_tag(n)
+        out.push("$k ${"${s.kind(n)}".replace("Kind.", "")}")
+        out.push(" ${t.place(s.parent(n))} ${t.place(s.previous_sibling(n))} ${t.place(s.next_sibling(n))}")
+        // In Python the document has no `next_element`: a listed difference.
+        out.push(" ${t.place(s.previous_element(n))} ${if s.kind(n) is .Document { "-" } else { t.place(s.next_element(n)) }}")
+        if tag {
+            if s.position(n) is .Some(p) { out.push(" ${p.line}:${p.column}") }
+            out.push(" ${if s.prefix(n).is_empty() { "" } else { "${s.prefix(n)}:" }}${s.name(n)}")
+            for a in s.attrs(n) {
+                let list = if a.value is .Many(_) { "*" } else { "" }
+                out.push(" ${a.name}$list=<${a.value.to_text()}>")
+            }
+        } else {
+            out.push(" ${s.data(n)}")
+        }
+        out.push("\n")
+    }
+    out
+}
+
+/// `!` for no value at all, so that nothing passes.
+priv fn rule_from(text: str) -> bsoup.Rule { if text == "!" { .Never } else { rule(text) } }
+
+/// Reads `[count of names, names..., count of strings, strings..., attribute, count, rules..., ...]`.
+priv fn filter_from(a: Vec<str>, from: u64) -> bsoup.Filter {
+    let f = bsoup.Filter.any()
+    let i = from + 1
+    for _ in 0..number(a[from]) {
+        f.names.push(rule_from(a[i]))
+        i += 1
+    }
+    let strings = number(a[i])
+    i += 1
+    for _ in 0..strings {
+        f.strings.push(rule_from(a[i]))
+        i += 1
+    }
+    while i + 1 < a.len() {
+        let name = a[i].clone()
+        let count = number(a[i + 1])
+        i += 2
+        for _ in 0..count {
+            f = f.with_attr_rule(name, rule_from(a[i]))
+            i += 1
+        }
+    }
+    f
+}
+
+priv fn axis_from(name: str) -> bsoup.Axis {
+    match name {
+        "descendants" => .Descendants
+        "children" => .Children
+        "parents" => .Parents
+        "next_siblings" => .NextSiblings
+        "previous_siblings" => .PreviousSiblings
+        "next_elements" => .NextElements
+        _ => .PreviousElements
+    }
+}
+
+priv fn kind_from(name: str) -> bsoup.Kind {
+    match name {
+        "CData" => .CData
+        "Comment" => .Comment
+        "ProcessingInstruction" => .ProcessingInstruction
+        "Declaration" => .Declaration
+        "Doctype" => .Doctype
+        "Stylesheet" => .Stylesheet
+        "Script" => .Script
+        "Template" => .Template
+        "RubyText" => .RubyText
+        "RubyParenthesis" => .RubyParenthesis
+        _ => .Text
+    }
+}
+
+priv fn entities_from(name: str) -> bsoup.Entities {
+    match name {
+        "raw" => .Raw
+        "html" => .Html
+        "html5" => .Html5
+        _ => .Minimal
+    }
+}
+
+/// `[level or "", encoding or "", entities, "/" or "", "bare" or "", indentation, raw tags]`
+priv fn options_from(a: Vec<str>, i: u64) -> bsoup.DecodeOptions {
+    bsoup.DecodeOptions {
+        formatter: bsoup.Formatter {
+            entities: entities_from(a[i + 2]),
+            close_void: a[i + 3] == "/",
+            empty_attrs_as_names: a[i + 4] == "bare",
+            indent: a[i + 5].clone(),
+            raw_text_tags: words(a[i + 6]),
+        },
+        indent_level: if a[i].is_empty() { .None } else { .Some(number(a[i])) },
+        encoding: if a[i + 1].is_empty() { .None } else { .Some(a[i + 1].clone()) },
+    }
+}
+
+/// The nodes that `a[from..]` names: `#3` for one already seen, or the kind and text of a new string.
+priv fn Trace.given(mut t: Trace, a: Vec<str>, from: u64) -> Vec<bsoup.Node> {
+    let out: Vec<bsoup.Node> = []
+    for i in from..a.len() {
+        if a[i].starts_with("#") {
+            out.push(t.node(a[i][1..a[i].len()]))
+        } else {
+            let colon = std.text.find(a[i], ":") ?? 0
+            let kind = kind_from(a[i][0..colon])
+            out.push(t.soup.new_string_of(kind, a[i][colon + 1..a[i].len()]))
+        }
+    }
+    out
+}
+
+priv fn Trace.step(mut t: Trace, a: Vec<str>) -> str {
+    if a[0].starts_with("edit.") {
+        let mark = try { t.edit(a)?; "" } catch {
+            bsoup.EditError.NoParent | bsoup.EditError.NotATag | bsoup.EditError.Cycle | bsoup.EditError.Decomposed => "!"
+        }
+        return "$mark\n${t.state()}"
+    }
+    let s = t.soup
+    let n = t.node(a[1])
+    match a[0] {
+        "find" => t.all(s.find_along(n, axis_from(a[2]), filter_from(a, 4), number(a[3])))
+        "where" => {
+            let keep: Map<bsoup.Node, bool> = Map.new()
+            for k in a[4..a.len()].to_vec() { keep.insert(t.node(k), true) }
+            let found = s.find_where(n, axis_from(a[2]), { _, m => keep.contains(m) })
+            if number(a[3]) > 0 { found.truncate(number(a[3])) }
+            t.all(found)
+        }
+        "walk" => t.all(s.nodes_along(n, axis_from(a[2])))
+        "css" => t.css(n, a)
+        "decode" => s.decode(n, options_from(a, 2))
+        "decode_contents" => s.decode_contents(n, options_from(a, 2))
+        "encode" => try {
+            std.text.to_hex(s.encode(n, a[3], options_from(a, 2))?)
+        } catch {
+            bsoup.UnsupportedEncoding { .. } => "!unsupported"
+        }
+        "text" => s.text_with(n, bsoup.TextOptions { separator: a[2].clone(), strip: a[3] == "strip" })
+        "text_of" => s.text_of(n, [kind_from(k) for k in words(a[2])])
+        "strings" => std.json.encode<Vec<str>>(s.strings(n))
+        "stripped_strings" => std.json.encode<Vec<str>>(s.stripped_strings(n))
+        "string" => t.place(s.string_node(n))
+        "index" => if s.index(t.node(a[2])) is .Some(i) { "$i" } else { "-" }
+        "has_attr" => "${s.has_attr(n, a[2])}"
+        "attr_list" => std.json.encode<Vec<str>>(s.attr_list(n, a[2]))
+        "same" => "${s.same_tree(n, t.node(a[2]))}"
+        "matches" => "${filter_from(a, 2).matches(s, n)}"
+        _ => "!step"
+    }
+}
+
+/// `["css", node, mode, limit, selector, prefix, uri, ...]`
+priv fn Trace.css(t: Trace, n: bsoup.Node, a: Vec<str>) -> str {
+    let names: Map<str, str> = Map.new()
+    let i: u64 = 5
+    while i + 1 < a.len() {
+        names.insert(a[i].clone(), a[i + 1].clone())
+        i += 2
+    }
+    try {
+        let sel = bsoup.Selector.compile_with(a[4], names)?
+        let found: Vec<bsoup.Node> = match a[2] {
+            "select" => sel.select(t.soup, n)
+            "filter" => sel.filter(t.soup, n)
+            "one" => if sel.select_one(t.soup, n) is .Some(m) { [m] } else { [] }
+            "closest" => if sel.closest(t.soup, n) is .Some(m) { [m] } else { [] }
+            "match" => if sel.matches(t.soup, n) { [n] } else { [] }
+            _ => []
+        }
+        if number(a[3]) > 0 { found.truncate(std.num.min(number(a[3]), found.len())) }
+        t.all(found)
+    } catch {
+        bsoup.SelectorError { .. } => "!syntax"
+    }
+}
+
+priv fn Trace.edit(mut t: Trace, a: Vec<str>) fails { bsoup.EditError } {
+    let n = t.node(a[1])
+    match a[0] {
+        // `[_, _, prefix, name, attribute, "one" or "many", value, ...]`
+        "edit.new_tag" => {
+            let made = if a[2].is_empty() {
+                t.soup.new_tag(a[3], [])
+            } else {
+                t.soup.new_tag_with_prefix(a[2], a[3], [])
+            }
+            t.add(made)
+            t.set_attrs(made, a, 4)
+        }
+        "edit.new_string" => for made in t.given(a, 2) { t.add(made) }
+        "edit.copy" => t.add(t.soup.copy_tree(n))
+        // `[_, _, markup, node, steps...]` of the document that a node comes from.
+        "edit.adopt" => {
+            let answers: Vec<str> = []
+            let made = try {
+                let other = replayed(std.text.from_hex(a[2]) ?? [], a[4..a.len()].to_vec(), mut answers)?
+                t.soup.adopt(other.soup, other.node(a[3]))
+            } catch {
+                bsoup.ParseError { .. } | bsoup.UnsupportedEncoding { .. } => fail .NotATag
+            }
+            t.add(made)
+        }
+        "edit.away" => {
+            let gone: Vec<bsoup.Node> = [n]
+            for m in t.soup.descendants(n) { gone.push(m) }
+            for m in gone {
+                if t.at.get_cloned(m) is .Some(k) {
+                    t.away.insert(k, true)
+                    let _ = t.at.remove(m)
+                }
+            }
+            t.soup.extract(n)
+        }
+        "edit.append" => for m in t.given(a, 2) { t.soup.append(n, m)? }
+        "edit.extend" => t.soup.extend(n, t.given(a, 2))?
+        "edit.insert" => {
+            let i = number(a[2])
+            for m in t.given(a, 3) {
+                t.soup.insert(n, i, m)?
+                i += 1
+            }
+        }
+        "edit.insert_before" => t.soup.insert_before(n, t.given(a, 2))?
+        "edit.insert_after" => t.soup.insert_after(n, t.given(a, 2))?
+        "edit.replace_with" => t.soup.replace_with(n, t.given(a, 2))?
+        "edit.wrap" => t.soup.wrap(n, t.node(a[2]))?
+        "edit.unwrap" => t.soup.unwrap(n)?
+        "edit.extract" => t.soup.extract(n)
+        "edit.decompose" => t.soup.decompose(n)
+        "edit.clear" => t.soup.clear(n)
+        "edit.clear_dead" => for c in t.soup.children(n) { t.soup.decompose(c) }
+        "edit.string" => t.soup.set_string(n, a[2])?
+        "edit.smooth" => t.soup.smooth(n)
+        "edit.name" => t.soup.set_name(n, a[2])
+        "edit.attrs" => t.set_attrs(n, a, 2)
+        "edit.remove_attr" => { let _ = t.soup.remove_attr(n, a[2]) }
+        _ => fail .NotATag
+    }
+}
+
+priv fn Trace.set_attrs(mut t: Trace, n: bsoup.Node, a: Vec<str>, from: u64) {
+    let i = from
+    while i + 2 < a.len() {
+        if a[i + 1] == "many" {
+            t.soup.set_attr_list(n, a[i], std.json.decode<Vec<str>>(a[i + 2]) ?? [])
+        } else {
+            t.soup.set_attr(n, a[i], a[i + 2])
+        }
+        i += 3
+    }
+}
+
+/// `UnicodeDammit`: `[encoding, excluded, "declared" or ""]`. Python only says which encoding was declared
+/// when it is told that the markup is HTML.
+priv fn dammit(data: Vec<u8>, a: Vec<str>) -> str {
+    try {
+        let d = bsoup.decode_markup(data, if a[0].is_empty() { .None } else { .Some(a[0].clone()) }, words(a[1]))?
+        "${d.encoding} ${if a[2].is_empty() { "-" } else { d.declared ?? "-" }} ${d.replaced} ${d.text}"
+    } catch {
+        bsoup.UnsupportedEncoding { .. } => "!unsupported"
+    }
+}

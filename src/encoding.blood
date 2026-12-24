@@ -55,10 +55,16 @@ pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) 
             if one_of(name, guesses[0..k]) || excluded(exclude, name) { continue }
             if lossy && name == "ascii" { continue }
             let (codec, found) = find_codec(name)
-            let .Some(id) = found else { continue }
+            let .Some(id) = found else {
+                // Python doesn't look an encoding up when there is nothing to decode.
+                if body.is_empty() { return DecodedText { text: "", encoding: name.clone(), declared: .None, replaced: true } }
+                continue
+            }
             if id == 255 { fail UnsupportedEncoding { name: codec } }
             if decode_with(body, id, lossy) is .Some(text) {
-                return DecodedText { text, encoding: codec, declared: if reached { declared.clone() } else { .None }, replaced: lossy }
+                // Python takes no text for a failure, so it says that it replaced something.
+                let replaced = lossy || text.is_empty()
+                return DecodedText { text, encoding: codec, declared: if reached { declared.clone() } else { .None }, replaced }
             }
         }
     }

@@ -24,6 +24,9 @@ pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { 
     // Most text is used as it stands in the markup. The rest goes after it.
     p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
     p.build.soup.pool.push(markup)
+    // The names that every document starts with were ready to print in the old pool.
+    p.build.soup.tags[NO_NAME.to_u64()].mark = add_mark(mut p.build.soup, "")
+    p.build.soup.tags[DOCUMENT_NAME.to_u64()].mark = add_mark(mut p.build.soup, "[document]")
     // A tag or its end usually brings one node, so this is about how many there will be.
     let nodes = std.num.min(std.bytes.count_byte(markup, '<'), markup.len() / 8)
     p.build.soup.cells.reserve(nodes + nodes / 4)

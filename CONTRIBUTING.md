@@ -17,6 +17,7 @@ each kind of change. They are the same for people and for agents.
 | Script in `tools/` | What it does |
 | --- | --- |
 | `conformance.py` | [Compares bsoup with Beautiful Soup](docs/testing.md#compare-with-python) |
+| `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `build_site.py` | Builds the landing page |
@@ -30,7 +31,7 @@ You need Blood 0.0.21. The scripts that compare with Python also need Python 3.1
 ```sh
 blood pkg fetch
 python3 -m venv .venv
-.venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6
+.venv/bin/pip install beautifulsoup4==4.15.0 soupsieve==4.1.6 pytest==9.2.0 lxml==6.2.1 html5lib==1.1
 ```
 
 ## Send a change

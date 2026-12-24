@@ -45,7 +45,7 @@ VALUES = ["", "a", "a b", " a  b ", "x&amp;y", "x&y", "&copy", "&copy;2", "&noti
 JUNK = ["<", ">", "&", "/", "=", "'", '"', "<!", "<?", "</", "<!--", "-->", "-- >", "]]>", "<![CDATA[", "<![if x]>", "<![endif]>",
         "<!DOCTYPE html>", "<!doctype>", "<!---->", "<!-- x -->", "<!-- -->", "<?php x ?>", "</>", "</ p>", "</p x>", "<!x>",
         "&lt;", "&amp;", "&nosuch;", "&nosuch", "&copy", "&copy;", "&eacute;", "&NotSubset;", "&#65;", "&#x41;", "&#65", "&#x;", "&#65z",
-        "&#150;", "&#0;", "&#x110000;", "&a", "&a-", "&a-b.c;", ";", " ", "\n", "\t", "\r\n", "\x0b", "\x00", "\xa0", "\u2003", "\x1c",
+        "&#150;", "&#0;", "&#x110000;", "&#11;", "&#127;", "&#xFDD0;", "&#xFDEF;", "&#xFFFE;", "&#x1FFFF;", "&#x10FFFF;", "&#x10FFFE;", "\u1680", "\u2028", "\u202f", "\u205f", "\u3000", "\x85", "&a", "&a-", "&a-b.c;", ";", " ", "\n", "\t", "\r\n", "\x0b", "\x00", "\xa0", "\u2003", "\x1c",
         "é", "日本", "😀", "≂̸", "fj", "text", "a < b", "x", "K", "İ", "Σ", "<br/>", "<br />", "<br//>", "<p/>", "</br>", "<svg:rect/>"]
 
 
@@ -170,7 +170,7 @@ def tree_cases(r):
 # CSS
 
 CSS_TAGS = """div p span a b ul li table form input button select option optgroup fieldset legend textarea template bdi
-meta head html title progress details dialog video x-y hr label""".split()
+meta head html title progress details dialog video x-y hr label datalist""".split()
 CSS_ATTRS = {
     "class": ["a", "b", "a b", "b c", ""], "id": ["x", "y", "z"], "type": """text radio checkbox submit image button reset hidden
 search tel url email number range date month week time datetime-local RADIO bogus""".split(), "name": ["g", "h", ""], "checked": [""],
@@ -468,11 +468,13 @@ def find_answer(_op, markup, args):
 # Editing
 
 EDITS = """extract decompose insert insert_held append append_text before after replace replace_held wrap unwrap clear string smooth copy
-attr remove_attr name""".split()
+attr remove_attr name attr_odd name_odd look look look""".split()
+# What "look" searches for, between edits. The names come first.
+LOOKS = ["p", "b", "div", "renamed", "[class]", "[data-k]", "p:not(:empty)", "div > *", "a, br", ".a", "*"]
 
 
 def edit_cases(r):
-    script = [f"{r.choice(EDITS)} {r.randrange(1000)} {r.randrange(1000)} {r.randrange(6)}" for _ in range(r.randint(1, 8))]
+    script = [f"{r.choice(EDITS)} {r.randrange(1000)} {r.randrange(1000)} {r.randrange(len(LOOKS))}" for _ in range(r.randint(1, 8))]
     return [("edit", document(r), script)]
 
 
@@ -554,6 +556,16 @@ def edit_answer(_op, markup, args):
                 del a["class"]
             elif op == "name" and is_tag and a is not s:
                 a.name = "renamed"
+            elif op == "attr_odd" and is_tag:
+                a["data-K"] = str(k)
+            elif op == "name_odd" and is_tag and a is not s:
+                a.name = "Renamed"
+            elif op == "look":
+                start = a if is_tag else s
+                found = [soupsieve.select(LOOKS[k], start)]
+                if k < 4:
+                    found += [start.find_all(LOOKS[k]), *([a.find_all_next(LOOKS[k])] if a is not s else []), a.find_all_previous(LOOKS[k])]
+                log += "".join(f"[{places(nodes, x)}]" for x in found)
         except Refused:
             log += "!"
     if held.decomposed:
@@ -586,6 +598,8 @@ def byte_cases(r):
         return [("detwingle", (page.encode() + "“a” é".encode("cp1252", "replace") + page.encode())[r.randint(0, 5):], [])]
     if k < 0.3:
         return [("encode", page, [r.choice(CHARSETS + WIDE)])]
+    if r.random() < 0.02:
+        page = ""
     codec = named if r.random() < 0.6 else r.choice(CHARSETS)
     try:
         raw = page.encode(codec, "replace")

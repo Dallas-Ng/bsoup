@@ -65,7 +65,15 @@ says how the two are compared.
 - lxml, html5lib and XML. There is one parser, the equivalent of `html.parser`.
 - Multi-byte East Asian encodings, such as Shift JIS or GB2312, which fail with `UnsupportedEncoding`.
   UTF-8, UTF-16, UTF-32 and the single-byte encodings that extend ASCII work.
-- Custom selectors, and `UnicodeDammit`'s `smart_quotes_to`.
+- Soup Sieve's custom selectors, its `ignore`, `max_selectors` and `NOSTRICT` options, and its limit on how
+  many selectors a list may have.
+- `UnicodeDammit`'s `smart_quotes_to` and `user_encodings`, and `EntitySubstitution`'s
+  `substitute_xml_containing_entities`.
+- The parser options `multi_valued_attributes`, `string_containers`, `element_classes` and
+  `store_line_numbers`. Lists such as `class` are always split, and parsed tags always know their line.
+- Functions as formatters, in a `Filter` or for repeated attributes, and a formatter's `attributes`. A
+  search can use a function, with `find_where`.
+- `encode` with another `errors` than `xmlcharrefreplace`.
 
 ### Limits
 
@@ -81,6 +89,9 @@ says how the two are compared.
 - Regular expressions use the syntax of Blood's `regex` package.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - The document's `next_element` is its first child. In Python it is `None`.
+- The document's first child has no `previous_element`. In Python an edit can give it the document.
+- When every encoding it could try is excluded, bsoup reads the bytes as UTF-8 and replaces what it can't
+  read. Beautiful Soup rejects the markup.
 - An edit that would put a node inside itself, or use a decomposed node, fails and changes nothing.
 - `replace_with` and `insert_after` keep several nodes in order in a few cases where Beautiful Soup
   misplaces them.

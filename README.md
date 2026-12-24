@@ -5,7 +5,7 @@ back a tree you can search, edit and print.
 
 - **The same answers as Python.** bsoup is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/)
   and its CSS engine, [Soup Sieve](https://github.com/facelessuser/soupsieve), and is
-  [compared with them](docs/testing.md) on random, broken pages.
+  [compared with them](docs/testing.md) on random, broken pages and on their own tests.
 - **Fast.** It reads a page [over 100 times faster](#speed) than Beautiful Soup.
 - **No capabilities.** It is written only in Blood, and can't touch your files or the network.
 

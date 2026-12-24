@@ -34,6 +34,9 @@ priv fn answer(c: Case) -> str {
         "bytes" => return from_bytes(c)
         "detwingle" => return std.text.to_hex(bsoup.detwingle(std.text.from_hex(c.markup) ?? []))
         "ident" => return bsoup.Selector.escape(hex_text(c.markup))
+        "escape" => return entities_from(c.args[0]).escape(hex_text(c.markup))
+        "dammit" => return dammit(std.text.from_hex(c.markup) ?? [], c.args)
+        "trace" => return trace(std.text.from_hex(c.markup) ?? [], c.args)
         _ => {}
     }
     let markup = hex_text(c.markup)
@@ -198,6 +201,23 @@ priv fn find(s: bsoup.Soup, args: Vec<str>) -> str {
     places(all, s.find_along(all[number(args[1])], axis, f, number(args[2])))
 }
 
+/// The same list as in tools/conformance.py. The names come first.
+priv const LOOKS: [str; 11] = ["p", "b", "div", "renamed", "[class]", "[data-k]", "p:not(:empty)", "div > *", "a, br", ".a", "*"]
+
+/// What a selector finds from `a`, and for a name also what the searches by name do.
+priv fn look(s: bsoup.Soup, all: Vec<bsoup.Node>, a: bsoup.Node, k: u64) -> str {
+    let css = LOOKS[k]
+    let start = if s.is_tag(a) { a } else { s.root() }
+    let out = try { "[${places(all, s.select(start, css)?)}]" } catch { bsoup.SelectorError { .. } => "!syntax" }
+    if k < 4 {
+        out.push("[${places(all, s.find_all_tags(start, css))}]")
+        // From the document they differ: see docs/from-python.md.
+        if a != s.root() { out.push("[${places(all, s.find_all_next(a, bsoup.Filter.tag(css)))}]") }
+        out.push("[${places(all, s.find_all_previous(a, bsoup.Filter.tag(css)))}]")
+    }
+    out
+}
+
 /// Runs a script of edits, then dumps the document and the node that was taken out last.
 priv fn edit(mut s: bsoup.Soup, args: Vec<str>) -> str {
     let held = s.new_tag("held", [("id", "h")])
@@ -233,6 +253,9 @@ priv fn edit(mut s: bsoup.Soup, args: Vec<str>) -> str {
                 "attr" => s.set_attr(a, "data-k", word[3])
                 "remove_attr" => { let _ = s.remove_attr(a, "class") }
                 "name" => s.set_name(a, "renamed")
+                "attr_odd" => s.set_attr(a, "data-K", word[3])
+                "name_odd" => s.set_name(a, "Renamed")
+                "look" => log.push(look(s, all, a, k))
                 _ => log.push("?")
             }
         } catch {

@@ -39,6 +39,65 @@ Use Python 3.12.5 if you want every case to agree. Other releases read a few bro
 | `edit` | Makes a run of random changes | The whole tree afterwards, and the last node taken out |
 | `bytes` | Reads and writes documents in many encodings, some of them damaged | The encoding it detects, the text, and the bytes it writes |
 
+## Beautiful Soup's and Soup Sieve's own tests
+
+[`tools/upstream.py`](../tools/upstream.py) downloads the tests that both projects wrote for themselves,
+and runs them unmodified on the real libraries. While a test runs, a
+[recorder](../tools/upstream/recorder.py) writes down every call it makes on a document, and what Python
+answered. bsoup then gets the same calls in the same order, and the test fails unless every answer is the
+same. After a parse and after every edit, the answer is the whole tree: each node's place, name,
+attributes and text, and the nodes it links to.
+
+```sh
+.venv/bin/pip install pytest==9.2.0 lxml==6.2.1 html5lib==1.1
+.venv/bin/python tools/upstream.py
+```
+
+| Option | What it does |
+| --- | --- |
+| `--suite bs4` | Runs one project's tests: `bs4` or `soupsieve` |
+| `-k decompose` | Runs the tests with this in their name |
+| `--update` | Writes the list and the tables of what is left out again |
+
+The 16 files from fuzzers that come with Beautiful Soup, which once crashed it or its parsers, are also all
+parsed, searched and printed by both.
+
+### What is left out
+
+A test is left out only where there is nothing to ask bsoup, or where the answer can't be the same. This is
+all of it. A test with several reasons is in more than one row, and one that is only partly left out counts
+too. In full means every call that bsoup has an equivalent of.
+
+<!-- upstream -->
+
+| Tests | Beautiful Soup | Soup Sieve |
+| --- | --- | --- |
+| All of them | 905 | 830 |
+| Compared in full | 532 | 384 |
+| Compared in part | 58 | 392 |
+| Not compared | 307 | 54 |
+| Skip themselves | 8 | 0 |
+
+| Why something is left out | Beautiful Soup | Soup Sieve |
+| --- | --- | --- |
+| It needs lxml, html5lib or XML. bsoup only has the equivalent of `html.parser` | 230 | 380 |
+| It is about Python itself: its classes, functions, types, pickles or memory | 122 | 31 |
+| It uses an option or an encoding that bsoup doesn't have | 26 | 44 |
+| bsoup answers differently on purpose | 1 | 3 |
+
+<!-- /upstream -->
+
+- Most of the tests that need another parser are for that parser alone, or repeat a check for each parser.
+  Where a test repeats itself, the `html.parser` run is compared. Selectors are compared on the other
+  parsers' trees too, when `html.parser` builds the same tree from their markup.
+- Tests about Python itself check things like `ResultSet`, the list of installed parsers, warnings, or what
+  a class keeps in its fields. bsoup has no equivalent.
+- The options that bsoup doesn't have, and what it does differently, are in
+  [Differences](from-python.md#differences).
+
+[`left_out.json`](../tools/upstream/left_out.json) names every one of these tests with the exact reason. The
+script writes these tables, and fails if a test drops out that isn't in the list, so none can go unnoticed.
+
 ## Tests in Blood
 
 ```sh
@@ -67,12 +126,14 @@ guides, the skill and the landing page. It also checks each repair that the land
 
 A pull request, or a push to `main`, runs only the checks that its files can affect. A change to a guide
 or the landing page skips the library's tests, and a change to nothing but text that no check reads, such
-as this page, skips them all. The `changes` job in `ci.yml` has the list.
+as [the benchmarks](benchmarks.md), skips them all. The `changes` job in `ci.yml` has the list.
 
 ## What this can't show
 
 - Random documents find a lot, but not everything. If a page breaks bsoup, please
   [open an issue](https://github.com/dallas-ng/bsoup/issues) with it.
-- Beautiful Soup's own test suite has not been run against bsoup.
+- Part of Beautiful Soup's and Soup Sieve's own tests doesn't apply to bsoup.
+  [What is left out](#what-is-left-out) says how much, and why.
+- Both comparisons show that bsoup does as Python does, not that Python is right.
 - Some things differ on purpose, and the comparison leaves them out. They are
   [listed here](from-python.md#differences).

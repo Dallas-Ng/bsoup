@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The package is now in `pkg/bsoup`, so installing it no longer brings the website, tools and the rest of
+  the repository. Add `--path pkg/bsoup` to `blood pkg add`, or `path: "pkg/bsoup"` to its line in
+  `package.blood`.
 - Reading and writing the multi-byte encodings of East Asia: Shift JIS, EUC-JP, ISO-2022-JP, GB2312, GBK,
   GB 18030, HZ, Big5, EUC-KR, CP949, Johab, ISO-2022-KR and their variants.
 - `Selector.compile_custom` takes pseudo-classes of your own, as Soup Sieve's `custom` does.

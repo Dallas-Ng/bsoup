@@ -278,7 +278,7 @@ footer .hit { --pen: var(--on); color: var(--mark) !important } footer .hit:not(
       </div>
       <div class="copy" role="tabpanel" id="p-agent" aria-labelledby="t-agent"><pre tabindex="0"><code>Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.</code></pre><button type="button">Copy</button></div>
       <div class="copy" role="tabpanel" id="p-terminal" aria-labelledby="t-terminal" hidden><pre tabindex="0"><code class="sh">blood new app &amp;&amp; cd app
-blood pkg add github:dallas-ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div>
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup</code></pre><button type="button">Copy</button></div>
     </div>
   </div>
 </div>
@@ -604,7 +604,7 @@ assert s.text(s.root()) == "Суп"
         <li><h3>Install Blood</h3><p>Follow <a href="https://github.com/anomalyco/blood#get-started">its own instructions</a>. bsoup needs version 0.0.21.</p></li>
         <li><h3>Make a project and add bsoup</h3>
           <div class="copy"><pre tabindex="0"><code class="sh">blood new app &amp;&amp; cd app
-blood pkg add github:dallas-ng/bsoup@v0.1.0</code></pre><button type="button">Copy</button></div></li>
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup</code></pre><button type="button">Copy</button></div></li>
         <li><h3>Put this in <code>main.blood</code></h3>
           <div class="copy"><pre tabindex="0"><code class="blood">namespace app
 
@@ -628,7 +628,7 @@ pub fn main() needs { std.sys.Stdio } fails {
         <a href="https://github.com/dallas-ng/bsoup/blob/main/docs/getting-started.md"><b>Learn the basics</b><span>Parse, search, change and print, step by step</span><em>Start here</em></a>
         <a href="https://github.com/dallas-ng/bsoup/tree/main/examples/scrape"><b>Copy a working scraper</b><span>Downloads a page and prints its table in columns</span><em>Open the example</em></a>
         <a href="https://github.com/dallas-ng/bsoup/blob/main/docs/from-python.md"><b>Bring your Python</b><span>Each Beautiful Soup call, and the few that differ</span><em>See the list</em></a>
-        <a href="https://github.com/dallas-ng/bsoup/tree/main/skills/bsoup"><b>Give your agent the skill</b><span>The whole API on one page</span><em>Open the skill</em></a>
+        <a href="https://github.com/dallas-ng/bsoup/tree/main/pkg/bsoup/skills/bsoup"><b>Give your agent the skill</b><span>The whole API on one page</span><em>Open the skill</em></a>
       </div>
     </div>
   </div>

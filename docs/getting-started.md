@@ -6,7 +6,7 @@ A first program, from an empty folder to a changed page.
 
 ```sh
 blood new app && cd app
-blood pkg add github:dallas-ng/bsoup@v0.1.0
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
 ```
 
 The samples below go inside `main`. For a whole program to paste in, see the

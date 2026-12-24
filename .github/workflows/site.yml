@@ -7,10 +7,8 @@ on:
     # What tools/build_site.py builds from: the live demo compiles the library too.
     paths:
       - site/**
-      - src/**
+      - pkg/bsoup/**
       - tools/build_site.py
-      - THIRD-PARTY-NOTICES.md
-      - package.blood
       - package.lock
       - workspace.blood
       - .github/workflows/site.yml

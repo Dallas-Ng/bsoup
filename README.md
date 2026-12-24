@@ -30,7 +30,7 @@ doesn't show.
 You need Blood 0.0.21. In a project (`blood new app` makes one):
 
 ```sh
-blood pkg add github:dallas-ng/bsoup@v0.1.0
+blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
 ```
 
 Or paste this into your coding agent:
@@ -67,7 +67,7 @@ This prints `the docs: /docs`.
 | [Guide](docs/guide.md) | Look up parsing, searching, selectors, editing, printing or encodings |
 | [Reading a page from the web](docs/fetching.md) | Download a page with Blood's `http` |
 | [Coming from Python](docs/from-python.md) | Find what a Beautiful Soup call is here, and what differs |
-| [Skill for coding agents](skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
+| [Skill for coding agents](pkg/bsoup/skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
 | [Examples](examples/README.md) | Copy a scraper, or run short programs |
 | [Testing](docs/testing.md) | See how the answers are checked, and check them yourself |
 | [Benchmarks](docs/benchmarks.md) | See every figure, how it was measured, and what it doesn't show |
@@ -86,4 +86,4 @@ Version 0.1.0. The API may still change. There is one parser, the equivalent of 
 
 [MIT](LICENSE). bsoup is an independent port, not made or endorsed by the authors of Beautiful Soup. It
 derives from Beautiful Soup, Soup Sieve and Python, whose notices are in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[THIRD-PARTY-NOTICES.md](pkg/bsoup/THIRD-PARTY-NOTICES.md).

@@ -51,7 +51,7 @@ def main():
     # What live.js runs in a worker.
     subprocess.run(["blood", "build", "--release", "live", "--cdylib", "--target", "wasm32-unknown-unknown",
                     "-o", OUT / "live.wasm"], cwd=ROOT, check=True)
-    shutil.copy(ROOT / "THIRD-PARTY-NOTICES.md", OUT / "notices.txt")
+    shutil.copy(ROOT / "pkg" / "bsoup" / "THIRD-PARTY-NOTICES.md", OUT / "notices.txt")
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"ok: {OUT.relative_to(ROOT)}, {size / 1e6:.1f} MB")
 

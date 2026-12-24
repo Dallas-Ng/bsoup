@@ -109,6 +109,7 @@ test "a build lists every problem at once, and writes no page" {
         write("docs/extra.md", "# Extra\n")?
         write("site/docs/page.html", "{{article}}")?
         write("site/www/index.html", "<a href=\"docs/\">ok</a> <a href=\"docs/none/\">no</a>")?
+        write("site/www/terms.html", "<a href=\"docs/#nowhere\">no</a>")?
         let said = try {
             let _ = build("out")?
             ""
@@ -116,7 +117,7 @@ test "a build lists every problem at once, and writes no page" {
             Stop { message } => message
             _ => ?
         }
-        assert said == "The documentation can't be built:\n  gone: docs/gone.md is missing\n  docs/extra.md is not named in docs/site.toml\n  docs/README.md: nothing.md: no such file\n  docs/README.md: #nowhere: no heading has that anchor\n  site/www/index.html: https://bsoup.dallasng.me/docs/none/: no such page"
+        assert said == "The documentation can't be built:\n  gone: docs/gone.md is missing\n  docs/extra.md is not named in docs/site.toml\n  docs/README.md: nothing.md: no such file\n  docs/README.md: #nowhere: no heading has that anchor\n  site/www/index.html: https://bsoup.dallasng.me/docs/none/: no such page\n  site/www/terms.html: https://bsoup.dallasng.me/docs/#nowhere: no heading has that anchor"
         assert !std.sys.Fs.exists("out/docs/index.html")?
     }
 }

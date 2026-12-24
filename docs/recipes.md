@@ -196,4 +196,5 @@ assert old.text(old.root()) == "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"
 
 ## Download a page
 
-bsoup can't. [Reading a page from the web](fetching.md) does it with Blood's `http`.
+bsoup can't. [Reading a page from the web](fetching.md) does it with Blood's `http`, `curl` or a
+browser.

@@ -92,12 +92,15 @@ priv fn wasm() -> () needs { std.sys.Process } fails { Stop, std.sys.IoError } {
     }
 }
 
-/// The landing page's files in `out`, without the part that needs a WebAssembly linker.
+/// The landing page and the small pages in `out`, without the part that needs a WebAssembly linker.
 priv fn landing(out: str) -> () needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError } {
     if std.sys.Fs.exists(out)? { std.sys.Fs.remove_tree(out)? }
     copy_tree("site/www", out)?
     let page = "$out/index.html"
-    write(page, new_tabs(colour_samples(std.sys.Fs.read_text(page)?)?)?)?
+    write(page, colour_samples(std.sys.Fs.read_text(page)?)?)?
+    for name in hand_written()? {
+        write("$out/$name", new_tabs(std.sys.Fs.read_text("$out/$name")?)?)?
+    }
     write("$out/notices.txt", std.sys.Fs.read_text("THIRD-PARTY-NOTICES.md")?)?
 }
 

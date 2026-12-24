@@ -126,7 +126,7 @@ article td code, article th code { white-space: nowrap }
 .pager .previous em::before { content: ""; rotate: 180deg } .pager .next em::after { content: "" }
 
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft) }
-footer p:last-child { display: flex; gap: 18px }
+footer p:last-child { display: flex; flex-wrap: wrap; gap: 4px 18px }
 
 dialog { padding: 0; border: 1px solid var(--edge); background: var(--ground); color: var(--text) }
 dialog::backdrop { background: #000a }

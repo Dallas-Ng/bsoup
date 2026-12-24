@@ -72,7 +72,7 @@ repository:
 | [How bsoup works](docs/guide.md) | Learn the ideas, and find the page for parsing, selectors, editing and the rest |
 | [CSS selectors](docs/css-selectors.md) | See the syntax that works |
 | [Recipes](docs/recipes.md) | Read tables, links, metadata and more |
-| [Reading a page from the web](docs/fetching.md) | Download a page with Blood's `http` |
+| [Reading a page from the web](docs/fetching.md) | Get a page with Blood's `http`, `curl` or a browser |
 | [Use bsoup with a coding agent](docs/agents.md) | Set up your agent, and check its work |
 | [Prepare web pages for a model](docs/pages-for-models.md) | Turn pages into text and chunks |
 | [Skill for coding agents](skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |

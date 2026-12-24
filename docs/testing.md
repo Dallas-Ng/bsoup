@@ -117,6 +117,13 @@ This installs your last commit in a new project, then runs the README's program 
 documentation pages, the skill and the landing page. It also checks each repair that the landing page
 shows. The samples of one page run as one test, so a page starts by parsing its own document.
 
+```sh
+blood run site.main -- --docs
+```
+
+This builds the documentation site. It fails if a link or an anchor goes nowhere, a page is missing from
+the list, or no page uses a word that the site explains.
+
 ## On GitHub
 
 | When | What runs |

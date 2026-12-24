@@ -8,10 +8,10 @@ each kind of change. They are the same for people and for agents.
 | Folder | What it is |
 | --- | --- |
 | `src/` | The library, package `bsoup` |
-| `docs/` | The documentation, and in `site.toml` the order of its pages |
+| `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
 | `examples/` | Short programs with tests, and a scraper to copy |
 | `skills/` | The skill for agents that use the package |
-| `site/` | The site: the landing page in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
+| `site/` | The site: the landing, privacy and terms pages in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
 | `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
 
 | Script in `tools/` | What it does |
@@ -82,6 +82,9 @@ goes nowhere.
 To link a name such as Blood, or to explain a technical word when a reader points at it, add it to
 [docs/terms.toml](docs/terms.toml). The build marks the first use on each page, and the Markdown stays as
 it is.
+
+The build also writes the 404 page, `sitemap.xml` and the `llms.txt` files, and makes links to other sites
+open a new tab, so none of that is done by hand.
 
 The `site` workflow publishes the site to GitHub Pages when a change to it or to the library is merged
 into `main`. You can also run it yourself.

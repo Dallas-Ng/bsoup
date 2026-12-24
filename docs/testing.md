@@ -141,7 +141,7 @@ the list, or no page uses a word that the site explains.
 
 | When | What runs |
 | --- | --- |
-| A pull request, a push to `main`, a release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
+| A pull request, a release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
 | Every Monday | The same, but the comparison makes a million new cases for each suite |
 
 The checks run side by side, one for each row of the matrix in `ci.yml`.

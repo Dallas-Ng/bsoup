@@ -1,4 +1,4 @@
-/// Serves the site while you write: `blood run site.preview.main`, or `-- 8001` for another port. When
+/// Serves the whole site while you write: `blood run site.preview.main`, or `-- 8001` for another port. When
 /// a source changes, the site is built again and the pages that are open reload. When this program or
 /// the builder changes, it compiles itself and carries on as the new one. Only this machine can reach it.
 namespace site.preview
@@ -74,7 +74,7 @@ priv fn serve(port: u16) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Net, std
     }
     let built = Built {}
     refresh(mut built)?
-    site.say("http://localhost:$port/docs/ (Ctrl C stops it)")?
+    site.say("http://localhost:$port/ (Ctrl C stops it)")?
 
     // A browser opens connections before it needs them, so none may hold up the others.
     let poll = std.sys.Poll.open()?
@@ -99,7 +99,7 @@ priv fn serve(port: u16) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Net, std
             if has_ended(request) {
                 let path = target(std.bytes.to_str(request.view_of()) ?? "")
                 // Only a page is worth the look: what it loads was built with it.
-                if path == "/_version" || std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built)? }
+                if path == "/_version" || std.text.ends_with(path, "/") || std.text.ends_with(path, ".html") || std.text.ends_with(path, ".md") { refresh(mut built)? }
                 // A page that asks while this program is replaced would reload too soon. Unanswered, it asks again.
                 if !(built.renewed && path == "/_version") { let _ = send(client, reply(built, path)?) }
             }
@@ -162,7 +162,7 @@ priv fn renew() -> () needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails
 }
 
 /// Builds the site again if a source changed.
-priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn refresh(mut built: Built) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let now = ""
     for folder in ["docs", "site", "skills", "src"] { look(folder, mut now)? }
     for file in ["CHANGELOG.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md"] { note(file, mut now)? }
@@ -182,6 +182,7 @@ priv fn refresh(mut built: Built) -> () needs { std.sys.Fs, std.sys.Process, std
             "The preview is starting again."
         } else {
             site.docs()?
+            if !site.wasm()? { site.say("note: the landing page's demo won't run. ${site.NO_LINKER}")? }
             ""
         }
     } catch {

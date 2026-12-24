@@ -66,13 +66,15 @@ To preview it, from the root of the repository:
 blood run site.preview.main
 ```
 
-Open <http://localhost:8000/docs/>. When you save a source, open pages reload by themselves. If
+Open <http://localhost:8000/> for the landing page, or <http://localhost:8000/docs/>. When you save a source, open pages reload by themselves. If
 a link is broken, they say which. After a change to `tools/site/`, the preview compiles itself again and
 carries on. For another port, add `-- 8001`.
 
-`tools/site/` builds it. The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, and the
-preview leaves that part out. To build the whole site, run `blood run site.main`, which needs `wasm-ld`:
-`brew install lld`, or name one in `BLOOD_WASM_LD`. With `-- --docs` it builds all but that part.
+`tools/site/` builds it. The landing page is `site/www/index.html`. Its demo runs
+bsoup as WebAssembly, which needs `wasm-ld`. The one that comes with Rust is found by itself. Without Rust,
+run `brew install lld`, or name one in `BLOOD_WASM_LD`. The preview works without it, but the demo doesn't.
+
+To build the site without serving it, run `blood run site.main`. With `-- --docs` it leaves the demo out.
 
 The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
 `///` comments in `src/`. To add a page, write `docs/NAME.md` and name it in

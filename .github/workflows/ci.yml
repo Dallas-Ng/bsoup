@@ -1,21 +1,11 @@
-# Runs every check. Installing takes longer than most of them, so there are few jobs, side by side.
+# Runs the checks that a change can affect. Installing takes longer than most of them, so there are few
+# jobs, side by side.
 name: ci
 on:
   push:
     branches: [main]
-    # Nothing here reads these.
-    paths-ignore: &unread
-      - "*.md"
-      - "!README.md"
-      - "!THIRD-PARTY-NOTICES.md"
-      - LICENSE
-      - docs/benchmark*
-      - docs/testing.md
-      - docs/from-python.md
-      - tools/bench/results.json
-      - tools/bench/others/**
+  # No paths-ignore: a pull request can't merge until "passed" reports, so this always has to start.
   pull_request:
-    paths-ignore: *unread
   # Once a week, more documents than usual, and new ones.
   schedule:
     - cron: "41 6 * * 1"
@@ -34,7 +24,49 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
+  # Chooses the jobs to run, from the files that changed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      library: ${{ steps.choose.outputs.library }}
+      docs: ${{ steps.choose.outputs.docs }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # The commit and its parent. A pull request is checked out as its merge into main.
+          fetch-depth: 2
+      - id: choose
+        run: |
+          library=false docs=false
+          if [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == push ]]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            while IFS= read -r file; do
+              # The first match counts, and * matches a / too. A file that isn't here runs everything.
+              case $file in
+                # Only the docs job reads these.
+                README.md | THIRD-PARTY-NOTICES.md | site/www/* | skills/*) docs=true ;;
+                docs/getting-started.md | docs/guide.md | docs/fetching.md) docs=true ;;
+                tools/check_docs.py | tools/build_site.py | tools/release.py) docs=true ;;
+                # Nothing here reads these.
+                docs/* | tools/bench/results.json | tools/bench/others/* | LICENSE) ;;
+                .github/pull_request_template.md) ;;
+                .github/workflows/ci.yml) library=true docs=true ;;
+                .github/workflows/*) ;;
+                */*) library=true docs=true ;;
+                *.md) ;;
+                *) library=true docs=true ;;
+              esac
+            done <<< "$files"
+          else
+            # Once a week, a release, or a new version of Blood.
+            library=true docs=true
+          fi
+          printf 'library=%s\ndocs=%s\n' "$library" "$docs" | tee -a "$GITHUB_OUTPUT"
   library:
+    needs: changes
+    if: needs.changes.outputs.library == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -63,6 +95,8 @@ jobs:
           if [[ $WEEKLY == true ]]; then more="--cases 1000000 --seed $GITHUB_RUN_NUMBER"; fi
           python tools/conformance.py --jobs "$(nproc)" ${more:-}
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -78,3 +112,15 @@ jobs:
       - run: python tools/check_docs.py
       - name: Build the landing page
         run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python tools/build_site.py
+  # The one check that main requires. A job that was skipped is fine.
+  passed:
+    needs: [changes, library, docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "changes, library, docs: $RESULTS"
+          [[ $RESULTS != *failure* && $RESULTS != *cancelled* ]]

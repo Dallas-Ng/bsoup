@@ -40,8 +40,9 @@ blood test && blood check && blood lint
 python3 tools/check_docs.py
 ```
 
-Commit before the second line, since it installs your last commit in a new project. GitHub runs all of
-this, and [the comparison with Python](docs/testing.md#on-github), on every pull request.
+Commit before the second line, since it installs your last commit in a new project. On a pull
+request, GitHub runs whatever your change can affect of this and
+[the comparison with Python](docs/testing.md#on-github).
 
 ### Pull request titles
 

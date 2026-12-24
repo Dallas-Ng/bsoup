@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34 # v0.0.19
+      - uses: anomalyco/blood/.github/actions/setup-blood@37743b769c9addf5c6ed0357caede6d6e8979992 # v0.0.21
       - run: brew install lld
       - run: python3 tools/build_site.py
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

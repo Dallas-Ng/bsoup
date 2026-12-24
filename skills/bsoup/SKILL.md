@@ -7,7 +7,7 @@ description: Parse, search, edit and print HTML in Blood with the bsoup package,
 
 Beautiful Soup 4 for Blood.
 
-- **Install:** `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`, with Blood 0.0.19.
+- **Install:** `blood pkg add github:Dallas-Ng/bsoup@v0.1.0`, with Blood 0.0.21.
 - **Get the HTML yourself.** bsoup has no capabilities, so it can't fetch a page or open a file.
   [Download it with Blood's `http`](https://github.com/Dallas-Ng/bsoup/blob/main/docs/fetching.md), say.
 - **Look up a call:** `blood map bsoup --sig` lists every signature, and `--docs` what each one does.

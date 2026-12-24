@@ -351,7 +351,7 @@ or doesn't take that selector.
 
 ## Run it
 
-You need Blood 0.0.19 and Python. Node, Go, Rust and Java are optional: a library is left out when its
+You need Blood 0.0.21 and Python. Node, Go, Rust and Java are optional: a library is left out when its
 language isn't there.
 
 ```sh

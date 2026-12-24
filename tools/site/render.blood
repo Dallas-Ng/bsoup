@@ -257,21 +257,99 @@ priv fn alert(mut s: bsoup.Soup, quote: bsoup.Node) fails { bsoup.EditError } {
     }
 }
 
-/// A code sample with its language, and buttons to wrap its lines and to copy it.
-pub fn code_block(language: str, source: str) -> str {
-    let inside = std.text.trim_end(colour(language, source))
-    let name = escape(language, true)
-    "<div class=\"code\"><div class=\"code-head\"><span>$name</span><div class=\"code-tools js-only\"><button type=\"button\" class=\"wrap\" aria-pressed=\"false\" aria-label=\"Wrap lines\"></button><button type=\"button\" class=\"copy\" aria-label=\"Copy\"></button></div></div><pre><code class=\"$name\">$inside</code></pre></div>"
+/// A code sample: its language, what it holds, and its title, if it has one.
+pub struct Sample {
+    pub language: str
+    pub source: str
+    pub title: str = ""
 }
 
-priv fn wrap_code(mut s: bsoup.Soup, pre: bsoup.Node) fails { bsoup.ParseError, bsoup.EditError } {
-    let .Some(code) = first_tag(s, pre) else { return }
-    if s.name(code) != "code" { return }
-    let language = std.text.replace((s.attr(code, "class") ?? "language-text").to_owned(), "language-", "")
-    let sample = bsoup.Soup.parse(code_block(language, s.text(code)))?
-    let .Some(top) = first_tag(sample, sample.root()) else { return }
-    let copy = s.adopt(sample, top)
+priv const TOOLS: str = "<div class=\"code-tools js-only\"><button type=\"button\" class=\"wrap\" aria-pressed=\"false\" aria-label=\"Wrap lines\"></button><button type=\"button\" class=\"copy\" aria-label=\"Copy\"></button></div>"
+
+priv fn listing(sample: Sample) -> str {
+    "<pre><code class=\"${escape(sample.language, true)}\">${std.text.trim_end(colour(sample.language, sample.source))}</code></pre>"
+}
+
+/// A code sample under its title or language, with buttons to wrap its lines and to copy it.
+pub fn code_block(sample: Sample) -> str {
+    let name = if sample.title.is_empty() { sample.language.clone() } else { sample.title.clone() }
+    "<div class=\"code\"><div class=\"code-head\"><span>${escape(name, false)}</span>$TOOLS</div>${listing(sample)}</div>"
+}
+
+/// Several samples in one box, with a tab for each. Without a script they are one below the other.
+/// `first` is the number of the first on its page. The ids have a capital, which a heading's never has.
+pub fn code_tabs(samples: Vec<Sample>, first: u64) -> str {
+    let tabs = ""
+    let panels = ""
+    for i in 0..samples.len() {
+        let id = first + i
+        let title = escape(samples[i].title, false)
+        let (chosen, off) = if i == 0 { ("true", "") } else { ("false\" tabindex=\"-1", " class=\"off\"") }
+        tabs.push("<button type=\"button\" role=\"tab\" id=\"Tab-$id\" aria-controls=\"Panel-$id\" aria-selected=\"$chosen\">$title</button>")
+        panels.push("<div role=\"tabpanel\" id=\"Panel-$id\" aria-labelledby=\"Tab-$id\"$off><p class=\"way\">$title</p>${listing(samples[i])}</div>")
+    }
+    "<div class=\"code tabbed\"><div class=\"code-head\"><div class=\"tabs js-only\" role=\"tablist\" aria-label=\"Ways to do this\">$tabs</div>$TOOLS</div>$panels</div>"
+}
+
+/// The title of each code block, in the order of the page: what ```` ```sh title="Terminal" ```` names. Empty
+/// for one without.
+pub fn titles(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for (from, _) in blocks(text).code {
+        let end = from
+        while end < text.len() && text.byte(end) != '\n' { end += 1 }
+        let line = text[from..end].clone()
+        let parts = std.text.split(line, " title=\"")
+        out.push(if parts.len() == 2 { std.text.split(parts[1], "\"")[0].clone() } else { "" })
+    }
+    out
+}
+
+/// What a `<pre>` holds, or `None` when it isn't a code block.
+priv fn sample_of(s: bsoup.Soup, pre: bsoup.Node, title: str) -> Option<Sample> {
+    let .Some(code) = first_tag(s, pre) else { return .None }
+    if s.name(code) != "code" { return .None }
+    .Some(Sample {
+        language: std.text.replace((s.attr(code, "class") ?? "language-text").to_owned(), "language-", "")
+        source: s.text(code)
+        title: title.clone()
+    })
+}
+
+/// The `<pre>` right after a node, with nothing but space between them.
+priv fn next_pre(s: bsoup.Soup, n: bsoup.Node) -> Option<bsoup.Node> {
+    let at = s.next_sibling(n)
+    while at is .Some(next) {
+        if s.is_tag(next) { return if s.name(next) == "pre" { .Some(next) } else { .None } }
+        if !std.text.trim(s.data(next)).is_empty() { return .None }
+        at = s.next_sibling(next)
+    }
+    .None
+}
+
+priv fn title_of(named: Vec<str>, at: u64) -> str { if at < named.len() { named[at].clone() } else { "" } }
+
+/// Puts a code block in its box, and the ones right after it too if they all have titles. `at` is its
+/// number on the page. Gives how many it took.
+priv fn wrap_code(mut s: bsoup.Soup, pre: bsoup.Node, named: Vec<str>, at: u64) -> u64 fails { bsoup.ParseError, bsoup.EditError } {
+    let .Some(first) = sample_of(s, pre, title_of(named, at)) else { return 1 }
+    let samples: Vec<Sample> = [first]
+    let rest: Vec<bsoup.Node> = []
+    let last = pre
+    while !title_of(named, at + rest.len()).is_empty() && !title_of(named, at + rest.len() + 1).is_empty() {
+        let .Some(next) = next_pre(s, last) else { break }
+        let .Some(sample) = sample_of(s, next, title_of(named, at + rest.len() + 1)) else { break }
+        samples.push(sample)
+        rest.push(next)
+        last = next
+    }
+    let count = samples.len()
+    let made = bsoup.Soup.parse(if count == 1 { code_block(samples[0]) } else { code_tabs(samples, at) })?
+    let .Some(top) = first_tag(made, made.root()) else { return count }
+    let copy = s.adopt(made, top)
     s.replace_with(pre, [copy])?
+    for n in rest { s.extract(n) }
+    count
 }
 
 /// The page's tree with its links rewritten, alerts marked, headings linked, and code and tables
@@ -283,6 +361,9 @@ pub fn prepare(text: str, source: str, mut links: Links) -> bsoup.Soup
     let s = tree(text)?
     let found = headings(prose(text)?)
     let next = 0u64
+    let named = titles(text)
+    let pre = 0u64
+    let boxed = 0u64
     let nodes = s.descendants(s.root())
     for n in nodes {
         if !s.is_tag(n) { continue }
@@ -313,7 +394,8 @@ pub fn prepare(text: str, source: str, mut links: Links) -> bsoup.Soup
             let box = element(mut s, "div", "class", "table")
             s.wrap(n, box)?
         } else if name == "pre" {
-            wrap_code(mut s, n)?
+            if pre == boxed { boxed += wrap_code(mut s, n, named, pre)? }
+            pre += 1
         } else if level > 0 && next < found.len() && found[next].level == level && found[next].text == plain(s, n) {
             s.set_attr(n, "id", found[next].id)
             if level > 1 {

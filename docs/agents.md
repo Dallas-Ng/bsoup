@@ -13,24 +13,22 @@ Add bsoup from https://github.com/dallas-ng/bsoup and read its skill.
 
 ## Install the skill
 
-The skill is one page: the API, what to write and what not, and the surprises. With the
-[skills](https://github.com/vercel-labs/skills) tool, which needs Node.js:
+The skill is one page: the API, what to write and what not, and the surprises. Take the latest from GitHub
+with the [skills](https://github.com/vercel-labs/skills) tool, which needs Node.js, or copy the one that
+matches the version your project uses out of the package:
 
-```sh
+```sh title="Latest"
 npx skills add dallas-ng/bsoup
 ```
 
-That takes the latest skill from GitHub. To have the one that matches the version your project uses,
-copy it out of the package. `blood pkg add` keeps the package under `.blood/pkgs`, and
-`blood pkg info bsoup` prints where, on its `cached` line. For Claude Code:
-
-```sh
+```sh title="Your version"
 mkdir -p .claude/skills/bsoup
 cp "$(blood pkg info bsoup | sed -n 's/^ *cached: *//p')/skills/bsoup/SKILL.md" .claude/skills/bsoup/
 ```
 
-Other agents look in other folders, such as `.agents/skills/bsoup/`. See your agent's documentation.
-Copy it again after you update bsoup.
+`blood pkg add` keeps the package under `.blood/pkgs`, and `blood pkg info bsoup` prints where, on its
+`cached` line. The copy goes where Claude Code looks. Other agents look in other folders, such as
+`.agents/skills/bsoup/`: see your agent's documentation. Copy it again after you update bsoup.
 
 ## What an agent can read
 

@@ -4,9 +4,15 @@ A first program, from an empty folder to a changed page.
 
 ## Make a project
 
-```sh
+In a terminal, or by asking your [coding agent](agents.md):
+
+```sh title="Terminal"
 blood new app && cd app
 blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup
+```
+
+```text title="Agent"
+Make a Blood project called app, add bsoup from https://github.com/dallas-ng/bsoup and read its skill.
 ```
 
 The samples below go inside `main`. For a whole program to paste in, see the

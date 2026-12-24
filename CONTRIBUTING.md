@@ -84,6 +84,9 @@ To link a name such as Blood, or to explain a technical word when a reader point
 [docs/terms.toml](docs/terms.toml). The build marks the first use on each page, and the Markdown stays as
 it is.
 
+To show several ways to do one thing in one box with tabs, write their code blocks one after the other and
+give each a title: ```` ```sh title="Terminal" ````. GitHub shows them one below the other, without titles.
+
 The build also writes the 404 page, `sitemap.xml` and the `llms.txt` files, and makes links to other sites
 open a new tab, so none of that is done by hand.
 

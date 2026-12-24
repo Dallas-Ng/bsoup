@@ -16,16 +16,14 @@ itself early work, so try it beside `curl` before you rely on it.
 
 ## Fetch with another program
 
-Save the page with `curl`:
+Save the page with `curl`. If JavaScript builds the page, let Chrome run it first. Its command may have
+another name on your machine, such as `chromium`:
 
-```sh
+```sh title="curl"
 curl --fail --location --max-time 15 --output page.html https://example.com/
 ```
 
-If JavaScript builds the page, let Chrome run it first. The command may have another name on your
-machine, such as `chromium`:
-
-```sh
+```sh title="Chrome"
 google-chrome --headless --dump-dom https://example.com/ > page.html
 ```
 

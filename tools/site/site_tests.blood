@@ -57,6 +57,21 @@ test "alerts become boxes, and code and tables are wrapped" {
     }
 }
 
+test "code blocks with titles, one after the other, become tabs" {
+    provide { std.sys.MemFs } {
+        let links = Links.new([])
+        let text = "```sh title=\"Terminal\"\ncd\n```\n\n```text title=\"Your <agent>\"\nAdd it.\n```\n\n```sh\nls\n```\n\n```sh title=\"Alone\"\npwd\n```\n"
+        assert titles(text) == ["Terminal", "Your <agent>", "", "Alone"]
+        let s = prepare(text, "a.md", mut links)?
+        assert s.query("div.code")?.len() == 3
+        assert s.query_text(".tabbed [role=tab]")? == ["Terminal", "Your <agent>"]
+        assert s.query_text(".tabbed [role=tabpanel] pre")? == ["cd", "Add it."]
+        assert s.query_attr(".tabbed .off", "id")? == ["Panel-1"]
+        assert s.query_text(".code-head > span")? == ["sh", "Alone"]
+        assert s.query("pre")?.len() == 4
+    }
+}
+
 priv fn two_pages() -> Vec<Target> {
     [
         Target { source: "docs/a.md", url: "docs/a/", markdown: "docs/a.md", folder: "docs/a", ids: ["top"] }

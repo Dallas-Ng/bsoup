@@ -96,10 +96,16 @@ button.done { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/20
 .code.wrapped pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .link { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 4px }
 
-.code { border-radius: 8px; background: var(--raised) }
-.code-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 4px 6px 0 20px; font: 400 12px/1 var(--mono); color: var(--soft) }
-pre { overflow-x: auto; padding: 8px 20px 18px; font-size: 14px; line-height: 1.65; tab-size: 4; color: var(--ink) }
+.code { border: 1px solid var(--line); border-radius: 8px; background: var(--raised) }
+.code-head { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 6px 0 20px; border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; background: var(--ground); font: 400 12px/1 var(--mono); color: var(--soft) }
+pre { overflow-x: auto; padding: 15px 20px 17px; font-size: 14px; line-height: 1.65; tab-size: 4; color: var(--ink) }
 pre:focus-visible { outline-offset: -2px; border-radius: 8px }
+/* Several ways to do one thing. The box is as tall as the tallest, so nothing below moves. */
+html.js .tabbed { display: grid; grid-template-columns: minmax(0, 1fr) } html.js .tabbed > [role=tabpanel] { grid-area: 2 / 1; min-width: 0 }
+html.js .tabbed .off { visibility: hidden } html.js .tabbed .way { display: none } article .way { margin: 0; padding: 14px 20px 0; font: 400 12px/1 var(--mono); color: var(--soft) }
+html:not(.js) .tabbed .code-head { display: none } .tabbed .code-head { padding-left: 8px } .tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none }
+.tabs button { min-height: 42px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 500 13px/1 var(--mono); white-space: nowrap; cursor: pointer; transition: color .15s }
+.tabs [aria-selected=true] { color: var(--ink); box-shadow: inset 0 -2px var(--mark) } .tabs button:focus-visible { outline-offset: -3px }
 article > pre { background: var(--raised); border-radius: 8px; padding-top: 18px }
 pre .k { color: var(--red) } pre .s { color: #ecc48d } pre .t { color: #86cbd8 } pre .f { color: #fff } pre .p, pre .c { color: var(--soft) }
 
@@ -166,7 +172,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
   .bar > .agents:hover { color: var(--ink) } footer a:hover { text-decoration: underline; text-decoration-color: var(--mark) }
   .open-contents:hover { background: var(--line) }
   .side a:hover, :is(#Menu, #Contents) li a:hover, .toc-inline a:hover { color: var(--ink) }
-  .page-tools > :hover, .code-tools button:hover { background: var(--raised); color: var(--ink) } .code-tools button:hover { background: var(--line) }
+  .page-tools > :hover, .code-tools button:hover { background: var(--raised); color: var(--ink) } .code-tools button:hover { background: var(--line) } .tabs button:hover { color: var(--ink) }
   :is(.page-tools > *, .code-tools button, .open-contents):hover::after { opacity: 1; visibility: visible; transition: opacity .12s .15s, visibility 0s .15s }
   .pager a:hover { border-color: var(--mark); background: #1d2025 } .pager .next:hover em::after { transform: translateX(4px) } .pager .previous:hover em::before { transform: translateX(-4px) }
 }
@@ -198,7 +204,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
   #Search .close { padding-inline: 10px }
 }
 @media (max-width: 420px) { .star .far { display: none } }
-@media (pointer: coarse) { .page-tools > * { width: 52px; min-height: 44px } .code-tools button { width: 44px; height: 44px } .code-head { min-height: 52px } }
+@media (pointer: coarse) { .page-tools > * { width: 52px; min-height: 44px } .code-tools button { width: 44px; height: 44px } .code-head { min-height: 52px } .tabs button { min-height: 52px } }
 @media (forced-colors: active) { :is(.page-tools > *, .code-tools button)::before { background: ButtonText } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }

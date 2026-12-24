@@ -40,7 +40,7 @@ addEventListener('DOMContentLoaded', () => {
     }
   }
   copies('.copy', async button => {
-    const code = $('pre', button.closest('.code'))
+    const code = $('[role=tabpanel]:not(.off) pre, .code-head + pre', button.closest('.code'))
     try {
       await navigator.clipboard.writeText(code.textContent)
     } catch {
@@ -53,6 +53,8 @@ addEventListener('DOMContentLoaded', () => {
   copies('.copy-page', async () => {
     const page = $('article').cloneNode(true)
     for (const extra of $$('.group, .page-tools, .toc-inline, .code-head, .anchor, .pager', page)) extra.remove()
+    for (const off of $$('.off', page)) off.classList.remove('off')
+    for (const way of $$('.way', page)) way.replaceWith(element('p', way.textContent))
     for (const code of $$('pre code', page)) code.textContent = code.textContent
     for (const a of $$('a', page)) a.setAttribute('href', a.href)
     for (const term of $$('dfn', page)) term.replaceWith(term.textContent)
@@ -161,6 +163,30 @@ addEventListener('DOMContentLoaded', () => {
       button.setAttribute('aria-pressed', button.closest('.code').classList.toggle('wrapped'))
       fit()
     }
+  }
+
+  // Code with several ways to do one thing.
+  for (const box of $$('.tabbed')) {
+    const tabs = $$('[role=tab]', box)
+    const show = chosen => {
+      for (const tab of tabs) {
+        const on = tab === chosen
+        tab.setAttribute('aria-selected', on)
+        tab.tabIndex = on ? 0 : -1
+        document.getElementById(tab.getAttribute('aria-controls')).classList.toggle('off', !on)
+      }
+    }
+    tabs.forEach((tab, i) => {
+      tab.onclick = () => show(tab)
+      tab.onkeydown = event => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+        if (!step) return
+        event.preventDefault()
+        const next = tabs[(i + step + tabs.length) % tabs.length]
+        show(next)
+        next.focus()
+      }
+    })
   }
 
   // Dialogs: the menu on a narrow screen, what is on this page, and search. On a wide screen, what is on

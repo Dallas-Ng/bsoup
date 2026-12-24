@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Puts the figures from tools/bench.py into the README, docs/benchmarks.md and the landing page.
+It also draws the plots in docs, and keeps every attempt in tools/bench/results.json.
 
 usage: python3 tools/publish_bench.py RESULTS.json [--machine TEXT]
 
@@ -7,10 +8,12 @@ RESULTS.json is what `bench.py --save` wrote. --machine says what it ran on in y
 """
 import argparse
 import json
+import math
 import re
+import statistics
 from pathlib import Path
 
-from bench import ms, shared_table, steps_table, summary
+from bench import NAMES, SHARED, STEPS, ms, shared_table, steps_table, summary, table
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
@@ -31,15 +34,85 @@ def title(result):
     return f"{name}, {result['bytes'] / 1e6:.1f} MB and {result['answers']['bsoup']['parse']:,} nodes"
 
 
-def machine_table(data, machine):
+def named(facts, machine):
+    """What it ran on, in your words if you gave some."""
+    if not machine:
+        return facts
+    return {"Machine": machine, **{k: v for k, v in facts.items() if k not in ("Processor", "Memory", "System", "Load before the run")}}
+
+
+def machine_table(data):
     facts = dict(data["machine"])
-    if machine:
-        for name in ["Processor", "Memory", "System", "Load before the run"]:
-            facts.pop(name)
-        facts = {"Machine": machine, **facts}
     facts["Runs of each library"] = len(data["results"][0]["ns"]["bsoup"])
     facts["Python's garbage collector"] = "on" if data["gc"] else "off"
     return "| | |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in facts.items())
+
+
+def attempts(result):
+    """The fastest, the average and the slowest of every attempt in every run, and how many there were."""
+    out = {}
+    for e, runs in result["ns"].items():
+        for s in runs[0]:
+            times = [t for r in runs for t in r[s]]
+            out.setdefault(e, {})[s] = min(times), statistics.fmean(times), max(times), len(times)
+    return out
+
+
+def fine(n):
+    """Three figures, which is enough to tell the fastest attempt from the average."""
+    return f"{n:,.0f}" if n >= 100 else f"{n:.{2 - math.floor(math.log10(n))}f}"
+
+
+def attempts_table(result):
+    """Every step of every library, with its fastest, average and slowest attempt."""
+    rows = []
+    for s in STEPS:
+        if not result["answers"]["bsoup"][s]:
+            continue
+        for e, steps in attempts(result).items():
+            if s in steps:
+                *times, n = steps[s]
+                rows.append([f"`{s}`", NAMES[e][0], *(fine(t / 1e6) for t in times), str(n)])
+    return table(["Step", "Library", "Fastest", "Average", "Slowest", "Attempts"], rows, words=2)
+
+
+def plot(result):
+    """An SVG with a panel for each step: a line from the fastest attempt to the slowest, and a dot at the average."""
+    every = attempts(result)
+    steps = [s for s in SHARED if result["answers"]["bsoup"][s]]
+    row, name_w, axis_w, value_w, gap, top = 22, 158, 250, 62, 20, 58
+    panel_w, panel_h = name_w + axis_w + value_w, 58 + row * len(every) + 34
+    height = top + panel_h * math.ceil(len(steps) / 2)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {2 * panel_w + 3 * gap} {height}" font-family="system-ui, sans-serif" font-size="13" role="img">',
+           f"<title>{title(result)}: the fastest, average and slowest attempt of each library</title>",
+           "<style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}"
+           ".us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}"
+           "@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>",
+           '<rect class="ground" width="100%" height="100%"/>',
+           f'<text class="soft" x="{gap}" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the average. Each gridline is ten times the last.</text>']
+    for k, s in enumerate(steps):
+        found = sorted(((e, *v[s]) for e, v in every.items() if s in v), key=lambda f: f[2])
+        low = math.floor(math.log10(min(f[1] for f in found) / 1e6))
+        high = math.ceil(math.log10(max(f[3] for f in found) / 1e6))
+        x0, y0 = gap + k % 2 * (panel_w + gap), top + k // 2 * panel_h
+
+        def at(ns):
+            return x0 + name_w + (math.log10(ns / 1e6) - low) / (high - low) * axis_w
+        out.append(f'<text class="step" x="{x0}" y="{y0 + 16}">{s}</text>')
+        bottom = y0 + 34 + row * len(found)
+        for d in range(low, high + 1):
+            x = at(10.0 ** (d + 6))
+            out.append(f'<path class="rule" d="M{x:.1f} {y0 + 30}V{bottom}"/>')
+            # Room for every other label when there are many.
+            if high - low <= 4 or (high - d) % 2 == 0:
+                out.append(f'<text class="soft" font-size="11" text-anchor="middle" x="{x:.1f}" y="{bottom + 16}">{10.0 ** d:,.{max(0, -d)}f}</text>')
+        for j, (e, least, average, most, _) in enumerate(found):
+            y = y0 + 45 + j * row
+            name = SHORT[e][0]
+            out.append(f'<g{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><text x="{x0}" y="{y + 4}">{name}</text>'
+                       f'<path class="line" d="M{at(least):.1f} {y}H{at(most):.1f}"/><circle class="dot" cx="{at(average):.1f}" cy="{y}" r="4.5"/>'
+                       f'<text text-anchor="end" x="{x0 + panel_w}" y="{y + 4}">{fine(average / 1e6)}</text></g>')
+    return "\n".join(out) + "\n</svg>\n"
 
 
 # The landing page's chart: what to call each library there, and the jobs to choose from.
@@ -80,23 +153,29 @@ def against(theirs, ours, more, less):
     return "about the same" if ratio < 1.05 else f"{ratio:,.{0 if ratio >= 10 else 1}f}x {more if theirs > ours else less}"
 
 
-def chart(figures, unit, more, less):
-    """A bar for each library, best first."""
+def chart(figures, spans, unit, more, less):
+    """A bar for each library, best first, with a line from its lowest attempt to its highest."""
     most = max(figures.values())
+    scale = 1 if unit == "MB" else 1e6
     rows = ""
     for e in sorted(figures, key=figures.get):
         name, language = SHORT[e]
         kind = {"bsoup": " us", "html.parser": " them"}.get(e, "")
         words = "" if e == "bsoup" else against(figures[e], figures["bsoup"], more, less)
         value = ms(figures[e] * 1e6) if unit == "MB" else ms(figures[e])
+        least, average, top = spans[e]
+        low, mean, high = (fine(n / scale) for n in spans[e])
+        span = f"{mean} {unit} every time" if low == high else f"{low} to {high}, average {mean}"
         rows += (f'          <li class="lib{kind}"><span class="who">{linked(name)} <i>{linked(language)}</i></span>'
-                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b></span><span class="than">{words}</span></li>\n')
+                 f'<span class="bar-of" style="--of:{figures[e] / most:.4f};--low:{least / most:.4f};--high:{top / most:.4f}"><b>{value.removesuffix(".0")} {unit}</b><small>{span}</small></span><span class="than">{words}</span></li>\n')
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
 def page(real):
     """The landing page's section, on the real page, which is the fair one to quote."""
     middle, peak = summary(real)
+    every = attempts(real)
+    peaks = {e: (min(m) / 1e6, statistics.fmean(m) / 1e6, max(m) / 1e6) for e, m in real["peak_bytes"].items()}
     ratio = middle["html.parser"]["parse"] / middle["bsoup"]["parse"]
     tabs = panels = ""
     for k, (job, name) in enumerate(JOBS):
@@ -104,11 +183,12 @@ def page(real):
         off = "" if k == 0 else ' tabindex="-1"'
         tabs += f'        <button type="button" role="tab" id="t-{job}" aria-controls="p-{job}" aria-selected="{str(k == 0).lower()}"{off}><span>{name}</span></button>\n'
         panels += (f'      <div role="tabpanel" id="p-{job}" aria-labelledby="t-{job}"{"" if k == 0 else " hidden"}>\n'
-                   + (chart(figures, "MB", "more", "less") if job == "memory" else chart(figures, "ms", "slower", "faster")) + "      </div>\n")
+                   + (chart(figures, peaks, "MB", "more", "less") if job == "memory" else chart(figures, {e: v[job][:3] for e, v in every.items()}, "ms", "slower", "faster")) + "      </div>\n")
     return f'''    <div class="about stay">
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
-      <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work. Each time is the median of {len(real['ns']['bsoup'])} runs.</p>
+      <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
+      <p>Each bar is the median of {len(real['ns']['bsoup'])} runs. The line on it goes from the fastest attempt to the slowest.</p>
       <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
     </div>
     <div data-tabs>
@@ -124,10 +204,17 @@ def main():
     ap.add_argument("--machine")
     a = ap.parse_args()
     data = json.loads(a.results.read_text())
+    data["machine"] = named(data["machine"], a.machine)
+    (ROOT / "tools/bench/results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
     made = next(r for r in data["results"] if r["page"] == MADE)
     real = next(r for r in data["results"] if r["page"] != MADE)
-    put("docs/benchmarks.md", machine_table(data, a.machine) + "\nEverything below is in milliseconds. " + STAR
-        + "".join(f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}" for r in [real, made]))
+    text = machine_table(data) + "\nEverything below is in milliseconds. " + STAR
+    for r, picture in [(real, "benchmark-real.svg"), (made, "benchmark-generated.svg")]:
+        (ROOT / "docs" / picture).write_text(plot(r))
+        text += (f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}\n"
+                 f"Every attempt, from the fastest to the slowest:\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
+                 f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
+    put("docs/benchmarks.md", text)
     put("README.md", f"{title(real)}:\n\n{steps_table(real)}\nThe same page in other libraries:\n\n{shared_table(real)}\n{STAR}")
     put("site/www/index.html", page(real))
 

@@ -64,34 +64,34 @@ Moving a program from Beautiful Soup to `bsoup`, with the same calls and the sam
 for each step, smaller is better. [How it was measured](docs/benchmarks.md), and what it doesn't show.
 
 <!-- figures: written by tools/publish_bench.py -->
-Wikipedia's article on World War II, 2.1 MB and 32,640 nodes:
+Wikipedia's article on World War II, 2.1 MB and 32,698 nodes:
 
 | Step | bsoup | Beautiful Soup, `html.parser` | Beautiful Soup, `lxml` | bsoup against `html.parser` |
 | --- | ---: | ---: | ---: | ---: |
-| `parse` | 5.8 | 184 | 135* | 32x faster |
-| `find_all` | 0.16 | 1.9 | 1.9 | 12x faster |
-| `find_regex` | 0.25 | 8.5 | 8.3 | 34x faster |
-| `select` | 0.34 | 23.1 | 22.9 | 68x faster |
-| `links` | 0.55 | 15.2 | 14.9 | 28x faster |
-| `text` | 0.20 | 2.7 | 2.6* | 13x faster |
-| `print` | 2.6 | 95.0 | 93.8* | 37x faster |
-| `prettify` | 3.1 | 107 | 107* | 35x faster |
-| Memory to parse it, MB | 16 | 66 | 68 | 4.0x less |
+| `parse` | 1.4 | 184 | 134* | 135x faster |
+| `find_all` | 0.002 | 1.8 | 1.8 | 815x faster |
+| `find_regex` | 0.080 | 8.4 | 8.2 | 105x faster |
+| `select` | 0.020 | 22.7 | 22.6 | 1,137x faster |
+| `links` | 0.21 | 15.0 | 14.8 | 71x faster |
+| `text` | 0.076 | 2.6 | 2.6* | 34x faster |
+| `print` | 0.87 | 95.0 | 94.3* | 109x faster |
+| `prettify` | 0.97 | 107 | 107* | 110x faster |
+| Memory to parse it, MB | 9 | 66 | 69 | 7.2x less |
 
 The same page in other libraries:
 
 | Library | Written in | `parse` | `find_all` | `select` | `links` | `text` | `print` | Memory, MB | Largest spread |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| bsoup | Blood | 5.8 | 0.16 | 0.34 | 0.55 | 0.20 | 2.6 | 16 | 5% |
-| Beautiful Soup, `html.parser` | Python | 184 | 1.9 | 23.1 | 15.2 | 2.7 | 95.0 | 66 | 3% |
-| Beautiful Soup, `lxml` | Python and C | 135* | 1.9 | 22.9 | 14.9 | 2.6* | 93.8* | 68 | 3% |
-| lxml | C, from Python | 18.6* | 1.2 | 3.0 | 9.4* | 0.46* | 13.7* | 50 | 9% |
-| selectolax (lexbor) | C, from Python | 6.2* | 0.45 | 0.45 | 2.3* | 0.47* | 5.0* | 50 | 8% |
-| scraper (html5ever) | Rust | 15.4* | 0.12 | 0.24 | 0.52* | 0.18* | 2.2* | 18 | 6% |
-| goquery | Go | 17.5* | 0.20 | 0.57 | 0.52* | 0.20* | 3.7* | 25 | 8% |
-| jsoup | Java | 8.3 | 0.47 | 0.94 | 1.2* | 0.74* | 11.0* | 86 | 37% |
-| cheerio (parse5) | JavaScript | 55.4* | 1.7 | 1.9 | 3.6* | 2.0* | 9.4* | 198 | 16% |
-| cheerio (htmlparser2) | JavaScript | 21.3 | 1.5 | 1.8 | 3.3* | 1.4* | 11.5* | 112 | 20% |
+| bsoup | Blood | 1.4 | 0.002 | 0.020 | 0.21 | 0.076 | 0.87 | 9 | 2% |
+| Beautiful Soup, `html.parser` | Python | 184 | 1.8 | 22.7 | 15.0 | 2.6 | 95.0 | 66 | 5% |
+| Beautiful Soup, `lxml` | Python and C | 134* | 1.8 | 22.6 | 14.8 | 2.6* | 94.3* | 69 | 5% |
+| lxml | C, from Python | 16.0* | 1.2 | 2.5 | 7.4* | 0.40* | 11.2* | 51 | 20% |
+| selectolax (lexbor) | C, from Python | 6.0* | 0.44 | 0.44 | 2.3* | 0.47* | 5.0* | 50 | 7% |
+| scraper (html5ever) | Rust | 15.0* | 0.12 | 0.23 | 0.49* | 0.18* | 2.3* | 18 | 9% |
+| goquery | Go | 17.6* | 0.20 | 0.57 | 0.53* | 0.21* | 3.7* | 25 | 16% |
+| jsoup | Java | 8.2 | 0.44 | 0.93 | 1.2* | 0.72* | 7.7* | 86 | 51% |
+| cheerio (parse5) | JavaScript | 55.5* | 1.7 | 1.9 | 3.6* | 1.9* | 9.3* | 198 | 9% |
+| cheerio (htmlparser2) | JavaScript | 21.4 | 1.5 | 1.8 | 3.3* | 1.4* | 11.4* | 112 | 6% |
 
 `*`: another answer than Beautiful Soup's, from another tree or other rules for text.
 <!-- /figures -->

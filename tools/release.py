@@ -7,6 +7,8 @@ usage: python3 tools/release.py patch|minor|major|first
 
 `first` keeps the version there is, for a package that was never released. --check says whether every
 file names the same version. --notes prints what the changelog says about the latest one.
+
+A release moves changelog/unreleased.md to a file named after the version, and lists it in CHANGELOG.md.
 """
 import re
 import subprocess
@@ -28,6 +30,8 @@ PLACES = {
     "pkg/bsoup/skills/bsoup/SKILL.md": ["bsoup@v{}"],
 }
 NUMBER = r"(\d+\.\d+\.\d+)"
+UNRELEASED = "# Unreleased\n"
+TABLE = "| Version | Date |\n| --- | --- |\n"
 
 
 def git(*args):
@@ -59,10 +63,9 @@ def raised(version, part):
     return {"major": f"{major + 1}.0.0", "minor": f"{major}.{minor + 1}.0", "patch": f"{major}.{minor}.{patch + 1}"}[part]
 
 
-def sections():
-    """The changelog, as {heading: text}, newest first."""
-    parts = re.split(r"^## (.*)\n", (ROOT / "CHANGELOG.md").read_text(), flags=re.M)[1:]
-    return {head: text.strip() for head, text in zip(parts[::2], parts[1::2])}
+def notes(name):
+    """What a file of the changelog says, without its title."""
+    return (ROOT / f"changelog/{name}.md").read_text().partition("\n")[2].strip()
 
 
 def main():
@@ -73,22 +76,28 @@ def main():
     if what == "--check":
         return print(f"ok: every file says {old}")
     if what == "--notes":
-        return print(next(text for head, text in sections().items() if head.split()[0] == old))
+        return print(notes(old))
     tags = git("tag", "--list", "v*")
     if what == "first" and tags:
         sys.exit(f"{tags[-1]} is out already, so choose patch, minor or major")
     if what != "first" and f"v{old}" not in tags:
         sys.exit(f"{old} was never released, so choose first")
-    if not sections().get("Unreleased"):
-        sys.exit('CHANGELOG.md has nothing under "## Unreleased"')
+    changes = notes("unreleased")
+    if not re.search(r"^(?!#)\S", changes, re.M):
+        sys.exit("changelog/unreleased.md lists no changes")
+    index = ROOT / "CHANGELOG.md"
+    if TABLE not in index.read_text():
+        sys.exit("CHANGELOG.md should have a table of versions and dates")
     new = old if what == "first" else raised(old, what)
     for path, forms in PLACES.items():
         text = (ROOT / path).read_text()
         for form in forms:
             text = re.sub(form.format(NUMBER), lambda m: m[0].replace(old, new), text)
         (ROOT / path).write_text(text)
-    log = ROOT / "CHANGELOG.md"
-    log.write_text(log.read_text().replace("## Unreleased\n", f"## {new} ({date.today()})\n", 1))
+    today = date.today()
+    (ROOT / f"changelog/{new}.md").write_text(f"# {new} ({today})\n\n{changes}\n")
+    (ROOT / "changelog/unreleased.md").write_text(UNRELEASED)
+    index.write_text(index.read_text().replace(TABLE, f"{TABLE}| [{new}](changelog/{new}.md) | {today} |\n", 1))
     print(current())
 
 

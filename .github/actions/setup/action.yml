@@ -40,6 +40,7 @@ runs:
       run: |
         if [[ $BLOOD ]]; then blood pkg update; fi
         if [[ $BUMP ]]; then python3 tools/release.py "$BUMP"; fi
+        git add changelog
         git -c user.name=ci -c user.email=ci@localhost commit -qam "chore: try ${BLOOD:+Blood $BLOOD}${BUMP:+a $BUMP release}"
     # Blood doesn't download a package on its own.
     - shell: bash

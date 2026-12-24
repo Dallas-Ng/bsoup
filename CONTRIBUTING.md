@@ -9,6 +9,7 @@ each kind of change. They are the same for people and for agents.
 | --- | --- |
 | `pkg/bsoup/` | The package `bsoup`, and all that `blood pkg add` installs: the library in `src/`, the skill for agents in `skills/` |
 | `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
+| `changelog/` | [What changed](#changelog): a file for each version, and one for what comes next |
 | `examples/` | Short programs with tests, and a scraper to copy |
 | `site/` | The landing page and the look of the documentation. [Its README](site/README.md) has how to run it |
 | `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
@@ -56,6 +57,24 @@ Write the summary as an instruction, with no full stop: `fix(parser): keep a str
 
 Fill in every section of the pull request template.
 
+## Changelog
+
+If a user would notice your change, add a line to [changelog/unreleased.md](changelog/unreleased.md) in the
+same pull request. Put it under one of these headings, in this order, and add the heading if it isn't there:
+
+| Heading | What goes there |
+| --- | --- |
+| `## Breaking` | What a program has to change for, and how |
+| `## Added` | New calls, options and pages |
+| `## Changed` | What works differently, or faster |
+| `## Fixed` | Wrong answers and crashes |
+
+The `note` check asks for a line when the title starts with `feat` or `fix`, or has a `!`. If no user would
+notice the change, write `Changelog: none` on a line of its own in the description of the pull request.
+
+Write links in full, since the text is also shown on GitHub's releases page. Leave
+[CHANGELOG.md](CHANGELOG.md) alone: it lists the versions, and [a release](#release) adds to it.
+
 ## The site
 
 `blood run site.preview.main` serves the landing page and the documentation at <http://localhost:8000/>.
@@ -96,5 +115,6 @@ page gives the new version too.
 The private half is the secret `RELEASE_KEY` in the `release` environment. The ruleset lets every deploy
 key with write access through, so don't add another.
 
-Write what changed under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md) as you go. That
-becomes the text of the release, and without it there is no release.
+The text of the release is [changelog/unreleased.md](changelog/unreleased.md), and without any there is no
+release. The workflow moves it to a file named after the version, such as `changelog/0.1.0.md`, lists that in
+[CHANGELOG.md](CHANGELOG.md), and leaves `unreleased.md` empty for the next one.

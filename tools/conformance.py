@@ -466,7 +466,8 @@ def find_args(r, soup, tags, attributes):
 
 
 def python_rule(text):
-    return {"=": lambda: text[1:], "~": lambda: re.compile(text[1:]), "+": lambda: True, "-": lambda: None}[text[0]]()
+    # A `$` also matches before a last line break in Python, but not in Blood: a listed difference.
+    return {"=": lambda: text[1:], "~": lambda: re.compile(text[1:].replace("$", r"\Z")), "+": lambda: True, "-": lambda: None}[text[0]]()
 
 
 def find_answer(_op, markup, args):

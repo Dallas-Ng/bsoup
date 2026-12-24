@@ -209,7 +209,8 @@ tested](testing.md) says how the two are compared.
 - Blank lines before the declaration of XML make lxml lose every `&amp;`, `&lt;` and the like. bsoup keeps them.
 - XML in bytes that aren't valid in its encoding is read with the next guess, as HTML is. Beautiful Soup
   replaces them.
-- Regular expressions use the syntax of Blood's `regex` package.
+- Regular expressions use the syntax of Blood's `regex` package. There, `$` matches only at the very end, and not
+  before a last line break as well.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - Writing HZ always turns `~` into `~~`. Python sometimes leaves one out, and then can't read the result.
 - The document's `next_element` is its first child. In Python it is `None`.

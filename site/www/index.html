@@ -138,6 +138,7 @@ h1 em.hit::after { content: "anything"; content: "anything" / ""; position: abso
 .bar-of { display: flex; align-items: center; white-space: nowrap }
 .bar-of::before { content: ""; height: 22px; flex: 0 0 auto; width: calc((100% - 88px) * var(--of)); min-width: 3px; background: #4a4f59 }
 .bar-of > b { font-weight: 550; line-height: 22px; margin-left: 10px } .than { color: var(--soft); font-size: 15px; text-align: right }
+/* A mark beside a bar is as tall as the bar. */ .bar-of .hit { border-radius: 0; box-shadow: -4px 0 var(--pen), 4px 0 var(--pen) }
 .us .bar-of::before { background: var(--mark) } .us .who, .us .bar-of > b { font-weight: 750 } .them .bar-of::before { background: var(--soft) }
 
 .fix { display: grid; grid-template-columns: 172px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line) }

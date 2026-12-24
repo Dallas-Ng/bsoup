@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ["docs/getting-started.md", "docs/guide.md", "skills/bsoup/SKILL.md"]
+DOCS = ["docs/getting-started.md", "docs/guide.md", "pkg/bsoup/skills/bsoup/SKILL.md"]
 FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
 
@@ -55,7 +55,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         blood("new", "app", cwd=d)
         app = Path(d) / "app"
-        blood("pkg", "add", ROOT.as_uri(), "--rev", commit, "--name", "bsoup", cwd=app)
+        blood("pkg", "add", ROOT.as_uri(), "--rev", commit, "--path", "pkg/bsoup", "--name", "bsoup", cwd=app)
         for old in app.rglob("*.blood"):
             if old.name != "package.blood" and ".blood" not in old.relative_to(app).parts:
                 old.unlink()

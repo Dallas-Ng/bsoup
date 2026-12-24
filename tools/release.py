@@ -17,13 +17,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Where the version is written, and around what. The package's own comes first.
 PLACES = {
-    "package.blood": ['version: "{}"'],
+    "pkg/bsoup/package.blood": ['version: "{}"'],
     "README.md": ["bsoup@v{}", r"Version {}\."],
+    "pkg/bsoup/README.md": ["bsoup@v{}", r"Version {}\."],
     "docs/getting-started.md": ["bsoup@v{}"],
     "examples/scrape/package.blood": ['bsoup.git", tag: "v{}"'],
     "site/www/index.html": ["bsoup@v{}"],
     "site/www/llms.txt": ["bsoup@v{}", "bsoup/v{}/"],
-    "skills/bsoup/SKILL.md": ["bsoup@v{}"],
+    "pkg/bsoup/skills/bsoup/SKILL.md": ["bsoup@v{}"],
 }
 NUMBER = r"(\d+\.\d+\.\d+)"
 
@@ -45,7 +46,7 @@ def current():
     version = found[0][1]
     wrong = sorted({f"{path} says {n}" for path, n in found if n != version})
     if wrong:
-        sys.exit(f"package.blood says {version}, but {', '.join(wrong)}")
+        sys.exit(f"pkg/bsoup/package.blood says {version}, but {', '.join(wrong)}")
     for path in git("grep", "-lE", r'bsoup(@|/|\.git", tag: ")v[0-9]+\.[0-9]+\.[0-9]+'):
         if path not in PLACES:
             sys.exit(f"{path} names a version, so add it to PLACES in tools/release.py")

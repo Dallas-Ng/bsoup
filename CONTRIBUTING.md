@@ -1,16 +1,15 @@
 # Contributing
 
-[AGENTS.md](AGENTS.md) has the rules for the code, where things are in `src/`, and the checks to run for
+[AGENTS.md](AGENTS.md) has the rules for the code, where things are in `pkg/bsoup/src/`, and the checks to run for
 each kind of change. They are the same for people and for agents.
 
 ## Folders
 
 | Folder | What it is |
 | --- | --- |
-| `src/` | The library, package `bsoup` |
+| `pkg/bsoup/` | The package `bsoup`, and all that `blood pkg add` installs: the library in `src/`, the skill for agents in `skills/` |
 | `docs/` | The guides |
 | `examples/` | Short programs with tests, and a scraper to copy |
-| `skills/` | The skill for agents that use the package |
 | `site/` | The landing page: `www/`, and in `live/` the part that runs in the browser |
 | `tools/` | Scripts, listed below |
 
@@ -22,7 +21,7 @@ each kind of change. They are the same for people and for agents.
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `build_site.py` | Builds the landing page |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
-| `gen_tables.py` | Writes `src/**/*_data.blood` from Python's own tables |
+| `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 
 ## Set up
 

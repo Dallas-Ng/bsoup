@@ -7,7 +7,7 @@ description: Use when Blood code needs to scrape, search, edit or clean up HTML,
 
 Beautiful Soup 4 for Blood.
 
-- **Install:** `blood pkg add github:dallas-ng/bsoup@v0.1.0`, with Blood 0.0.21.
+- **Install:** `blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup`, with Blood 0.0.21.
 - **Get the HTML yourself.** bsoup has no capabilities, so it can't fetch a page or open a file.
   [Download it with Blood's `http`](https://github.com/dallas-ng/bsoup/blob/main/docs/fetching.md), say.
 - **Look up a call:** `blood map bsoup --sig` lists every signature, and `--docs` what each one does.

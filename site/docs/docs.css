@@ -28,7 +28,7 @@ h1, h2, h3, h4, p, pre, ul, ol { margin: 0 }
 .brand a { text-decoration: none; padding: 10px 0 } .name { color: var(--ink) } .section { color: var(--soft) } .section:hover { color: var(--ink) }
 .bar > a { white-space: nowrap; text-decoration: none; font-weight: 550; font-size: 15px; color: var(--ink); padding: 8px 0 } .bar > .agents { margin: 0 auto 0 8px; color: var(--soft); transition: color .15s }
 .open-search, .star, .open-menu, .close { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: none; transition: background .15s, border-color .15s, transform .16s var(--out) }
-.open-search { width: 232px; color: var(--soft); font-size: 15px } .open-search kbd { margin-left: auto; font-size: 12px; white-space: nowrap }
+.open-search { width: 232px; color: var(--soft); font-size: 15px } .open-search kbd { margin-left: auto; font: 500 13px/1 system-ui, sans-serif; letter-spacing: .06em; white-space: nowrap } /* Our fonts have no ⌘. */
 .bar svg { fill: none; stroke: currentColor; stroke-width: 1.5; flex: none }
 .bar .star { font-weight: 600; padding: 0 14px } .star path { stroke-linejoin: round; transition: fill .15s, stroke .15s }
 .open-search:active, .star:active, .close:active, .open-menu:active { transform: scale(.97) }

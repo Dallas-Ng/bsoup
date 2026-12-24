@@ -276,6 +276,7 @@ pub fn Soup.contains_replacement_characters(s: Soup) -> bool { s.replaced }
 @inline
 priv fn some_node(at: u32) -> Option<Node> { if at == NIL { .None } else { .Some(Node { at }) } }
 
+/// What `n` is: the document, a tag, text, a comment and so on.
 pub fn Soup.kind(s: Soup, n: Node) -> Kind { s.cells[n.at].kind }
 
 /// Whether `n` is a tag or the document.
@@ -353,10 +354,15 @@ pub fn Soup.is_decomposed(s: Soup, n: Node) -> bool { s.cells[n.at].state is .De
 
 // Navigation
 
+/// The tag or document that holds `n`. `None` for the document and for a node outside a tree.
 pub fn Soup.parent(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].parent) }
+/// The first node directly inside `n`, which may be text.
 pub fn Soup.first_child(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].first) }
+/// The last node directly inside `n`, which may be text.
 pub fn Soup.last_child(s: Soup, n: Node) -> Option<Node> { some_node(last_of(s, n.at)) }
+/// The node after `n` with the same parent, which may be text.
 pub fn Soup.next_sibling(s: Soup, n: Node) -> Option<Node> { some_node(s.cells[n.at].next) }
+/// The node before `n` with the same parent, which may be text.
 pub fn Soup.previous_sibling(s: Soup, n: Node) -> Option<Node> { some_node(prev_of(s, n.at)) }
 
 /// The node parsed right after `n`: its first child, else the next node that isn't inside it.
@@ -563,6 +569,7 @@ pub fn Soup.attr_list(s: Soup, n: Node, name: str) -> Vec<str> {
     if i == NOWHERE { [] } else { items_of(s, s.attrs[i]) }
 }
 
+/// Whether `n` has attribute `name`, whatever its value.
 pub fn Soup.has_attr(s: Soup, n: Node, name: str) -> bool { find_attr(s, n.at, name) != NOWHERE }
 
 /// Sets attribute `name` to exactly `value`, adding it at the end when it is new. Like Python's

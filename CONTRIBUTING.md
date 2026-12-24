@@ -8,10 +8,10 @@ each kind of change. They are the same for people and for agents.
 | Folder | What it is |
 | --- | --- |
 | `pkg/bsoup/` | The package `bsoup`, and all that `blood pkg add` installs: the library in `src/`, the skill for agents in `skills/` |
-| `docs/` | The guides |
+| `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
 | `examples/` | Short programs with tests, and a scraper to copy |
-| `site/` | The landing page: `www/`, and in `live/` the part that runs in the browser |
-| `tools/` | Scripts, listed below |
+| `site/` | The landing page and the look of the documentation. [Its README](site/README.md) has how to run it |
+| `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
 
 | Script in `tools/` | What it does |
 | --- | --- |
@@ -19,8 +19,8 @@ each kind of change. They are the same for people and for agents.
 | `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
-| `build_site.py` | Builds the landing page |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
+| `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
 | `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 
 ## Set up
@@ -56,19 +56,10 @@ Write the summary as an instruction, with no full stop: `fix(parser): keep a str
 
 Fill in every section of the pull request template.
 
-## Landing page
+## The site
 
-```sh
-python3 tools/build_site.py
-python3 -m http.server -d build/site
-```
-
-The page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it needs `wasm-ld`:
-`brew install lld`, or name one in `BLOOD_WASM_LD`. The `site` workflow publishes it to GitHub Pages when
-a change to the page or the library is merged into `main`. You can also run it yourself.
-
-If the site or its demo starts to store or send something, or to load it from elsewhere, change
-`site/www/privacy.html` and its date in the same pull request.
+`blood run site.preview.main` serves the landing page and the documentation at <http://localhost:8000/>.
+[site/README.md](site/README.md) has the rest: building it, adding a page, and how it is published.
 
 ## A new version of Blood
 

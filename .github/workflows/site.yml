@@ -1,14 +1,17 @@
-# Publishes the landing page. Turn on GitHub Pages first, with "GitHub Actions" as its source.
+# Publishes the site: the landing page and the documentation. Turn on GitHub Pages first, with "GitHub Actions" as its source.
 name: site
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    # What tools/build_site.py builds from: the live demo compiles the library too.
+    # What tools/site builds from: the live demo compiles the library too.
     paths:
       - site/**
       - pkg/bsoup/**
-      - tools/build_site.py
+      - docs/**
+      - CHANGELOG.md
+      - SECURITY.md
+      - tools/site/**
       - package.lock
       - workspace.blood
       - .github/workflows/site.yml
@@ -30,7 +33,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python3 tools/build_site.py
+      - run: BLOOD_WASM_LD=$(command -v wasm-ld-18) blood run site.main
+      # Blood writes files that only their owner can read. Pages refuses those.
+      - run: chmod -R a+rX build/site
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/site

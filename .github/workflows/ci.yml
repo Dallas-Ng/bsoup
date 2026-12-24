@@ -68,7 +68,7 @@ jobs:
           - name: docs
             run: python3 tools/release.py --check && python3 tools/check_docs.py
           - name: site
-            run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python3 tools/build_site.py
+            run: BLOOD_WASM_LD=$(command -v wasm-ld-18) blood run site.main
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:

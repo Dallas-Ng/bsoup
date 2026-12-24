@@ -262,13 +262,23 @@ pub fn Soup.find_all_tags(s: Soup, n: Node, name: str) -> Vec<Node> { s.find_all
 /// Every match among the direct children of `n`: `find_all(recursive=False)`.
 pub fn Soup.find_children(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Children, f, 0) }
 
+/// The nearest ancestor of `n` that matches.
 pub fn Soup.find_parent(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .Parents, f) }
+/// Every ancestor of `n` that matches, nearest first.
 pub fn Soup.find_parents(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Parents, f, 0) }
+/// The first sibling after `n` that matches.
 pub fn Soup.find_next_sibling(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .NextSiblings, f) }
+/// Every sibling after `n` that matches, nearest first.
 pub fn Soup.find_next_siblings(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .NextSiblings, f, 0) }
+/// The nearest sibling before `n` that matches.
 pub fn Soup.find_previous_sibling(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .PreviousSiblings, f) }
+/// Every sibling before `n` that matches, nearest first.
 pub fn Soup.find_previous_siblings(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .PreviousSiblings, f, 0) }
+/// The first match after `n` in document order, which may be inside `n`.
 pub fn Soup.find_next(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .NextElements, f) }
+/// Every match after `n` in document order, those inside `n` included.
 pub fn Soup.find_all_next(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .NextElements, f, 0) }
+/// The nearest match before `n` in document order.
 pub fn Soup.find_previous(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along(n, .PreviousElements, f) }
+/// Every match before `n` in document order, nearest first.
 pub fn Soup.find_all_previous(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .PreviousElements, f, 0) }

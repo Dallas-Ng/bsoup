@@ -49,5 +49,6 @@ python3 tools/check_docs.py     # commit first: it installs the last commit in a
 | --- | --- |
 | Parsing, searching, editing, printing or encodings | Run [the comparison with Python](docs/testing.md#compare-with-python) and [the projects' own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) |
 | Anything that could affect speed | Run [the benchmark](docs/benchmarks.md#run-it) before and after |
-| A public name | Update `docs/`, `pkg/bsoup/skills/bsoup/SKILL.md`, `README.md`, `examples/` and `site/www/index.html` |
+| A public name | Update its `///` comment, `docs/`, `pkg/bsoup/skills/bsoup/SKILL.md`, `README.md`, `examples/` and `site/www/index.html` |
+| A page of documentation | Follow [site/README.md](site/README.md#write-documentation), then run `blood run site.main -- --docs`, which checks the links |
 | What a user would notice | Add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) |

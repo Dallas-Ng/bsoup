@@ -18,9 +18,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ["docs/getting-started.md", "docs/guide.md", "pkg/bsoup/skills/bsoup/SKILL.md"]
 FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
+# Every page with samples. Fetching has a program of its own, which is checked separately.
+DOCS = [
+    page for page in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").glob("*.md"))
+    if page != FETCHING and "```blood\n" in (ROOT / page).read_text()
+] + ["pkg/bsoup/skills/bsoup/SKILL.md"]
 
 
 # A new project takes the default Blood of the machine. These should have the one bsoup is made with.
@@ -35,7 +39,17 @@ def blood(*args, cwd):
 
 
 def samples(path):
+    """The samples of a page. One with a title, such as part of a file, doesn't run."""
     return re.findall(r"```blood\n(.*?)```", (ROOT / path).read_text(), re.S)
+
+
+def project_files(path):
+    """The files that a page builds. A title on a block names the file it adds to."""
+    files = {}
+    for name, block in re.findall(r'^```\w+ title="([\w./-]+)"\n(.*?)^```', (ROOT / path).read_text(), re.S | re.M):
+        files[name] = f"{files[name]}\n{block}" if name in files else block
+    assert {"main.blood", "main_tests.blood"} <= files.keys(), f"{path} names {sorted(files)}"
+    return files
 
 
 def site_samples():
@@ -71,10 +85,11 @@ def edit_manifest(project, pattern, new):
     blood("pkg", "lock", cwd=project)
 
 
-def check_guides(folder, commit):
-    """The README's program, and the samples in the guides, the skill and the landing page."""
+def check_pages(folder, commit):
+    """The README's program, and the samples in the documentation pages, the skill and the landing page."""
     app = new_project(folder, commit)
     program, = samples("README.md")
+    assert program in (ROOT / "docs/getting-started.md").read_text(), "Getting started has another program than the README"
     (app / "main.blood").write_text(program)
     # Each page is one test, since its samples follow on from each other.
     for page in DOCS:
@@ -89,15 +104,30 @@ def check_guides(folder, commit):
     return blood("test", cwd=app)
 
 
-def check_fetching(folder, commit):
-    """Fetching has a program and a manifest of its own. Its test doesn't use the network."""
+def check_program(folder, commit, files):
+    """A program that downloads pages, with the manifest that Fetching gives. Its tests don't use the network."""
     app = new_project(folder, commit)
-    program, = samples(FETCHING)
-    (app / "main.blood").write_text(program)
-    extra = re.search(r"```text\n    deps: \[\n(.*?)    \]\n(.*?)```", (ROOT / FETCHING).read_text(), re.S)
+    for name, text in files.items():
+        (app / name).parent.mkdir(exist_ok=True)
+        (app / name).write_text(text)
+    extra = re.search(r"```blood title=\"package.blood\"\n    deps: \[\n(.*?)    \]\n(.*?)```", (ROOT / FETCHING).read_text(), re.S)
     edit_manifest(app, r"deps: \[\s*(.*?),?\s*\]\s*\}\s*$", lambda m: f"deps: [\n        {m[1]},\n{extra[1]}    ]\n{extra[2]}}}\n")
     out = blood("check", cwd=app) + blood("test", cwd=app)
-    return out + (blood("run", "app.main", cwd=app) if "--network" in sys.argv else "")
+    runs = "--network" in sys.argv and "pub fn main()" in files["main.blood"]
+    return out + (blood("run", "app.main", cwd=app) if runs else "")
+
+
+def check_fetching(folder, commit):
+    program, = samples(FETCHING)
+    return check_program(folder, commit, {"main.blood": program})
+
+
+def check_tutorial(folder, commit):
+    return check_program(folder, commit, project_files("docs/tutorial.md"))
+
+
+def check_testing(folder, commit):
+    return check_program(folder, commit, project_files("docs/test-your-scraper.md"))
 
 
 def check_scrape(folder, commit):
@@ -110,7 +140,7 @@ def check_scrape(folder, commit):
 
 def main():
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    checks = [check_guides, check_fetching, check_scrape]
+    checks = [check_pages, check_fetching, check_tutorial, check_testing, check_scrape]
     with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor() as pool:
         for out in [pool.submit(check, Path(d) / check.__name__, commit) for check in checks]:
             print(out.result().strip())

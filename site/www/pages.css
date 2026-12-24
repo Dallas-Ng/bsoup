@@ -1,4 +1,4 @@
-/* The small pages: privacy, terms and 404. The colours, type and columns are the landing page's. */
+/* The small pages: privacy and terms. The colours, type and columns are the landing page's. */
 @font-face { font-family: "Schibsted Grotesk"; src: url(fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2"); font-weight: 400 900; font-display: swap }
 @font-face { font-family: "IBM Plex Mono"; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap }
 :root { color-scheme: dark; --ground: #0e0f11; --line: #2b2e34; --ink: #eceef1; --soft: #a3a9b3; --mark: #f23b53; --on: #15171b }

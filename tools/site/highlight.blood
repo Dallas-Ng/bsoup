@@ -1,0 +1,207 @@
+/// Colours the code samples of the site.
+namespace site
+
+/// The words to colour as keywords in each language, or nothing for a language that isn't coloured.
+priv fn keywords(language: str) -> str {
+    match language {
+        "blood" => "namespace pub fn let for in if else match is needs fails assert return while loop test struct enum mut move priv use try catch provide const view derive"
+        "python" => "for in if else def return import from while with as"
+        "sh" => "blood cd python python3 git pip"
+        _ => ""
+    }
+}
+
+/// Text as HTML, safe inside an element. `quotes` also makes it safe inside an attribute.
+pub fn escape(text: str, quotes: bool) -> str {
+    let out = std.text.replace(text, "&", "&amp;")
+    out = std.text.replace(out, "<", "&lt;")
+    out = std.text.replace(out, ">", "&gt;")
+    if quotes {
+        out = std.text.replace(out, "\"", "&quot;")
+        out = std.text.replace(out, "'", "&#x27;")
+    }
+    out
+}
+
+/// A letter, a digit or `_`.
+priv fn is_word(c: std.text.Char) -> bool { c == '_' || std.text.is_alphanumeric(c) }
+
+/// The offset after the word characters from `at`.
+priv fn word_end(code: str, at: u64) -> u64 {
+    let end = at
+    while end < code.len() {
+        let d = std.text.decode_char(code, end)
+        if !is_word(d.c) { break }
+        end += d.len
+    }
+    end
+}
+
+/// The offset after a string that ends in `quote`, when `code` has one at `at`. A backslash hides the
+/// character after it.
+priv fn quoted(code: str, at: u64, quote: u8, one_line: bool) -> Option<u64> {
+    let i = at + 1
+    while i < code.len() {
+        let b = code.byte(i)
+        if b == quote { return .Some(i + 1) }
+        if b == '\n' && one_line { break }
+        if b == '\\' {
+            if i + 1 >= code.len() || code.byte(i + 1) == '\n' { break }
+            i += 1
+        }
+        i += 1
+    }
+    .None
+}
+
+/// The offset after the string that starts at `at`, if one does.
+priv fn string_end(language: str, code: str, at: u64) -> Option<u64> {
+    let bytes: [u8] = code
+    let from = if bytes[at] == 'b' && at + 1 < code.len() && bytes[at + 1] == '"' { at + 1 } else { at }
+    if bytes[from] == '"' {
+        if from + 3 <= code.len() && std.bytes.eq(bytes[from..from + 3], b"\"\"\"") {
+            let close = std.bytes.find(bytes, from + 3, code.len(), b"\"\"\"")
+            if close < code.len() { return .Some(close + 3) }
+        }
+        return quoted(code, from, '"', false)
+    }
+    if bytes[at] != '\'' { return .None }
+    if language == "python" { return quoted(code, at, '\'', true) }
+    if language == "sh" {
+        let close = at + 1
+        while close < code.len() && bytes[close] != '\'' && bytes[close] != '\n' { close += 1 }
+        return if close < code.len() && bytes[close] == '\'' { .Some(close + 1) } else { .None }
+    }
+    // Blood: one character, or one escape.
+    if at + 2 >= code.len() || bytes[at + 1] == '\'' || bytes[at + 1] == '\n' { return .None }
+    let inside = if bytes[at + 1] == '\\' { at + 2 } else { at + 1 }
+    if bytes[inside] == '\n' { return .None }
+    let close = inside + std.text.decode_char(code, inside).len
+    if close < code.len() && bytes[close] == '\'' { .Some(close + 1) } else { .None }
+}
+
+priv fn comment_starts(language: str, code: str, at: u64) -> bool {
+    let rest: view str = code[at..code.len()]
+    match language {
+        "blood" => std.text.starts_with(rest, "//")
+        "python" => std.text.starts_with(rest, "#")
+        _ => std.text.starts_with(rest, "#") && (at == 0 || std.text.is_ascii_space(code.byte(at - 1)))
+    }
+}
+
+/// The offset after the punctuation from `at`, which is `at` when there is none.
+priv fn punctuation_end(language: str, code: str, at: u64) -> u64 {
+    let end = at
+    while end < code.len() {
+        let d = std.text.decode_char(code, end)
+        if is_word(d.c) || std.text.is_whitespace(d.c) || d.c == '"' || d.c == '\'' || d.c == '#' {
+            break
+        }
+        if language != "sh" && std.text.starts_with(code[end..code.len()], "//") { break }
+        end += d.len
+    }
+    end
+}
+
+priv fn span(mut out: str, kind: str, text: str) {
+    if kind.is_empty() {
+        out.push(escape(text, false))
+    } else {
+        out.push("<span class=\"$kind\">${escape(text, false)}</span>")
+    }
+}
+
+/// The code as HTML, with its words in spans. A language that isn't known is only escaped.
+pub fn colour(language: str, code: str) -> str {
+    let words = keywords(language)
+    if words.is_empty() { return escape(code, false) }
+    let words = std.text.split(words, " ")
+    let shell = language == "sh"
+    let out = ""
+    // Where the text that gets no span starts.
+    let plain = 0u64
+    let at = 0u64
+    while at < code.len() {
+        let b = code.byte(at)
+        let kind = ""
+        let end = at
+        let call = false
+        if comment_starts(language, code, at) {
+            kind = "c"
+            end = std.text.find_byte_in(code, at, code.len(), '\n')
+        } else if string_end(language, code, at) is .Some(after) {
+            kind = "s"
+            end = after
+        } else if std.text.is_ascii_alpha(b) || b == '_' {
+            end = word_end(code, at)
+            let word: view str = code[at..end]
+            call = end < code.len() && code.byte(end) == '('
+            kind = if words.contains(word.to_owned()) {
+                "k"
+            } else if std.text.is_ascii_upper(b) && !shell {
+                "t"
+            } else if call {
+                "f"
+            } else {
+                ""
+            }
+        } else if std.text.is_ascii_digit(b) {
+            end = at + 1
+            while end < code.len() && (std.text.is_ascii_digit(code.byte(end)) || code.byte(end) == '.') { end += 1 }
+            kind = if shell { "" } else { "t" }
+        } else {
+            end = punctuation_end(language, code, at)
+            if end == at && (b == '\'' || b == '#' || (b == '/' && !shell)) { end = at + 1 }
+            if end == at {
+                at += std.text.decode_char(code, at).len
+                continue
+            }
+            kind = if shell { "" } else { "p" }
+        }
+        out.push(escape(code[plain..at].clone(), false))
+        span(mut out, kind, code[at..end].clone())
+        if call {
+            out.push("<span class=\"p\">(</span>")
+            end += 1
+        }
+        at = end
+        plain = end
+    }
+    out.push(escape(code[plain..code.len()].clone(), false))
+    out
+}
+
+/// The landing page with its `<code class="language">` samples coloured, and the rest as it was.
+pub fn colour_samples(page: str) -> str fails { regex.Refused, bsoup.ParseError } {
+    let found = matcher(r#"(?s)<code class="(blood|python|sh)">(.*?)</code>"#)?
+    let out = ""
+    let done = 0u64
+    loop {
+        let .Some(c) = found.captures_at(page, done) else { break }
+        let (from, to) = bounds(c, 0)
+        let language = group(c, page, 1)
+        // The parser turns the entities back into the characters.
+        let sample = bsoup.Soup.parse(page[from..to])?
+        out.push(page[done..from])
+        out.push("<code class=\"$language\">${colour(language, sample.text(sample.root()))}</code>")
+        done = to
+    }
+    out.push(page[done..page.len()])
+    out
+}
+
+/// A compiled pattern, in the syntax of `pkg/regex`.
+pub fn matcher(pattern: str) -> regex.Matcher fails { regex.Refused } {
+    regex.Matcher.compile(pattern, regex.CompileOptions {})?
+}
+
+/// Where group `n` of a match starts and ends. A group that took no part is empty.
+pub fn bounds(c: regex.Captures, n: u64) -> (u64, u64) {
+    if c.get(n) is .Some(s) { (s.lo, s.hi) } else { (0, 0) }
+}
+
+/// The text of group `n` of a match in `hay`.
+pub fn group(c: regex.Captures, hay: str, n: u64) -> str {
+    let (from, to) = bounds(c, n)
+    hay[from..to].clone()
+}

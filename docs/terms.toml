@@ -1,0 +1,201 @@
+# Words that the documentation site explains or links, the first time each page uses one. tools/site
+# reads this. The Markdown stays as it is.
+#
+# A term has its spellings in `names`, exactly as the pages write them, and one of:
+#   link      where to read about it. Left out on a page that links there already
+#   meaning   what it means, in a sentence or two, shown when you point at the word
+#
+# A name in backticks, such as "`Vec`", is only that word as code. A link's other names match code too.
+# Code blocks, headings and links are never marked. The build stops if no page uses a term.
+
+[[term]]
+names = ["Blood"]
+link = "https://blood-lang.org/"
+
+[[term]]
+names = ["Beautiful Soup"]
+link = "https://www.crummy.com/software/BeautifulSoup/"
+
+[[term]]
+names = ["Soup Sieve"]
+link = "https://github.com/facelessuser/soupsieve"
+
+[[term]]
+names = ["html.parser"]
+link = "https://docs.python.org/3/library/html.parser.html"
+
+[[term]]
+names = ["lxml"]
+link = "https://lxml.de/"
+
+[[term]]
+names = ["html5lib"]
+link = "https://github.com/html5lib/html5lib-python"
+
+[[term]]
+names = ["curl"]
+link = "https://curl.se/"
+
+[[term]]
+names = ["robots.txt"]
+link = "https://www.robotstxt.org/"
+
+[[term]]
+names = ["goquery"]
+link = "https://github.com/PuerkitoBio/goquery"
+
+[[term]]
+names = ["jsoup"]
+link = "https://jsoup.org/"
+
+[[term]]
+names = ["selectolax"]
+link = "https://github.com/rushter/selectolax"
+
+[[term]]
+names = ["cheerio"]
+link = "https://cheerio.js.org/"
+
+[[term]]
+names = ["parse5"]
+link = "https://github.com/inikulin/parse5"
+
+[[term]]
+names = ["UnicodeDammit"]
+link = "https://www.crummy.com/software/BeautifulSoup/bs4/doc/#unicode-dammit"
+
+[[term]]
+names = ["JSON-LD"]
+link = "https://json-ld.org/"
+
+[[term]]
+names = ["Node.js"]
+link = "https://nodejs.org/"
+
+[[term]]
+names = ["GitHub Actions"]
+link = "https://docs.github.com/en/actions"
+
+[[term]]
+names = ["capabilities", "capability"]
+meaning = "A permission that a Blood package has to declare, such as to use the network or read files. The compiler refuses code that goes beyond it."
+
+[[term]]
+names = ["small handle"]
+meaning = "A small value that stands for a node. The node itself stays in the Soup."
+
+[[term]]
+names = ["views"]
+meaning = "Text read in place, without copying it. A view lasts until you edit the document."
+
+[[term]]
+names = ["void tags", "void tag"]
+meaning = "A tag that never holds anything and has no closing tag, such as <br> or <img>."
+
+[[term]]
+names = ["entities", "Entities", "entity"]
+meaning = "A character written as a code, such as &amp; for & and &eacute; for é."
+
+[[term]]
+names = ["CDATA section"]
+meaning = "Text between <![CDATA[ and ]]>, which isn't read as markup. It comes from XML."
+
+[[term]]
+names = ["byte order mark"]
+meaning = "A few bytes at the start of a file that say which Unicode encoding it is in."
+
+[[term]]
+names = ["Windows-1252"]
+meaning = "An older encoding for Western European languages, with one byte for each character."
+
+[[term]]
+names = ["Shift JIS"]
+meaning = "An older encoding for Japanese, with one or two bytes for each character."
+
+[[term]]
+names = ["combinators", "combinator"]
+meaning = "What joins two parts of a selector and says how they relate: a space, >, + or ~."
+
+[[term]]
+names = ["pseudo-classes", "pseudo-class"]
+meaning = "A part of a selector that starts with a colon, such as :first-child, and asks about a tag's place or state."
+
+[[term]]
+names = ["Pseudo-elements"]
+meaning = "A part of a selector that starts with two colons and stands for something a browser draws, not for a tag."
+
+[[term]]
+names = ["descendant", "descendants"]
+meaning = "A node anywhere inside another, however deep."
+
+[[term]]
+names = ["siblings"]
+meaning = "Nodes with the same parent."
+
+[[term]]
+names = ["namespaces"]
+meaning = "Names for sets of tags, which tell HTML's tags from SVG's, for example."
+
+[[term]]
+names = ["sanitiser"]
+meaning = "A tool that takes what is dangerous out of a stranger's HTML, so that it is safe to show."
+
+[[term]]
+names = ["TLS"]
+meaning = "The encryption behind https."
+
+[[term]]
+names = ["`Option`"]
+meaning = "A value that may be missing: .Some with the value in it, or .None. The compiler makes you check which."
+
+[[term]]
+names = ["`Vec`"]
+meaning = "Blood's list, which holds any number of values of one type."
+
+[[term]]
+names = ["regular expression", "regular expressions", "Regular expressions"]
+meaning = "A pattern that describes text, such as ^h[1-6]$ for h1 to h6."
+
+[[term]]
+names = ["byte offset"]
+meaning = "How many bytes come before a place in the text. The first byte is at 0."
+
+[[term]]
+names = ["character reference", "numeric references"]
+meaning = "A character written as its number or name, such as &#8364; or &euro; for €."
+
+[[term]]
+names = ["curly quotes"]
+meaning = "Quotation marks that differ at each end, “ and ”, unlike the straight one on a keyboard."
+
+[[term]]
+names = ["U+FFFD"]
+meaning = "The replacement character, �, which stands for something that could not be read."
+
+[[term]]
+names = ["UTF-7"]
+meaning = "An old way to write Unicode using only ASCII, once used in email."
+
+[[term]]
+names = ["inspector"]
+meaning = "The browser's developer tool that shows the page's tags as they are now, after scripts and repairs."
+
+[[term]]
+names = ["lazy loading"]
+meaning = "Fetching an image only when the reader scrolls near it."
+
+[[term]]
+names = ["scheme"]
+meaning = "The start of a web address, before the colon, such as https."
+
+[[term]]
+names = ["`cron`"]
+meaning = "A program on Linux and macOS that runs commands at set times."
+
+[[term]]
+names = ["fuzzers"]
+meaning = "Programs that feed random or damaged input to another program, to find what crashes it."
+
+[[term]]
+names = ["median"]
+meaning = "The middle value once all of them are sorted, so a few extreme ones hardly move it."

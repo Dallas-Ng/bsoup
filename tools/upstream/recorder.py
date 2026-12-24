@@ -10,6 +10,7 @@ down with a reason. tools/upstream.py checks those against a list, so none goes 
 """
 import collections
 import functools
+import html
 import json
 import os
 import re
@@ -18,7 +19,7 @@ import sys
 import tempfile
 import warnings
 
-if os.environ["UPSTREAM_SUITE"] == "bs4":
+if os.environ["UPSTREAM_SUITE"] == "bs4" and not os.environ.get("UPSTREAM_PARSERS"):
     # So that a test that doesn't name a parser gets html.parser.
     sys.modules["lxml"] = sys.modules["html5lib"] = None
 
@@ -28,8 +29,8 @@ import soupsieve
 from bs4 import BeautifulSoup, Tag, dammit, element
 from bs4.builder._htmlparser import BeautifulSoupHTMLParser, HTMLParserTreeBuilder
 from bs4.element import NavigableString, PageElement
-from bs4.filter import ElementFilter, SoupStrainer
-from bs4.formatter import Formatter, HTMLFormatter
+from bs4.filter import ElementFilter, MatchRule, SoupStrainer, TagNameMatchRule
+from bs4.formatter import Formatter, HTMLFormatter, XMLFormatter
 from soupsieve import css_match
 
 KINDS = {
@@ -92,6 +93,7 @@ class Twin:
         self.stopped = None
         self.positions = True
         self.again = None
+        self.away, self.moved, self.pending = set(), set(), False
         self.add(soup)
 
     def add(self, node):
@@ -106,13 +108,19 @@ class Twin:
     def all(self, found):
         return " ".join(self.place(n) for n in found)
 
-    def state(self):
-        for n in self.nodes:  # Grows on the way.
-            if isinstance(n, Tag) and not n.decomposed:
+    def discover(self):
+        for k, n in enumerate(self.nodes):  # Grows on the way.
+            if k not in self.away and isinstance(n, Tag) and not n.decomposed:
                 for c in n.contents:
                     self.add(c)
+
+    def state(self):
+        self.discover()
         out, tags = [], {}
         for k, n in enumerate(self.nodes):
+            if k in self.away:
+                out.append(f"{k} away\n")
+                continue
             if n.decomposed:
                 out.append(f"{k} dead\n")
                 continue
@@ -120,14 +128,15 @@ class Twin:
             # An edit gives the first node the document as its `previous_element`, and a parse gives it none.
             # In bsoup it never has one: a listed difference.
             first = k and n.parent is self.nodes[0] and n.previous_sibling is None
-            line += f" {'-' if first else self.place(n.previous_element)} {self.place(n.next_element) if k else '-'}"
+            line += f" {'-' if first else self.place(n.previous_element)} {'-' if isinstance(n, BeautifulSoup) else self.place(n.next_element)}"
             if isinstance(n, Tag):
                 attrs = attrs_of(n)
-                check(not n.hidden or k == 0, "a tag made invisible by hand")
+                check(not n.hidden or isinstance(n, BeautifulSoup), "a tag made invisible by hand")
                 tags[k] = n.name, attrs
-                if n.sourceline is not None:
+                # A listed difference: bsoup forgets where a tag was in another document.
+                if n.sourceline is not None and id(n) not in self.moved:
                     line += f" {n.sourceline}:{n.sourcepos}"
-                line += f" {n.name}"
+                line += f" {n.prefix + ":" if n.prefix else ""}{n.name}"
                 for name, v in attrs.items():
                     line += f" {name}{'*' if isinstance(v, list) else ''}=<{' '.join(v) if isinstance(v, list) else v}>"
             else:
@@ -142,6 +151,10 @@ class Twin:
 
     def sync(self):
         """Turns what a test did to names and attributes, without calling anything, into steps."""
+        if self.pending:
+            # The edit that took a node away is over, so this is what it left.
+            self.want[-1], self.pending = "\n" + self.state(), False
+            return
         old, tags = self.seen, self.tags
         if self.state() == old:
             return
@@ -197,8 +210,9 @@ def twin_of(node, selecting=False):
             top = top.parent
         # The reason was written down when the document was made.
         check(id(top) not in Run.refused, None)
+        check(not isinstance(top, BeautifulSoup), "a document loaded from a pickle")
         check(isinstance(node, PageElement) and not isinstance(node, BeautifulSoup) and node.parent is None and not getattr(node, "contents", None),
-              "a document from another parser, or one that was left out")
+              "a piece of another parser's tree")
         # Made by itself, so it gets a document of its own.
         soup = BeautifulSoup("", "html.parser")
         twin = start_twin(soup, b"", ["text", ""], "None None False")
@@ -209,10 +223,8 @@ def twin_of(node, selecting=False):
 
 def plant(twin, node):
     if isinstance(node, Tag):
-        check(node.prefix is None or node.name.startswith(node.prefix + ":"), "a prefix that isn't in the name")
         twin.add(node)
-        prefix, name = (node.prefix, node.name[len(node.prefix) + 1:]) if node.prefix else ("", node.name)
-        twin.ask(["edit.new_tag", "0", prefix, name, *written(attrs_of(node))], "\n" + twin.state())
+        twin.ask(["edit.new_tag", "0", node.prefix or "", node.name, *written(attrs_of(node))], "\n" + twin.state())
     else:
         twin.add(node)
         twin.ask(["edit.new_string", "0", f"{kind_of(node)}:{text_of(node)}"], "\n" + twin.state())
@@ -240,6 +252,13 @@ def rule(r):
     return "~" + ("(?i)" if r.pattern.flags & re.IGNORECASE else "") + r.pattern.pattern
 
 
+def functions(f):
+    """Whether a search has a Python function in it."""
+    if type(f) is not SoupStrainer:
+        return isinstance(f, ElementFilter)
+    return any(r.function for rules in (f.name_rules, f.string_rules, *f.attribute_rules.values()) for r in rules)
+
+
 def filter_args(f):
     check(type(f) is SoupStrainer, "a search with a Python function" if isinstance(f, ElementFilter) else "a strainer class of the test's own")
     out = []
@@ -253,7 +272,7 @@ def filter_args(f):
 def formatter_args(node, formatter):
     if not isinstance(formatter, Formatter):
         formatter = node.formatter_for_name(formatter)
-    check(type(formatter) is HTMLFormatter, "a formatter class of the test's own")
+    check(type(formatter) in (Formatter, HTMLFormatter, XMLFormatter), "a formatter class of the test's own")
     substitution = formatter.entity_substitution
     check(substitution in SUBSTITUTIONS, "a formatter with a Python function")
     check(formatter.void_element_close_prefix in ("/", "", None), "another end for void tags")
@@ -268,14 +287,31 @@ def level(indent):
     return str(int(indent))
 
 
+def move(source, twin, node):
+    """Has bsoup take `node` out of one document and adopt it in another, as adding it does in Python."""
+    if not source.pending:
+        source.sync()
+    k = source.at[id(node)]
+    twin.ask(["edit.adopt", "0", source.raw.hex(), str(k), *map(json.dumps, source.steps)], None)
+    source.ask(["edit.away", str(k)], None)
+    source.pending = True
+    for n in [node, *(node.descendants if isinstance(node, Tag) else [])]:
+        source.away.add(source.at.pop(id(n)))
+        twin.moved.add(id(n))
+    twin.add(node)
+    twin.discover()
+
+
 def given(twin, args):
     out = []
+    # Adding a document adds what is in it.
+    args = [y for x in args for y in (list(x.contents) if isinstance(x, BeautifulSoup) else [x])]
     for x in args:
         if isinstance(x, PageElement):
-            check(not isinstance(x, BeautifulSoup), "a whole document put inside another")
             if id(x) not in Run.owner and x.parent is None and not getattr(x, "contents", None):
                 plant(twin, x)
-            check(Run.owner.get(id(x)) is twin, "a node moved to another document")
+            if Run.owner.get(id(x)) is not twin:
+                move(twin_of(x), twin, x)
             out.append(f"#{twin.at[id(x)]}")
         else:
             check(isinstance(x, str), "something put in a tree that isn't a node or text")
@@ -322,6 +358,14 @@ def ask_find(axis, names, one=False):
         check(isinstance(node, Tag) or way not in ("descendants", "children"), "a search inside a string")
         f = name if isinstance(name, ElementFilter) else SoupStrainer(name, attrs, text if string is None else string, **kw)
         show = (lambda r: "" if r is None else twin.place(r)) if one else twin.all
+        if functions(f):
+            # bsoup's closure can't run Python, so it accepts what the function does.
+            Run.depth += 1
+            try:
+                keep = [str(twin.at[id(n)]) for n in list(getattr(node, way)) if f.match(n)]
+            finally:
+                Run.depth -= 1
+            return ["where", str(twin.at[id(node)]), way, str(1 if one else limit or 0), *keep], show
         return ["find", str(twin.at[id(node)]), way, str(1 if one else limit), *filter_args(f)], show
     return answer(step)
 
@@ -392,7 +436,6 @@ def step_has_attr(twin, node, key):
 
 def step_attr_list(twin, node, key, default=None):
     check(default is None, "a default for a missing attribute")
-    check(node.has_attr(key), "a missing attribute as a list")
     return ["attr_list", str(twin.at[id(node)]), key], lambda r: json.dumps([text_of(x) for x in r])
 
 
@@ -410,10 +453,14 @@ def edit(step):
     """Makes a hook for a method that changes the tree. Afterwards the whole of it has to be the same."""
     def hook(original, node, args, kwargs):
         twin = None
+        args = [list(x) if hasattr(x, "__next__") else x for x in args]
         try:
             twin = twin_of(node)
             twin.sync()
             ask = step(twin, node, *args, **kwargs)
+            # Some calls take bsoup several. Only the last has the tree that Python ends up with.
+            for one in (ask[:-1] if isinstance(ask[0], list) else []):
+                twin.ask(one, None)
         except LeftOut as why:
             leave_out(str(why))
             result = original(node, *args, **kwargs)
@@ -423,11 +470,11 @@ def edit(step):
         try:
             result = original(node, *args, **kwargs)
         except Exception:
-            finish(twin, ask, "!")
+            finish(twin, ask[-1] if isinstance(ask[0], list) else ask, "!")
             raise
-        if ask[0] in ("edit.new_tag", "edit.new_string", "edit.copy"):
+        if (ask[0][0] if isinstance(ask[0], list) else ask[0]) in ("edit.new_tag", "edit.new_string", "edit.copy"):
             twin.add(result)
-        finish(twin, ask, "")
+        finish(twin, ask[-1] if isinstance(ask[0], list) else ask, "")
         return result
     return hook
 
@@ -445,6 +492,26 @@ def edit_nodes(op):
     return edit(lambda twin, node, *args: [op, str(twin.at[id(node)]), *given(twin, args)])
 
 
+def smooth(original, node, args, kwargs):
+    """`smooth` keeps the first string of each run in bsoup and replaces it in Python: a listed difference."""
+    twin = Run.owner.get(id(node))
+    before = [(t, list(t.contents)) for t in [node, *node.descendants] if isinstance(t, Tag)]
+    result = original(node, *args, **kwargs)
+    for tag, old in before if twin else []:
+        i = 0
+        for c in tag.contents:
+            if c is not old[i]:
+                k = twin.at.pop(id(old[i]))
+                twin.nodes[k], twin.at[id(c)], Run.owner[id(c)] = c, k, twin
+                size = len(c)
+                while size:
+                    size -= len(old[i])
+                    i += 1
+                continue
+            i += 1
+    return result
+
+
 def edit_plain(op):
     return edit(lambda twin, node, *_: [op, str(twin.at[id(node)])])
 
@@ -456,8 +523,8 @@ def step_append(twin, node, tag):
 
 
 def step_extend(twin, node, tags):
-    if isinstance(tags, Tag):
-        tags = list(tags.contents)
+    if isinstance(tags, (str, PageElement)):
+        tags = list(tags.contents) if isinstance(tags, Tag) else [tags]
     check(isinstance(tags, (list, tuple)), "an iterator of nodes to add")
     # Python makes them one at a time, and so can add some before it fails.
     return ["edit.extend", str(twin.at[id(node)]), *given(twin, tags)]
@@ -478,9 +545,9 @@ def step_clear(twin, node, decompose=False):
 
 def step_new_tag(twin, node, name, namespace=None, nsprefix=None, attrs=None, sourceline=None, sourcepos=None, string=None, **kw):
     check(sourceline is None and sourcepos is None, "a new tag with a line number")
-    check(string is None, "a new tag with a string")
     both = {**kw, **(attrs or {})}
-    return ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, *written(attrs_of(Tag(name="x", attrs=both, builder=HTMLParserTreeBuilder())))]
+    made = ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, *written(attrs_of(Tag(name="x", attrs=both, builder=HTMLParserTreeBuilder())))]
+    return made if string is None else [made, ["edit.string", str(len(twin.nodes)), text_of(string)]]
 
 
 def step_new_string(twin, node, s, subclass=None):
@@ -489,7 +556,9 @@ def step_new_string(twin, node, s, subclass=None):
 
 
 def step_set_string(twin, node, string):
-    check(type(string) in (str, NavigableString), "a tag's string set to a special kind")
+    if type(string) not in (str, NavigableString):
+        at = str(twin.at[id(node)])
+        return [["edit.clear", at], ["edit.append", at, f"{kind_of(string)}:{text_of(string)}"]]
     return ["edit.string", str(twin.at[id(node)]), text_of(string)]
 
 
@@ -501,13 +570,18 @@ BUILDER_OPTIONS = {"on_duplicate_attribute"}
 def new_soup(original, soup, args, kwargs):
     names = ["markup", "features", "builder", "parse_only", "from_encoding", "exclude_encodings", "element_classes"]
     a = dict(zip(names, args)) | kwargs
+    given_as = dict(a)
+    # What two of the arguments were called before.
+    for old, new in ("parseOnlyThese", "parse_only"), ("fromEncoding", "from_encoding"):
+        if old in a:
+            a[new] = a.pop(old)
     markup = a.get("markup", "")
     if hasattr(markup, "read"):
         markup = markup.read()
-        a["markup"] = markup
+        given_as["markup"] = markup
     failed = None
     try:
-        original(soup, **a)
+        original(soup, **given_as)
     except bs4.ParserRejectedMarkup as e:
         failed = e
     try:
@@ -583,6 +657,17 @@ def select_hook(mode):
             result = list(result)
         try:
             node = args[0] if args else kwargs.get("tag", kwargs.get("iterable"))
+            if mode == "filter" and not isinstance(node, Tag):
+                check(isinstance(node, (list, tuple)), "a selector on a list of nodes that isn't a list")
+                check_selector(sel.pattern, sel.custom, sel.flags)
+                names = [x for pair in (sel.namespaces or {}).items() for x in pair]
+                for n in node:
+                    if isinstance(n, Tag):
+                        twin = twin_of(n)
+                        twin.sync()
+                        twin.ask(["css", str(twin.at[id(n)]), "match", "0", sel.pattern, *names],
+                                 twin.place(n) if any(n is m for m in result) else "")
+                return result
             check(isinstance(node, Tag), "a selector on a list of nodes")
             limit = (args[1] if len(args) > 1 else kwargs.get("limit", 0)) if mode == "select" else 0
             check_selector(sel.pattern, sel.custom, sel.flags)
@@ -640,14 +725,94 @@ def compile_hook(original):
 
 # Everything without a document
 
+def hook_numeric(original):
+    def hook(numeric):
+        result = original(numeric)
+        if Run.active and not Run.depth and numeric >= 0:
+            char, replaced = result
+            Run.single.append((trace(f"<p>.&#{numeric};</p>", ["text", "2", "", ""]), [str(replaced).lower(), "." + char], f"&#{numeric};",
+                               lambda have: [have[0].split("\n")[0].split(" ")[2], have[1]]))
+        return result
+    return staticmethod(hook)
+
+
+def trace(markup, *steps, first=("text", "")):
+    return {"op": "trace", "markup": markup.encode().hex(), "args": [json.dumps(list(first)), *map(json.dumps, steps)]}
+
+
+def hook_rules(rules_of):
+    """For a method that tests one string, or none, with some rules: bsoup tests an attribute that has it."""
+    def hook(original, self, args, kwargs):
+        result = original(self, *args, **kwargs)
+        try:
+            [value] = args
+            rules = [rule(r) for r in rules_of(self)]
+            check(rules and (value is None or isinstance(value, str)), "a search rule given something that isn't text")
+            made = ["edit.new_tag", "0", "", "a", *([] if value is None else ["x", "one", text_of(value)])]
+            Run.single.append((trace("", made, ["matches", "1", "0", "0", "x", str(len(rules)), *rules]), str(bool(result)).lower(),
+                               f"{rules} on {value!r}", lambda have: have[2]))
+        except LeftOut as why:
+            leave_out(str(why))
+        return result
+    return hook
+
+
+def step_name_rule(twin, node, r):
+    return ["matches", str(twin.at[id(node)]), "1", rule(r), "0"], lambda x: str(bool(x)).lower()
+
+
+def hook_name_rule(original, r, args, kwargs):
+    return answer(step_name_rule)(lambda node, r: original(r, node), args[0], [r], kwargs)
+
+
+def hook_creation(original, strainer, args, kwargs):
+    """Whether a strainer lets something into a new document: bsoup parses it with that strainer."""
+    result = original(strainer, *args, **kwargs)
+    try:
+        if len(args) == 1:
+            markup = html.escape(args[0])
+        else:
+            prefix, name, attrs = args
+            check(prefix is None, "a strainer given a prefix, which only XML has")
+            check(all(isinstance(v, str) for v in (attrs or {}).values()), "an attribute value that isn't text")
+            markup = f"<{name}{''.join(f' {k}="{html.escape(v)}"' for k, v in (attrs or {}).items())}></{name}>"
+        Run.single.append((trace(markup, first=["text", "", *filter_args(strainer)]), bool(result), f"parse only: {markup}",
+                           lambda have: "\n1 " in have[0]))
+    except LeftOut as why:
+        leave_out(str(why))
+    return result
+
+
+def hook_declared(original):
+    def hook(markup, is_html=False, search_entire_document=False):
+        result = original(markup, is_html, search_entire_document)
+        if Run.active and not Run.depth:
+            if is_html and not search_entire_document and (result or "") not in MISSING:
+                Run.single.append(({"op": "dammit", "markup": (markup if isinstance(markup, bytes) else markup.encode()).hex(), "args": ["", "", "declared"]}, result or "-", "declared encoding",
+                                   lambda have: have.split(" ")[1]))
+            else:
+                leave_out("looking for a declared encoding with other options")
+        return result
+    return staticmethod(hook)
+
+
+def hook_substitute(original, formatter, args, kwargs):
+    result = original(formatter, *args, **kwargs)
+    if type(args[0]) is str and formatter.entity_substitution in SUBSTITUTIONS:
+        Run.single.append(({"op": "escape", "markup": args[0].encode().hex(), "args": [SUBSTITUTIONS[formatter.entity_substitution]]}, result, "substitute"))
+    return result
+
+
 def hook_escape(name, entities):
     original = getattr(dammit.EntitySubstitution, name)
 
     def hook(value, *args, **kwargs):
         result = original(value, *args, **kwargs)
         if Run.active and not Run.depth:
-            if args or kwargs:
-                leave_out("escaping an attribute's value with its quotes")
+            if (args or tuple(kwargs.values())) == (True,):
+                # bsoup only does this when it prints an attribute.
+                made = ["edit.new_tag", "0", "", "a", "x", "one", value]
+                Run.single.append((trace("", made, ["decode", "1", "", "", entities, "/", "", " ", ""]), f"<a x={result}></a>", name, lambda have: have[2]))
             else:
                 Run.single.append(({"op": "escape", "markup": value.encode().hex(), "args": [entities]}, result, name))
         return result
@@ -692,6 +857,9 @@ def step_matches(twin, node, f):
 
 
 def hook_matches(original, strainer, args, kwargs):
+    # What a test can pass by name is only for searches, which are recorded as such.
+    if kwargs:
+        return original(strainer, *args, **kwargs)
     return answer(step_matches)(lambda node, f: original(f, node), args[0], [strainer], kwargs)
 
 
@@ -772,8 +940,9 @@ install([Tag], "strings", ask_list("strings"))
 install(NODES, "stripped_strings", ask_list("stripped_strings"))
 for name in ["insert_before", "insert_after", "replace_with"]:
     install(NODES, name, edit_nodes("edit." + name))
-for name in ["unwrap", "extract", "decompose", "smooth"]:
+for name in ["unwrap", "extract", "decompose"]:
     install(NODES, name, edit_plain("edit." + name))
+install([Tag], "smooth", lambda original, *a: edit_plain("edit.smooth")(lambda node, *args, **kw: smooth(original, node, args, kw), *a))
 for name in ["__copy__", "__deepcopy__"]:
     install(NODES, name, edit_plain("edit.copy"))
 for name, step in [("append", step_append), ("extend", step_extend), ("insert", step_insert), ("wrap", step_wrap), ("clear", step_clear),
@@ -781,7 +950,16 @@ for name, step in [("append", step_append), ("extend", step_extend), ("insert", 
     install(NODES, name, edit(step))
 install([BeautifulSoup], "__init__", new_soup)
 install([dammit.UnicodeDammit], "__init__", hook_dammit)
-install([SoupStrainer], "matches_tag", hook_matches)
+for name in ["matches_tag", "match"]:
+    install([SoupStrainer], name, hook_matches)
+install([MatchRule], "matches_string", hook_rules(lambda r: [r]))
+install([SoupStrainer], "matches_any_string_rule", hook_rules(lambda f: f.string_rules))
+install([TagNameMatchRule], "matches_tag", hook_name_rule)
+for name in ["allow_tag_creation", "allow_string_creation"]:
+    install([SoupStrainer], name, hook_creation)
+install([Formatter], "substitute", hook_substitute)
+dammit.UnicodeDammit.numeric_character_reference = hook_numeric(dammit.UnicodeDammit.numeric_character_reference)
+dammit.EncodingDetector.find_declared_encoding = hook_declared(dammit.EncodingDetector.find_declared_encoding)
 dammit.UnicodeDammit.detwingle = staticmethod(hook_plain(dammit.UnicodeDammit.detwingle, "detwingle", bytes, bytes.hex))
 soupsieve.escape = hook_plain(soupsieve.escape, "ident", str.encode, str)
 for name, mode in [("select", "select"), ("iselect", "select"), ("select_one", "one"), ("closest", "closest"), ("filter", "filter"), ("match", "match")]:
@@ -823,7 +1001,7 @@ def replay():
     if not cases:
         return 0, None
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
-        for case, _, _ in cases:
+        for case, *_ in cases:
             f.write(json.dumps(case) + "\n")
         f.flush()
         run = subprocess.run([os.environ["UPSTREAM_BINARY"], f.name], capture_output=True, timeout=60)
@@ -832,9 +1010,11 @@ def replay():
     got = [json.loads(x) for x in run.stdout.decode().split("\n")[:-1]]
     assert len(got) == len(cases)
     count = 0
-    for (case, want, what), have in zip(cases, got):
+    for (case, want, what, *pick), have in zip(cases, got):
         if what is not None:
             count += 1
+            if pick:
+                have = pick[0](json.loads(have) if case["op"] == "trace" else have)
             if what.startswith("compile "):
                 have = "!syntax" if json.loads(have)[1] == "!syntax" else "[]"
             if have != want:

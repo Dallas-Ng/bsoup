@@ -57,12 +57,46 @@ attributes and text, and the nodes it links to.
 | --- | --- |
 | `--suite bs4` | Runs one project's tests: `bs4` or `soupsieve` |
 | `-k decompose` | Runs the tests with this in their name |
-| `--update` | Writes the list of what is left out again |
+| `--update` | Writes the list and the tables of what is left out again |
 
-Some tests ask for what bsoup can't be asked, such as a search with a Python function, XML, or how a
-Python class behaves. [`left_out.json`](../tools/upstream/left_out.json) names every test that was not
-compared, or only in part, with the reason. The script fails if what it left out isn't what the list says,
-so a test can't drop out unnoticed.
+The 16 files from fuzzers that come with Beautiful Soup, which once crashed it or its parsers, are also all
+parsed, searched and printed by both.
+
+### What is left out
+
+A test is left out only where there is nothing to ask bsoup, or where the answer can't be the same. This is
+all of it. A test with several reasons is in more than one row, and one that is only partly left out counts
+too. In full means every call that bsoup has an equivalent of.
+
+<!-- upstream -->
+
+| Tests | Beautiful Soup | Soup Sieve |
+| --- | --- | --- |
+| All of them | 905 | 830 |
+| Compared in full | 532 | 384 |
+| Compared in part | 58 | 392 |
+| Not compared | 307 | 54 |
+| Skip themselves | 8 | 0 |
+
+| Why something is left out | Beautiful Soup | Soup Sieve |
+| --- | --- | --- |
+| It needs lxml, html5lib or XML. bsoup only has the equivalent of `html.parser` | 230 | 380 |
+| It is about Python itself: its classes, functions, types, pickles or memory | 122 | 31 |
+| It uses an option or an encoding that bsoup doesn't have | 26 | 44 |
+| bsoup answers differently on purpose | 1 | 3 |
+
+<!-- /upstream -->
+
+- Most of the tests that need another parser are for that parser alone, or repeat a check for each parser.
+  Where a test repeats itself, the `html.parser` run is compared. Selectors are compared on the other
+  parsers' trees too, when `html.parser` builds the same tree from their markup.
+- Tests about Python itself check things like `ResultSet`, the list of installed parsers, warnings, or what
+  a class keeps in its fields. bsoup has no equivalent.
+- The options that bsoup doesn't have, and what it does differently, are in
+  [Differences](from-python.md#differences).
+
+[`left_out.json`](../tools/upstream/left_out.json) names every one of these tests with the exact reason. The
+script writes these tables, and fails if a test drops out that isn't in the list, so none can go unnoticed.
 
 ## Tests in Blood
 
@@ -98,8 +132,8 @@ as this page, skips them all. The `changes` job in `ci.yml` has the list.
 
 - Random documents find a lot, but not everything. If a page breaks bsoup, please
   [open an issue](https://github.com/dallas-ng/bsoup/issues) with it.
-- Part of Beautiful Soup's and Soup Sieve's own tests doesn't apply to bsoup. The list of
-  [what is left out](../tools/upstream/left_out.json) says which, and why.
+- Part of Beautiful Soup's and Soup Sieve's own tests doesn't apply to bsoup.
+  [What is left out](#what-is-left-out) says how much, and why.
 - Both comparisons show that bsoup does as Python does, not that Python is right.
 - Some things differ on purpose, and the comparison leaves them out. They are
   [listed here](from-python.md#differences).

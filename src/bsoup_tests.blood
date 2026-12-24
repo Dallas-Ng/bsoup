@@ -711,3 +711,9 @@ test "an end tag that names the document closes nothing" {
     let s = Soup.parse("<b>x</b></[document]>y")?
     assert s.to_html(s.root()) == "<b>x</b><!--[document]-->y"
 }
+
+test "a selector can't name the document as a parent" {
+    // Long enough to be searched in blocks.
+    let s = Soup.parse("${"<p>a</p>".repeat(400)}<div><p>b</p></div>")?
+    assert s.query("\\[document\\] > p")?.is_empty() && s.query("\\[document\\] p")?.is_empty()
+}

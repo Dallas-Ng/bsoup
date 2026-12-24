@@ -7,6 +7,8 @@ priv struct Trace {
     soup: bsoup.Soup
     nodes: Vec<bsoup.Node>
     at: Map<bsoup.Node, u64>
+    // The numbers of nodes that went to another document.
+    away: Map<u64, bool>
 }
 
 priv fn Trace.add(mut t: Trace, n: bsoup.Node) {
@@ -29,21 +31,27 @@ priv fn Trace.all(t: Trace, found: Vec<bsoup.Node>) -> str {
 
 /// The answer to each step, in a list. The first step parses `markup`.
 priv fn trace(markup: Vec<u8>, args: Vec<str>) -> str {
-    let steps: Vec<Vec<str>> = []
-    for line in args { steps.push(std.json.decode<Vec<str>>(line) ?? []) }
     let out: Vec<str> = []
     try {
-        let s = opened(markup, steps[0])?
-        let t = Trace { soup: move s, nodes: [], at: Map.new() }
-        t.add(t.soup.root())
-        let from = "${t.soup.original_encoding() ?? "-"} ${t.soup.declared_encoding() ?? "-"} ${t.soup.contains_replacement_characters()}"
-        out.push("$from\n${t.state()}")
-        for i in 1..steps.len() { out.push(t.step(steps[i])) }
+        let _ = replayed(markup, args, mut out)?
     } catch {
         bsoup.ParseError { .. } => out.push("!rejected")
         bsoup.UnsupportedEncoding { .. } => out.push("!unsupported")
     }
     std.json.encode<Vec<str>>(out)
+}
+
+/// The document after the steps in `args`, each of them JSON, whose answers go in `out`.
+priv fn replayed(markup: Vec<u8>, args: Vec<str>, mut out: Vec<str>) -> Trace fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let steps: Vec<Vec<str>> = []
+    for line in args { steps.push(std.json.decode<Vec<str>>(line) ?? []) }
+    let s = opened(markup, steps[0])?
+    let t = Trace { soup: move s, nodes: [], at: Map.new(), away: Map.new() }
+    t.add(t.soup.root())
+    let from = "${t.soup.original_encoding() ?? "-"} ${t.soup.declared_encoding() ?? "-"} ${t.soup.contains_replacement_characters()}"
+    out.push("$from\n${t.state()}")
+    for i in 1..steps.len() { out.push(t.step(steps[i])) }
+    t
 }
 
 /// `["text", keep first, filter...]` or `["bytes", keep first, encoding, excluded, filter...]`.
@@ -74,12 +82,18 @@ priv fn words(text: str) -> Vec<str> {
 priv fn Trace.state(mut t: Trace) -> str {
     let i: u64 = 0
     while i < t.nodes.len() {
-        for c in t.soup.children(t.nodes[i]) { t.add(c) }
+        if t.away.get_cloned(i) is .None {
+            for c in t.soup.children(t.nodes[i]) { t.add(c) }
+        }
         i += 1
     }
     let out = ""
     for k in 0..t.nodes.len() {
         let n = t.nodes[k]
+        if t.away.get_cloned(k) is .Some(_) {
+            out.push("$k away\n")
+            continue
+        }
         if t.soup.is_decomposed(n) {
             out.push("$k dead\n")
             continue
@@ -89,7 +103,7 @@ priv fn Trace.state(mut t: Trace) -> str {
         out.push("$k ${"${s.kind(n)}".replace("Kind.", "")}")
         out.push(" ${t.place(s.parent(n))} ${t.place(s.previous_sibling(n))} ${t.place(s.next_sibling(n))}")
         // In Python the document has no `next_element`: a listed difference.
-        out.push(" ${t.place(s.previous_element(n))} ${if k == 0 { "-" } else { t.place(s.next_element(n)) }}")
+        out.push(" ${t.place(s.previous_element(n))} ${if s.kind(n) is .Document { "-" } else { t.place(s.next_element(n)) }}")
         if tag {
             if s.position(n) is .Some(p) { out.push(" ${p.line}:${p.column}") }
             out.push(" ${if s.prefix(n).is_empty() { "" } else { "${s.prefix(n)}:" }}${s.name(n)}")
@@ -212,6 +226,13 @@ priv fn Trace.step(mut t: Trace, a: Vec<str>) -> str {
     let n = t.node(a[1])
     match a[0] {
         "find" => t.all(s.find_along(n, axis_from(a[2]), filter_from(a, 4), number(a[3])))
+        "where" => {
+            let keep: Map<bsoup.Node, bool> = Map.new()
+            for k in a[4..a.len()].to_vec() { keep.insert(t.node(k), true) }
+            let found = s.find_where(n, axis_from(a[2]), { _, m => keep.contains(m) })
+            if number(a[3]) > 0 { found.truncate(number(a[3])) }
+            t.all(found)
+        }
         "walk" => t.all(s.nodes_along(n, axis_from(a[2])))
         "css" => t.css(n, a)
         "decode" => s.decode(n, options_from(a, 2))
@@ -275,6 +296,28 @@ priv fn Trace.edit(mut t: Trace, a: Vec<str>) fails { bsoup.EditError } {
         }
         "edit.new_string" => for made in t.given(a, 2) { t.add(made) }
         "edit.copy" => t.add(t.soup.copy_tree(n))
+        // `[_, _, markup, node, steps...]` of the document that a node comes from.
+        "edit.adopt" => {
+            let answers: Vec<str> = []
+            let made = try {
+                let other = replayed(std.text.from_hex(a[2]) ?? [], a[4..a.len()].to_vec(), mut answers)?
+                t.soup.adopt(other.soup, other.node(a[3]))
+            } catch {
+                bsoup.ParseError { .. } | bsoup.UnsupportedEncoding { .. } => fail .NotATag
+            }
+            t.add(made)
+        }
+        "edit.away" => {
+            let gone: Vec<bsoup.Node> = [n]
+            for m in t.soup.descendants(n) { gone.push(m) }
+            for m in gone {
+                if t.at.get_cloned(m) is .Some(k) {
+                    t.away.insert(k, true)
+                    let _ = t.at.remove(m)
+                }
+            }
+            t.soup.extract(n)
+        }
         "edit.append" => for m in t.given(a, 2) { t.soup.append(n, m)? }
         "edit.extend" => t.soup.extend(n, t.given(a, 2))?
         "edit.insert" => {

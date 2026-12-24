@@ -22,29 +22,22 @@
    "bs4/tests/test_pageelement.py::TestElementCreation::test_new_string",
    "bs4/tests/test_pageelement.py::TestElementCreation::test_new_tag"
   ],
-  "a document from another parser, or one that was left out": [
+  "a document class of the test's own": [
+   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_beautifulstonesoup_is_xml_parser"
+  ],
+  "a document loaded from a pickle": [
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_pickle_and_unpickle_bad_markup",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_pickle_and_unpickle_identity",
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_pickle_and_unpickle_identity",
-   "bs4/tests/test_pageelement.py::TestElementCreation::test_new_tag",
+   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_pickle_and_unpickle_identity",
+   "bs4/tests/test_lxml.py::TestLXMLXMLTreeBuilder::test_pickle_and_unpickle_identity",
+   "bs4/tests/test_lxml.py::TestLXMLXMLTreeBuilder::test_pickle_restores_builder",
    "bs4/tests/test_pageelement.py::TestPersistence::test_pickle_and_unpickle_identity",
    "bs4/tests/test_pageelement.py::TestPersistence::test_unicode_pickle",
-   "bs4/tests/test_soup.py::TestNewTag::test_new_tag",
    "bs4/tests/test_soup.py::TestPickle::test_normal_pickle",
-   "bs4/tests/test_soup.py::TestPickle::test_pickle_with_no_builder",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_multiple_elements"
+   "bs4/tests/test_soup.py::TestPickle::test_pickle_with_no_builder"
   ],
   "a formatter class of the test's own": [
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[-1-<a>\\n<b>\\ntext\\n</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[-<a>\\n<b>\\ntext\\n</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[0-<a>\\n<b>\\ntext\\n</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[1-<a>\\n <b>\\n  text\\n </b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[2-<a>\\n  <b>\\n    text\\n  </b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[None-<a>\\n<b>\\ntext\\n</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[\\t-<a>\\n\\t<b>\\n\\t\\ttext\\n\\t</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[abc-<a>\\nabc<b>\\nabcabctext\\nabc</b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[bytes-<a>\\n <b>\\n  text\\n </b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent[indent8-<a>\\n <b>\\n  text\\n </b>\\n</a>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent_subclasses[formatter2-<p>\\n a\\n</p>\\n]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_indent_subclasses[formatter3-<p>\\n\\ta\\n</p>\\n]",
    "bs4/tests/test_formatter.py::TestFormatter::test_sort_attributes"
   ],
   "a formatter with a Python function": [
@@ -53,19 +46,8 @@
    "bs4/tests/test_pageelement.py::TestFormatters::test_formatter_is_run_on_attribute_values",
    "bs4/tests/test_pageelement.py::TestFormatters::test_prettify_accepts_formatter_function"
   ],
-  "a missing attribute as a list": [
-   "bs4/tests/test_tag.py::TestMultiValuedAttributes::test_get_attribute_list"
-  ],
-  "a new tag with a string": [
-   "bs4/tests/test_soup.py::TestNewTag::test_new_tag",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_multiple_elements"
-  ],
   "a node class of the test's own": [
    "bs4/tests/test_pageelement.py::TestElementCreation::test_new_string"
-  ],
-  "a node moved to another document": [
-   "bs4/tests/test_tree.py::TestSmooth::test_smooth",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_tag"
   ],
   "a node of another document": [
    "bs4/tests/test_tree.py::TestIndex::test_index"
@@ -77,9 +59,6 @@
   "a parser option with a Python function": [
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_on_duplicate_attribute"
   ],
-  "a parser option: fromEncoding": [
-   "bs4/tests/test_soup.py::TestWarnings::test_fromEncoding_renamed_to_from_encoding"
-  ],
   "a parser option: multi_valued_attributes": [
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_attribute_multi_valued[multi_valued_attributes0]",
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_attribute_multi_valued[multi_valued_attributes1]",
@@ -90,66 +69,45 @@
    "bs4/tests/test_soup.py::TestConstructor::test_cdata_list_attributes",
    "bs4/tests/test_tag.py::TestMultiValuedAttributes::test_customization"
   ],
-  "a parser option: parseOnlyThese": [
-   "bs4/tests/test_soup.py::TestWarnings::test_parseOnlyThese_renamed_to_parse_only"
-  ],
   "a parser option: store_line_numbers": [
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_tracking_line_numbers"
   ],
   "a parser option: string_containers": [
    "bs4/tests/test_soup.py::TestConstructor::test_alternate_string_containers"
   ],
-  "a prefix that isn't in the name": [
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_matches_tag_with_prefix"
+  "a piece of another parser's tree": [
+   "bs4/tests/test_pageelement.py::TestElementCreation::test_new_tag"
   ],
   "a search with a Python function": [
    "bs4/tests/test_filter.py::TestElementFilter::test_allow_string_creation",
    "bs4/tests/test_filter.py::TestElementFilter::test_allow_tag_creation",
-   "bs4/tests/test_filter.py::TestElementFilter::test_default_behavior",
    "bs4/tests/test_filter.py::TestElementFilter::test_match",
+   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs10-UPPERCASE-True]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs11-lowercase-False]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs12-UPPERCASE-False]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs13-lowercase-True]",
    "bs4/tests/test_filter.py::TestSoupStrainer::test_documentation_examples",
-   "bs4/tests/test_tree.py::TestFind::test_find_with_function_can_only_find_tags",
-   "bs4/tests/test_tree.py::TestFindAllByAttribute::test_find_all_with_non_dictionary_for_attrs_finds_by_class",
-   "bs4/tests/test_tree.py::TestFindAllByName::test_find_all_with_tags_matching_method"
+   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs8-tag_kwargs8-True]",
+   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs9-tag_kwargs9-False]",
+   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag_only_passes_tag_to_function"
   ],
   "a second list of encodings to try": [
    "bs4/tests/test_dammit.py::TestEncodingDetector::test_deprecated_override_encodings",
    "bs4/tests/test_dammit.py::TestEncodingDetector::test_known_definite_versus_user_encodings"
   ],
+  "a strainer given a prefix, which only XML has": [
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_matches_tag_with_prefix"
+  ],
   "a tag made invisible by hand": [
-   "bs4/tests/test_pageelement.py::TestPersistence::test_copy_deeply_nested_document",
-   "bs4/tests/test_pageelement.py::TestPersistence::test_copy_entire_soup",
-   "bs4/tests/test_pageelement.py::TestPersistence::test_copy_preserves_encoding",
-   "bs4/tests/test_pageelement.py::TestPersistence::test_deepcopy_identity",
    "bs4/tests/test_tag.py::TestMultiValuedAttributes::test_hidden_tag_is_invisible"
   ],
-  "a tag's string set to a special kind": [
-   "bs4/tests/test_tree.py::TestTreeModification::test_set_string_preserves_class_of_string"
-  ],
-  "a tree after an edit that was left out": [
-   "bs4/tests/test_soup.py::TestNewTag::test_new_tag",
-   "bs4/tests/test_tree.py::TestSmooth::test_smooth",
-   "bs4/tests/test_tree.py::TestTreeModification::test_append_another_beautifulsoup_object",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_a_single_non_tag_element[<lambda>-<a>1</a><b>abcde</b>]",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_a_single_non_tag_element[<lambda>-<a></a><b>1</b>]",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_other_beautifulsoup_objects",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_beautifulsoup_object_inserts_children",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_multiple_elements",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_tag",
-   "bs4/tests/test_tree.py::TestTreeModification::test_set_string_preserves_class_of_string"
-  ],
   "a tree changed by hand": [
-   "bs4/tests/test_pageelement.py::TestPersistence::test_copy_preserves_builder_information",
-   "bs4/tests/test_tree.py::TestSmooth::test_smooth",
-   "bs4/tests/test_tree.py::TestTreeModification::test_append_another_beautifulsoup_object",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_other_beautifulsoup_objects",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_beautifulsoup_object_inserts_children",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_tag"
+   "bs4/tests/test_pageelement.py::TestPersistence::test_copy_preserves_builder_information"
   ],
-  "a whole document put inside another": [
-   "bs4/tests/test_tree.py::TestTreeModification::test_append_another_beautifulsoup_object",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_other_beautifulsoup_objects",
-   "bs4/tests/test_tree.py::TestTreeModification::test_insert_beautifulsoup_object_inserts_children"
+  "an attribute value that isn't text": [
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_match_against_empty_multi_valued_attribute",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_match_against_multi_valued_attribute",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_match_against_multi_valued_attribute_as_string"
   ],
   "an encoding that bsoup doesn't have": [
    "bs4/tests/test_dammit.py::TestEncodingDetector::test_detect_html5_style_meta_tag",
@@ -159,185 +117,9 @@
    "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_real_shift_jis_document",
    "bs4/tests/test_pageelement.py::TestFormatters::test_encoding_substitution"
   ],
-  "an iterator of nodes to add": [
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_a_single_non_tag_element[<lambda>-<a>1</a><b>abcde</b>]",
-   "bs4/tests/test_tree.py::TestTreeModification::test_extend_with_a_single_non_tag_element[<lambda>-<a></a><b>1</b>]"
-  ],
   "another parser": [
-   "bs4/tests/test_soup.py::TestConstructor::test_custom_builder_class"
-  ],
-  "another way to handle encoding errors": [
-   "bs4/tests/test_pageelement.py::TestEncoding::test_encoding_can_be_made_strict"
-  ],
-  "escaping an attribute's value with its quotes": [
-   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_attribute_quoting_escapes_single_quotes_when_value_contains_both_single_and_double_quotes",
-   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_attribute_quoting_normally_uses_double_quotes",
-   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_attribute_quoting_uses_single_quotes_when_value_contains_double_quotes",
-   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_converstion_includes_no_quotes_if_make_quoted_attribute_is_false"
-  ],
-  "no encoding left to try, which is a listed difference": [
-   "bs4/tests/test_dammit.py::TestUnicodeDammit::test_exclude_encodings"
-  ],
-  "node classes of the test's own": [
-   "bs4/tests/test_soup.py::TestConstructor::test_replacement_classes"
-  ],
-  "nothing that bsoup has": [
-   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml ><html>Actually XHTML</html>-False]",
-   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml ><no-html-tag>-True]",
-   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml>            <    html>Tricky XHTML</html>-False]",
-   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<html>obviously HTML</html-False]",
-   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[No xml declaration-False]",
-   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_combination",
-   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_lookup_by_markup_type",
-   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_named_library",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_cannot_reconcile_requested_features",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_no_builder_implements_feature",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_no_tree_builders_registered",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_gets_most_recent_builder_supporting_all_features",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_gets_most_recent_registration_when_no_feature_specified",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_register_with_features_makes_lookup_succeed",
-   "bs4/tests/test_builder_registry.py::TestRegistry::test_register_with_no_features",
-   "bs4/tests/test_dammit.py::TestEncodingDetector::test_encoding_detector_replaces_junk_in_encoding_name_with_replacement_character",
-   "bs4/tests/test_dammit.py::TestEncodingDetector::test_find_declared_encoding",
-   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_quoting_ignoring_ampersands_when_they_are_part_of_an_entity",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[-17]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[0]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[1179647]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[55296]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[55826]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[57343]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[10-\\n]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[1114111-\\U0010ffff]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[12-\\x0c]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[13-\\r]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[196606-\\U0002fffe]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[254-\\xfe]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[255-\\xff]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[32- ]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[64976-\\ufdd0]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[64985-\\ufdd9]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[65007-\\ufdef]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[65533-\\ufffd]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[720895-\\U000affff]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[9-\\t]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[97-a]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_normal_numeric_entities[9731-\\u2603]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[128-\\u20ac]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[140-\\u0152]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[145-\\u2018]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[146-\\u2019]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[147-\\u201c]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[148-\\u201d]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[151-\\u2014]",
-   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_windows_1252_numeric_entities[159-\\u0178]",
-   "bs4/tests/test_element.py::TestAttributeDicts::test_html_attribute_value_handling",
-   "bs4/tests/test_element.py::TestAttributeDicts::test_xml_attribute_value_handling",
-   "bs4/tests/test_element.py::TestAttributeValueWithCharsetSubstitution::test_charset_meta_attribute_value",
-   "bs4/tests/test_element.py::TestAttributeValueWithCharsetSubstitution::test_content_meta_attribute_value",
-   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_attribute_is_equivalent_to_colon_separated_string",
-   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_attributes_are_equivalent_if_prefix_and_name_identical",
-   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_name_may_be_none_or_missing",
-   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_namespace_may_be_none_or_missing",
-   "bs4/tests/test_element.py::TestResultSet::test_add_resultsets_together",
-   "bs4/tests/test_element.py::TestResultSet::test_equality",
-   "bs4/tests/test_element.py::TestResultSet::test_getattr_exception",
-   "bs4/tests/test_element.py::TestResultSet::test_getitem",
-   "bs4/tests/test_element.py::TestResultSet::test_len",
-   "bs4/tests/test_element.py::TestResultSet::test_mutability",
-   "bs4/tests/test_filter.py::TestElementFilter::test_setup_with_match_function",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args0-constructor_kwargs0-result0]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args1-constructor_kwargs1-result1]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args10-constructor_kwargs10-result10]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args11-constructor_kwargs11-result11]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args2-constructor_kwargs2-result2]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args3-constructor_kwargs3-result3]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args4-constructor_kwargs4-result4]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args5-constructor_kwargs5-result5]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args6-constructor_kwargs6-result6]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args7-constructor_kwargs7-result7]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args8-constructor_kwargs8-result8]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args9-constructor_kwargs9-result9]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_empty_match_not_allowed",
-   "bs4/tests/test_filter.py::TestMatchRule::test_full_match_not_allowed",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs0-a-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs1-ab-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs10-UPPERCASE-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs11-lowercase-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs12-UPPERCASE-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs13-lowercase-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs2-a-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs3-ab-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs4-a-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs5-ab-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs6-any random value-True]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs7-None-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs8-any random value-False]",
-   "bs4/tests/test_filter.py::TestMatchRule::test_matches_string[rule_kwargs9-None-True]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[100-result8]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[False-result3]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[True-result2]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[_match_function-result5]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result0]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result1]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result4]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[obj6-result6]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[obj7-result7]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_different_classes[AttributeValueMatchRule-result0]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_different_classes[StringMatchRule-result1]",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_nested_list",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_class_attribute",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_default",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_string_deprecated_text_argument",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_with_overlapping_attributes",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_scalar_attrs_becomes_class_restriction",
-   "bs4/tests/test_filter.py::TestSoupStrainer::test_search_tag_deprecated",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs0-tag_kwargs0-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs1-tag_kwargs1-False]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs2-tag_kwargs2-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs3-tag_kwargs3-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs4-tag_kwargs4-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs5-tag_kwargs5-False]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs6-tag_kwargs6-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs7-tag_kwargs7-False]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs8-tag_kwargs8-True]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag[rule_kwargs9-tag_kwargs9-False]",
-   "bs4/tests/test_filter.py::TestTagNameMatchRule::test_matches_tag_only_passes_tag_to_function",
-   "bs4/tests/test_formatter.py::TestFormatter::test_default_attributes",
-   "bs4/tests/test_formatter.py::TestFormatter::test_default_indent_value",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[&123-&amp;123-&123]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[&abc-&amp;abc-&abc]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[&nosuchentity;-&amp;nosuchentity;-&amp;nosuchentity;]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[foo & bar-foo &amp; bar-foo & bar]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[foo &0 bar-foo &amp;0 bar-foo &0 bar]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[foo &lolwat bar-foo &amp;lolwat bar-foo &lolwat bar]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[foo&&& bar-foo&amp;&amp;&amp; bar-foo&&& bar]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[foo&-foo&amp;-foo&]",
-   "bs4/tests/test_formatter.py::TestFormatter::test_entity_substitution[x=1&y=2-x=1&amp;y=2-x=1&y=2]",
-   "bs4/tests/test_htmlparser.py::TestBeautifulSoupHTMLParser::test_dereference_numeric_character_reference",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_deepcopy",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_namespaced_public_doctype",
-   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_namespaced_system_doctype",
-   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[1]",
-   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[<lambda>]",
-   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[False]",
-   "bs4/tests/test_soup.py::TestWarnings::test_unrecognized_keyword_argument"
-  ],
-  "skipped by the test itself": [
    "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document[clusterfuzz-testcase-minimized-bs4_fuzzer-5000587759190016]",
    "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document[clusterfuzz-testcase-minimized-bs4_fuzzer-5375146639360000]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document[clusterfuzz-testcase-minimized-bs4_fuzzer-5492400320282624]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-5167584867909632]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-5984173902397440]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6124268085182464]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_deeply_nested_document_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6450958476902400]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors[clusterfuzz-testcase-minimized-bs4_fuzzer-6306874195312640]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-4818336571064320]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-4999465949331456]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-5843991618256896]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6241471367348224]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6600557255327744]",
-   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[crash-0d306a50c8ed8bcd0785b67000fcd5dea1d33f08]",
    "bs4/tests/test_fuzz.py::TestFuzz::test_soupsieve_errors[clusterfuzz-testcase-minimized-bs4_fuzzer-4670634698080256]",
    "bs4/tests/test_fuzz.py::TestFuzz::test_soupsieve_errors[clusterfuzz-testcase-minimized-bs4_fuzzer-5270998950477824]",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_ampersand_in_attribute_value_gets_escaped",
@@ -360,10 +142,8 @@
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_correctly_nested_tables",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_custom_attribute_dict_class",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_custom_attribute_value_list_class",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_deepcopy",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_deeply_nested_multivalued_attribute",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_detect_xml_parsed_as_html",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_doctype_filtered",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_double_head",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_empty_comment",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_empty_doctype",
@@ -403,8 +183,6 @@
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_p_tag_is_never_empty_element",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_pickle_and_unpickle_bad_markup",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_pickle_and_unpickle_identity",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_prepare_markup_warnings[document_declared_encoding-utf8]",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_prepare_markup_warnings[exclude_encodings-value1]",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_preserved_whitespace_in_pre_and_textarea",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_processing_instruction",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_public_doctype_with_url",
@@ -413,7 +191,6 @@
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_real_hebrew_document",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_real_iso_8859_document",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_real_shift_jis_document",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_real_xhtml_document",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_reparented_markup",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_reparented_markup_containing_children",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_reparented_markup_containing_identical_whitespace_nodes",
@@ -422,7 +199,6 @@
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_single_quote_attribute_values_become_double_quotes",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_smart_quotes_converted_on_the_way_in",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_soupstrainer",
-   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_special_string_containers",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_strings_resembling_character_entity_references",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_surrogate_in_character_reference",
    "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_svg_tags_have_namespace",
@@ -445,7 +221,6 @@
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_attribute_values_with_double_nested_quotes_get_quoted",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_attribute_values_with_nested_quotes_are_left_alone",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_basic_namespaces",
-   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_beautifulstonesoup_is_xml_parser",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_br_is_always_empty_element_tag",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_can_parse_unicode_document",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_closing_tag_with_no_opening_tag",
@@ -453,7 +228,6 @@
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_correctly_nested_tables",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_custom_attribute_dict_class",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_custom_attribute_value_list_class",
-   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_deepcopy",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_deeply_nested_multivalued_attribute",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_detect_xml_parsed_as_html",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_doctype_filtered",
@@ -462,7 +236,6 @@
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_empty_element_tags",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_converted_on_the_way_out",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_in_attributes_converted_to_unicode",
-   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_in_foreign_document_encoding",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_in_strings_converted_during_parsing",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_in_text_converted_to_unicode",
    "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_escaped_ampersand_in_attribute_value_is_left_alone",
@@ -548,6 +321,114 @@
    "bs4/tests/test_lxml.py::TestLXMLXMLTreeBuilder::test_tags_are_empty_element_if_and_only_if_they_are_empty",
    "bs4/tests/test_lxml.py::TestLXMLXMLTreeBuilder::test_worst_case",
    "bs4/tests/test_lxml.py::TestLXMLXMLTreeBuilder::test_xml_declaration",
+   "bs4/tests/test_soup.py::TestConstructor::test_custom_builder_class"
+  ],
+  "another way to handle encoding errors": [
+   "bs4/tests/test_pageelement.py::TestEncoding::test_encoding_can_be_made_strict"
+  ],
+  "looking for a declared encoding with other options": [
+   "bs4/tests/test_dammit.py::TestEncodingDetector::test_encoding_detector_replaces_junk_in_encoding_name_with_replacement_character",
+   "bs4/tests/test_dammit.py::TestEncodingDetector::test_find_declared_encoding"
+  ],
+  "no encoding left to try, which is a listed difference": [
+   "bs4/tests/test_dammit.py::TestUnicodeDammit::test_exclude_encodings"
+  ],
+  "node classes of the test's own": [
+   "bs4/tests/test_soup.py::TestConstructor::test_replacement_classes"
+  ],
+  "nothing that bsoup has": [
+   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml ><html>Actually XHTML</html>-False]",
+   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml ><no-html-tag>-True]",
+   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<?xml>            <    html>Tricky XHTML</html>-False]",
+   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[<html>obviously HTML</html-False]",
+   "bs4/tests/test_builder.py::TestDetectsXMLParsedAsHTML::test_warn_if_markup_looks_like_xml[No xml declaration-False]",
+   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_combination",
+   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_lookup_by_markup_type",
+   "bs4/tests/test_builder_registry.py::TestBuiltInRegistry::test_named_library",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_cannot_reconcile_requested_features",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_no_builder_implements_feature",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_fails_when_no_tree_builders_registered",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_gets_most_recent_builder_supporting_all_features",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_lookup_gets_most_recent_registration_when_no_feature_specified",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_register_with_features_makes_lookup_succeed",
+   "bs4/tests/test_builder_registry.py::TestRegistry::test_register_with_no_features",
+   "bs4/tests/test_dammit.py::TestEntitySubstitution::test_xml_quoting_ignoring_ampersands_when_they_are_part_of_an_entity",
+   "bs4/tests/test_dammit.py::TestNumericCharacterReference::test_bad_numeric_entities[-17]",
+   "bs4/tests/test_element.py::TestAttributeDicts::test_html_attribute_value_handling",
+   "bs4/tests/test_element.py::TestAttributeDicts::test_xml_attribute_value_handling",
+   "bs4/tests/test_element.py::TestAttributeValueWithCharsetSubstitution::test_charset_meta_attribute_value",
+   "bs4/tests/test_element.py::TestAttributeValueWithCharsetSubstitution::test_content_meta_attribute_value",
+   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_attribute_is_equivalent_to_colon_separated_string",
+   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_attributes_are_equivalent_if_prefix_and_name_identical",
+   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_name_may_be_none_or_missing",
+   "bs4/tests/test_element.py::TestNamedspacedAttribute::test_namespace_may_be_none_or_missing",
+   "bs4/tests/test_element.py::TestResultSet::test_add_resultsets_together",
+   "bs4/tests/test_element.py::TestResultSet::test_equality",
+   "bs4/tests/test_element.py::TestResultSet::test_getattr_exception",
+   "bs4/tests/test_element.py::TestResultSet::test_getitem",
+   "bs4/tests/test_element.py::TestResultSet::test_len",
+   "bs4/tests/test_element.py::TestResultSet::test_mutability",
+   "bs4/tests/test_filter.py::TestElementFilter::test_setup_with_match_function",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args0-constructor_kwargs0-result0]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args1-constructor_kwargs1-result1]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args10-constructor_kwargs10-result10]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args11-constructor_kwargs11-result11]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args2-constructor_kwargs2-result2]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args3-constructor_kwargs3-result3]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args4-constructor_kwargs4-result4]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args5-constructor_kwargs5-result5]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args6-constructor_kwargs6-result6]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args7-constructor_kwargs7-result7]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args8-constructor_kwargs8-result8]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_constructor[constructor_args9-constructor_kwargs9-result9]",
+   "bs4/tests/test_filter.py::TestMatchRule::test_empty_match_not_allowed",
+   "bs4/tests/test_filter.py::TestMatchRule::test_full_match_not_allowed",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[100-result8]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[False-result3]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[True-result2]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[_match_function-result5]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result0]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result1]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[a-result4]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[obj6-result6]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules[obj7-result7]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_different_classes[AttributeValueMatchRule-result0]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_different_classes[StringMatchRule-result1]",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test__make_match_rules_nested_list",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_class_attribute",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_default",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_string_deprecated_text_argument",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_constructor_with_overlapping_attributes",
+   "bs4/tests/test_filter.py::TestSoupStrainer::test_scalar_attrs_becomes_class_restriction",
+   "bs4/tests/test_formatter.py::TestFormatter::test_default_attributes",
+   "bs4/tests/test_formatter.py::TestFormatter::test_default_indent_value",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_deepcopy",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_doctype_filtered",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_prepare_markup_warnings[document_declared_encoding-utf8]",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_prepare_markup_warnings[exclude_encodings-value1]",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_real_xhtml_document",
+   "bs4/tests/test_html5lib.py::TestHTML5LibBuilder::test_special_string_containers",
+   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_deepcopy",
+   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_namespaced_public_doctype",
+   "bs4/tests/test_htmlparser.py::TestHTMLParserTreeBuilder::test_namespaced_system_doctype",
+   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_deepcopy",
+   "bs4/tests/test_lxml.py::TestLXMLTreeBuilder::test_entities_in_foreign_document_encoding",
+   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[1]",
+   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[<lambda>]",
+   "bs4/tests/test_soup.py::TestConstructor::test_invalid_markup_type[False]",
+   "bs4/tests/test_soup.py::TestWarnings::test_unrecognized_keyword_argument"
+  ],
+  "skipped: Skipped: html5lib-specific problems": [
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors[clusterfuzz-testcase-minimized-bs4_fuzzer-6306874195312640]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-4818336571064320]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-4999465949331456]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-5843991618256896]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6241471367348224]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[clusterfuzz-testcase-minimized-bs4_fuzzer-6600557255327744]",
+   "bs4/tests/test_fuzz.py::TestFuzz::test_html5lib_parse_errors_without_css[crash-0d306a50c8ed8bcd0785b67000fcd5dea1d33f08]"
+  ],
+  "skipped: Skipped: lxml not installed, cannot parse XML document": [
    "bs4/tests/test_soup.py::TestNewTag::test_xml_tag_inherits_self_closing_rules_from_builder"
   ],
   "smart_quotes_to, which is a listed difference": [
@@ -712,41 +593,16 @@
    "tests/test_threads.py::TestThreads::test_compile_and_purge",
    "tests/test_threads.py::TestThreads::test_select"
   ],
-  "a document from another parser, or one that was left out": [
+  "a piece of another parser's tree": [
    "tests/test_extra/test_template.py::TestTemplate::test_detached_template",
    "tests/test_extra/test_template.py::TestTemplate::test_extracted_contents",
    "tests/test_level3/test_namespace.py::TestNamespace::test_non_html_root",
    "tests/test_level4/test_dir.py::TestDir::test_non_html_root"
   ],
-  "a node moved to another document": [
-   "tests/test_extra/test_iframe.py::TestIframe::test_template_in_iframe",
-   "tests/test_extra/test_template.py::TestTemplate::test_iframe_in_template",
-   "tests/test_extra/test_template.py::TestTemplate::test_template_in_iframe",
-   "tests/test_level3/test_root.py::TestRoot::test_iframe"
-  ],
-  "a selector on a list of nodes": [
-   "tests/test_api.py::TestSoupSieve::test_filter_list",
-   "tests/test_api.py::TestSoupSieve::test_filter_list_mixed",
-   "tests/test_api.py::TestSoupSieve::test_filter_list_shares_matcher",
-   "tests/test_api.py::TestSoupSieve::test_filter_list_top_level_linear",
-   "tests/test_api.py::TestSoupSieve::test_filter_list_top_level_shares_matcher"
-  ],
   "a test of Python's memory": [
    "tests/test_api.py::TestSoupSieve::test_document_strings_not_retained",
    "tests/test_api.py::TestSoupSieve::test_long_values_not_copied",
    "tests/test_api.py::TestSoupSieve::test_lowercase_names_not_copied"
-  ],
-  "a tree after an edit that was left out": [
-   "tests/test_extra/test_iframe.py::TestIframe::test_template_in_iframe",
-   "tests/test_extra/test_template.py::TestTemplate::test_iframe_in_template",
-   "tests/test_extra/test_template.py::TestTemplate::test_template_in_iframe",
-   "tests/test_level3/test_root.py::TestRoot::test_iframe"
-  ],
-  "a tree changed by hand": [
-   "tests/test_extra/test_iframe.py::TestIframe::test_template_in_iframe",
-   "tests/test_extra/test_template.py::TestTemplate::test_iframe_in_template",
-   "tests/test_extra/test_template.py::TestTemplate::test_template_in_iframe",
-   "tests/test_level3/test_root.py::TestRoot::test_iframe"
   ],
   "a tree that html.parser can't build": [
    "tests/test_api.py::TestSoupSieve::test_keyword_limit",

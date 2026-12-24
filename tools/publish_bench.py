@@ -17,13 +17,13 @@ from bench import NAMES, SHARED, STEPS, cell, ms, shared_table, steps_table, sum
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
-# Said above the generated page's chart, where someone might quote its first row.
-CAUTION = """> [!IMPORTANT]
+# Said under the generated page's chart, where someone might quote its first row.
+CAUTION = """
+> [!IMPORTANT]
 > Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
 > the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
 > with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
 > count instead. On an ordinary page, expect the gain in the first chart.
-
 """
 
 
@@ -301,20 +301,21 @@ def main():
     real = next(r for r in data["results"] if r["page"] != MADE)
     results = f"""Every time is in milliseconds, the median of {len(real['ns']['bsoup'])} runs. Lower is better.
 
+- **Wikipedia** is its article on World War II, {size_of(real)}.
+- **The generated page** is {size_of(made)}.
 - `*` marks a different answer from Beautiful Soup's, because the library builds another tree or has other
   rules for text.
 - `-` means that the library has no call for the step, or doesn't take that selector.
 - "Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
 """
     every = ""
-    for r, name, note in [(real, "real", ""), (made, "generated", CAUTION)]:
+    for r, name, short, note in [(real, "real", "Wikipedia", ""), (made, "generated", "The generated page", CAUTION)]:
         (ROOT / f"docs/images/benchmark-{name}-steps.svg").write_text(steps_plot(r))
         (ROOT / f"docs/images/benchmark-{name}.svg").write_text(plot(r))
-        results += (f"\n### {name_of(r)}\n\n{size_of(r)}.\n\n"
-                    f"#### Against Beautiful Soup\n\n{note}"
+        results += (f"\n### {short}: bsoup and Beautiful Soup\n\n"
                     f"![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-{name}-steps.svg)\n\n"
-                    f"{folded('The same figures as a table, with Beautiful Soup on lxml too', steps_table(r))}\n"
-                    "#### Against every library\n\nOnly the steps that they share.\n\n"
+                    f"{folded('The same figures as a table, with Beautiful Soup on lxml too', steps_table(r))}{note}\n"
+                    f"### {short}: every library\n\n"
                     f"![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-{name}.svg)\n\n"
                     f"{folded('The medians as a table', shared_table(r))}")
         every += "\n" + folded(title(r), attempts_table(r))

@@ -19,16 +19,14 @@ figures as a guide to scale, not as a race.
 <!-- figures: written by tools/publish_bench.py -->
 Every time is in milliseconds, the median of 10 runs. Lower is better.
 
+- **Wikipedia** is its article on World War II, 2.1 MB and 32,698 nodes.
+- **The generated page** is 50.0 MB and 2,572,001 nodes.
 - `*` marks a different answer from Beautiful Soup's, because the library builds another tree or has other
   rules for text.
 - `-` means that the library has no call for the step, or doesn't take that selector.
 - "Largest spread" is the gap between a library's fastest and slowest run, for the step where that was widest.
 
-### Wikipedia's article on World War II
-
-2.1 MB and 32,698 nodes.
-
-#### Against Beautiful Soup
+### Wikipedia: bsoup and Beautiful Soup
 
 ![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-real-steps.svg)
 
@@ -49,9 +47,7 @@ Every time is in milliseconds, the median of 10 runs. Lower is better.
 
 </details>
 
-#### Against every library
-
-Only the steps that they share.
+### Wikipedia: every library
 
 ![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-real.svg)
 
@@ -73,17 +69,7 @@ Only the steps that they share.
 
 </details>
 
-### The generated page
-
-50.0 MB and 2,572,001 nodes.
-
-#### Against Beautiful Soup
-
-> [!IMPORTANT]
-> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
-> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
-> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
-> count instead. On an ordinary page, expect the gain in the first chart.
+### The generated page: bsoup and Beautiful Soup
 
 ![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-generated-steps.svg)
 
@@ -108,9 +94,13 @@ Only the steps that they share.
 
 </details>
 
-#### Against every library
+> [!IMPORTANT]
+> Don't quote `parse` from this page. At every closing tag, Beautiful Soup 4.15.0 looks through a list of all
+> the `<br>`, `<img>` and `<input>` tags it has met so far (`already_closed_empty_element`), so its time grows
+> with the square of the page: 2 s for 4 MB of this markup, 6 s for 8 MB and 20 s for 16 MB. bsoup keeps a
+> count instead. On an ordinary page, expect the gain in the first chart.
 
-Only the steps that they share.
+### The generated page: every library
 
 ![A panel for each step and one for memory, with each library's fastest, median and slowest. The table below has the medians.](images/benchmark-generated.svg)
 
@@ -150,7 +140,8 @@ Only the steps that they share.
 | `print` | The tree back to HTML |
 | `prettify` | The tree to indented HTML |
 
-A step that finds nothing on a page is left out of its tables.
+A step that finds nothing on a page is left out. So is one that few libraries have a call for, when every
+library is compared.
 
 ## What it doesn't show
 

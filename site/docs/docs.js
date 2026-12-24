@@ -55,6 +55,7 @@ addEventListener('DOMContentLoaded', () => {
     for (const extra of $$('.group, .page-tools, .toc-inline, .code-head, .anchor, .pager', page)) extra.remove()
     for (const code of $$('pre code', page)) code.textContent = code.textContent
     for (const a of $$('a', page)) a.setAttribute('href', a.href)
+    for (const term of $$('dfn', page)) term.replaceWith(term.textContent)
     for (const img of $$('img', page)) img.setAttribute('src', img.src)
     // Only what is on the page has lines, so it goes where nobody sees it for a moment.
     const aside = element('div')
@@ -90,6 +91,51 @@ addEventListener('DOMContentLoaded', () => {
       }
     }
   }
+
+  // What a term means, shown when it is pointed at, tapped or tabbed to. Without a script it is a title.
+  const meaning = element('p')
+  meaning.id = 'Meaning'
+  meaning.hidden = true
+  $('main').append(meaning)
+  let term
+  let leaving
+  const hush = () => {
+    meaning.hidden = true
+  }
+  // Above the word, or below it where there is no room, and never past the edge of the screen.
+  const place = () => {
+    const word = term.getClientRects()[0]
+    const { width, height } = meaning.getBoundingClientRect()
+    const edge = document.documentElement.clientWidth - width - 12
+    const over = word.top - height - 8
+    meaning.style.left = `${Math.max(12, Math.min(edge, word.left + word.width / 2 - width / 2))}px`
+    meaning.style.top = `${over > $('.bar').offsetHeight + 4 ? over : word.bottom + 8}px`
+  }
+  const explain = event => {
+    clearTimeout(leaving)
+    term = event.currentTarget
+    meaning.textContent = term.getAttribute('aria-description')
+    meaning.hidden = false
+    place()
+  }
+  // Leaves time to move onto the explanation, to select it say.
+  const leave = event => {
+    if (event.pointerType !== 'mouse') return
+    clearTimeout(leaving)
+    leaving = setTimeout(hush, 150)
+  }
+  for (const word of $$('dfn')) {
+    word.setAttribute('aria-description', word.title)
+    word.removeAttribute('title')
+    word.tabIndex = 0
+    word.onpointerenter = word.onfocus = word.onclick = explain
+    word.onpointerleave = leave
+    word.onblur = hush
+  }
+  meaning.onpointerenter = () => clearTimeout(leaving)
+  meaning.onpointerleave = leave
+  addEventListener('scroll', () => meaning.hidden || place(), { passive: true, capture: true })
+  addEventListener('keydown', event => event.key === 'Escape' && hush())
 
   // Only what has something to scroll is a tab stop.
   const scrollers = $$('article pre, article .table')

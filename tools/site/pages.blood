@@ -250,7 +250,7 @@ priv fn card(pages: Vec<Page>, at: u64, label: str, class: str, folder: str) -> 
 }
 
 /// The HTML of page `n`.
-priv fn document(frame: Frame, pages: Vec<Page>, n: u64, mut links: Links) -> str
+priv fn document(frame: Frame, pages: Vec<Page>, n: u64, mut links: Links, mut terms: Vec<Term>) -> str
     needs { std.sys.Fs }
     fails { std.sys.IoError, std.Malformed, regex.Refused, bsoup.ParseError, bsoup.EditError }
 {
@@ -281,6 +281,7 @@ priv fn document(frame: Frame, pages: Vec<Page>, n: u64, mut links: Links) -> st
     if n + 1 < pages.len() { cards.push(card(pages, n + 1, "Next", "next", folder)) }
     let article = "<p class=\"group\">${escape(pages[n].group, true)}</p>\n$title<div class=\"page-tools\" role=\"group\" aria-label=\"This page\"><button type=\"button\" class=\"copy-page js-only\" aria-label=\"Copy page\"></button><button type=\"button\" class=\"copy-markdown js-only\" data-markdown=\"$markdown\" aria-label=\"Copy for agent\"></button><a class=\"as-markdown\" href=\"$markdown\" aria-label=\"View as Markdown\"></a><button type=\"button\" class=\"share js-only\" aria-label=\"Share link\"></button>$edit</div>\n"
     if !toc.is_empty() { article.push("<details class=\"toc-inline\"><summary>On this page</summary>$toc</details>\n") }
+    mark_terms(mut s, mut terms)?
     article.push(s.to_html(s.root()))
     article.push("<nav class=\"pager\" aria-label=\"Previous and next\">$cards</nav>\n")
     let name = "${pages[n].title} | bsoup docs"
@@ -317,11 +318,12 @@ pub fn build(out: str) -> Built
     } for p in pages]
     let links = Links.new(move targets)
     let frame = Frame { template: std.sys.Fs.read_text("site/docs/page.html")?, groups: groups.clone() }
+    let terms = if std.sys.Fs.exists("docs/terms.toml")? { read_terms(std.sys.Fs.read_text("docs/terms.toml")?)? } else { [] }
     let files: Vec<(str, str)> = []
     let twins: Vec<str> = []
     let search: Vec<Entry> = []
     for n in 0..pages.len() {
-        files.push(("${pages[n].url}index.html", document(frame, pages, n, mut links)?))
+        files.push(("${pages[n].url}index.html", document(frame, pages, n, mut links, mut terms)?))
         let same = twin(pages[n].front, pages[n].text, pages[n].source, mut links)?
         files.push((pages[n].markdown.clone(), same.clone()))
         twins.push(same)
@@ -337,6 +339,9 @@ pub fn build(out: str) -> Built
         let (_, to) = bounds(c, 0)
         from = to
         let _ = links.for_html("$SITE${group(c, landing, 1)}", "site/www/index.html")?
+    }
+    for t in terms {
+        if !t.used { wrong.push("docs/terms.toml: no page uses ${t.names[0]}") }
     }
     if !wrong.is_empty() || !links.broken.is_empty() {
         // A missing page breaks every link to it, so those come first.

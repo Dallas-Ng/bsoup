@@ -1,0 +1,114 @@
+/// The words of docs/terms.toml, explained or linked where a page first uses them.
+namespace site
+
+/// A word with where to read about it, or with what it means.
+pub struct Term {
+    pub names: Vec<str>
+    pub link: str = ""
+    pub meaning: str = ""
+    /// Whether a page used it.
+    pub used: bool = false
+}
+
+pub fn read_terms(text: str) -> Vec<Term> fails { Stop, toml.Error } {
+    let out: Vec<Term> = []
+    let config = toml.parse(text)?
+    for value in config.get_array("term") ?? [] {
+        let names: Vec<str> = []
+        for name in value.get_array("names") ?? [] {
+            if name is .Str { v } { names.push(v.clone()) }
+        }
+        let term = Term { names, link: value.get_str("link") ?? "", meaning: value.get_str("meaning") ?? "" }
+        if term.names.is_empty() || term.names.contains("") { fail Stop { message: "docs/terms.toml: a term without a name" } }
+        if term.link.is_empty() == term.meaning.is_empty() {
+            fail Stop { message: "docs/terms.toml: ${term.names[0]} needs either a link or a meaning" }
+        }
+        out.push(term)
+    }
+    out
+}
+
+priv fn in_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-' || b >= 128
+}
+
+/// Where `name` first stands as a word of its own. A space in it may be a line break in `text`.
+pub fn find_word(text: str, name: str) -> Option<u64> {
+    if name.len() > text.len() { return .None }
+    for at in 0..text.len() - name.len() + 1 {
+        let same = 0u64
+        while same < name.len() {
+            let b = text.byte(at + same)
+            if b != name.byte(same) && !(b == '\n' && name.byte(same) == ' ') { break }
+            same += 1
+        }
+        if same < name.len() { continue }
+        if at > 0 && in_word(text.byte(at - 1)) { continue }
+        if at + same < text.len() && in_word(text.byte(at + same)) { continue }
+        return .Some(at)
+    }
+    .None
+}
+
+/// Whether a word here is only text, and not a part of something that has its own look or use.
+priv fn is_plain(s: bsoup.Soup, n: bsoup.Node) -> bool {
+    for p in s.parents(n) {
+        if !s.is_tag(p) { continue }
+        match s.name(p) {
+            "a" | "pre" | "code" | "dfn" | "th" | "summary" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => return false
+            _ => {}
+        }
+        if s.attr(p, "class") == .Some("label") { return false }
+    }
+    true
+}
+
+priv fn mark(mut s: bsoup.Soup, term: Term) -> bsoup.Node {
+    if term.link.is_empty() { element(mut s, "dfn", "title", term.meaning) } else { element(mut s, "a", "href", term.link) }
+}
+
+/// Marks each term where the page first uses it.
+pub fn mark_terms(mut s: bsoup.Soup, mut terms: Vec<Term>) fails { bsoup.EditError } {
+    let linked: Vec<str> = []
+    for n in s.descendants(s.root()) {
+        if s.is_tag(n) && s.attr(n, "href") is .Some(to) { linked.push(to.to_owned()) }
+    }
+    for i in 0..terms.len() {
+        if linked.contains(terms[i].link) {
+            terms[i].used = true
+            continue
+        }
+        if mark_first(mut s, terms[i])? { terms[i].used = true }
+    }
+}
+
+priv fn mark_first(mut s: bsoup.Soup, term: Term) -> bool fails { bsoup.EditError } {
+    for n in s.descendants(s.root()) {
+        if s.is_tag(n) {
+            // The name of a program is often in code. A word with a meaning would be the name of a call there.
+            if !term.link.is_empty() && s.name(n) == "code" && term.names.contains(plain(s, n)) && is_plain(s, n) {
+                let around = mark(mut s, term)
+                s.wrap(n, around)?
+                return true
+            }
+            continue
+        }
+        if !(s.kind(n) is .Text) || !is_plain(s, n) { continue }
+        let text = s.data(n).to_owned()
+        let first: Option<(u64, u64)> = .None
+        for name in term.names {
+            if find_word(text, name) is .Some(at) {
+                let sooner = if first is .Some((other, _)) { at < other } else { true }
+                if sooner { first = .Some((at, at + name.len())) }
+            }
+        }
+        let .Some((from, to)) = first else { continue }
+        let word = mark(mut s, term)
+        s.set_string(word, text[from..to])?
+        let before = s.new_string(text[0..from])
+        let after = s.new_string(text[to..text.len()])
+        s.replace_with(n, [before, word, after])?
+        return true
+    }
+    false
+}

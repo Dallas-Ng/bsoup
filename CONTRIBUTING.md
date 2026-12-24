@@ -79,6 +79,10 @@ The documentation is the Markdown in `docs/`, a few files elsewhere, and referen
 [docs/site.toml](docs/site.toml). The build stops if a page is missing there, or if a link or an anchor
 goes nowhere.
 
+To link a name such as Blood, or to explain a technical word when a reader points at it, add it to
+[docs/terms.toml](docs/terms.toml). The build marks the first use on each page, and the Markdown stays as
+it is.
+
 The `site` workflow publishes the site to GitHub Pages when a change to it or to the library is merged
 into `main`. You can also run it yourself.
 

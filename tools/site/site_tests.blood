@@ -141,3 +141,16 @@ test "a preview answers with the files of its folder and no others" {
 test "a previewed page gets the script that reloads it" {
     assert site.preview.reloading("<head></head><p>x", "1") == "<head><script src=\"/_reload.js?1\"></script>\n</head><p>x"
 }
+
+test "a page's first use of a term is linked or explained" {
+    let terms = read_terms("[[term]]\nnames = [\"Beautiful Soup\"]\nlink = \"https://soup.example/\"\n[[term]]\nnames = [\"void tags\", \"void tag\"]\nmeaning = \"Such as <br>.\"\n[[term]]\nnames = [\"html.parser\"]\nlink = \"/parser\"\n[[term]]\nnames = [\"gone\"]\nmeaning = \"No.\"")?
+    let s = bsoup.Soup.parse("<h2>void tag</h2><p>Beautiful\nSoups, Beautiful\nSoup's void tag. Beautiful Soup, void tags <code>x html.parser</code> <code>html.parser</code></p>")?
+    mark_terms(mut s, mut terms)?
+    assert s.to_html(s.root()) == "<h2>void tag</h2><p>Beautiful\nSoups, <a href=\"https://soup.example/\">Beautiful\nSoup</a>'s <dfn title=\"Such as &lt;br&gt;.\">void tag</dfn>. Beautiful Soup, void tags <code>x html.parser</code> <a href=\"/parser\"><code>html.parser</code></a></p>"
+    assert [t.used for t in terms] == [true, true, true, false]
+
+    // A page that links there already isn't linked twice.
+    let again = bsoup.Soup.parse("<p>Beautiful Soup <a href=\"https://soup.example/\">here</a></p>")?
+    mark_terms(mut again, mut terms)?
+    assert again.query("a")?.len() == 1
+}

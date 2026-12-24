@@ -1,0 +1,108 @@
+# Words that the documentation site explains or links, the first time each page uses one. tools/site
+# reads this. The Markdown stays as it is.
+#
+# A term has its spellings in `names`, exactly as the pages write them, and one of:
+#   link      where to read about it. Left out on a page that links there already
+#   meaning   what it means, in a sentence or two, shown when you point at the word
+#
+# Code blocks, headings and links are never marked. The build stops if no page uses a term.
+
+[[term]]
+names = ["Blood"]
+link = "https://blood-lang.org/"
+
+[[term]]
+names = ["Beautiful Soup"]
+link = "https://www.crummy.com/software/BeautifulSoup/"
+
+[[term]]
+names = ["Soup Sieve"]
+link = "https://github.com/facelessuser/soupsieve"
+
+[[term]]
+names = ["html.parser"]
+link = "https://docs.python.org/3/library/html.parser.html"
+
+[[term]]
+names = ["lxml"]
+link = "https://lxml.de/"
+
+[[term]]
+names = ["html5lib"]
+link = "https://github.com/html5lib/html5lib-python"
+
+[[term]]
+names = ["curl"]
+link = "https://curl.se/"
+
+[[term]]
+names = ["robots.txt"]
+link = "https://www.robotstxt.org/"
+
+[[term]]
+names = ["capabilities", "capability"]
+meaning = "A permission that a Blood package has to declare, such as to use the network or read files. The compiler refuses code that goes beyond it."
+
+[[term]]
+names = ["small handle"]
+meaning = "A small value that stands for a node. The node itself stays in the Soup."
+
+[[term]]
+names = ["views"]
+meaning = "Text read in place, without copying it. A view lasts until you edit the document."
+
+[[term]]
+names = ["void tags", "void tag"]
+meaning = "A tag that never holds anything and has no closing tag, such as <br> or <img>."
+
+[[term]]
+names = ["entities", "Entities", "entity"]
+meaning = "A character written as a code, such as &amp; for & and &eacute; for é."
+
+[[term]]
+names = ["CDATA section"]
+meaning = "Text between <![CDATA[ and ]]>, which isn't read as markup. It comes from XML."
+
+[[term]]
+names = ["byte order mark"]
+meaning = "A few bytes at the start of a file that say which Unicode encoding it is in."
+
+[[term]]
+names = ["Windows-1252"]
+meaning = "An older encoding for Western European languages, with one byte for each character."
+
+[[term]]
+names = ["Shift JIS"]
+meaning = "An older encoding for Japanese, with one or two bytes for each character."
+
+[[term]]
+names = ["combinators", "combinator"]
+meaning = "What joins two parts of a selector and says how they relate: a space, >, + or ~."
+
+[[term]]
+names = ["pseudo-classes", "pseudo-class"]
+meaning = "A part of a selector that starts with a colon, such as :first-child, and asks about a tag's place or state."
+
+[[term]]
+names = ["Pseudo-elements"]
+meaning = "A part of a selector that starts with two colons and stands for something a browser draws, not for a tag."
+
+[[term]]
+names = ["descendant", "descendants"]
+meaning = "A node anywhere inside another, however deep."
+
+[[term]]
+names = ["siblings"]
+meaning = "Nodes with the same parent."
+
+[[term]]
+names = ["namespaces"]
+meaning = "Names for sets of tags, which tell HTML's tags from SVG's, for example."
+
+[[term]]
+names = ["sanitiser"]
+meaning = "A tool that takes what is dangerous out of a stranger's HTML, so that it is safe to show."
+
+[[term]]
+names = ["TLS"]
+meaning = "The encryption behind https."

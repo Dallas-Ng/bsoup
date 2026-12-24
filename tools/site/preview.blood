@@ -7,7 +7,7 @@ priv const LISTENER: u64 = 0xffff_ffff
 priv const LONGEST: u64 = 65536
 
 /// How many files the site is built from, and when the last one changed.
-@derive(Eq)
+@derive(Copy, Eq)
 priv struct Sources { priv files: u64, priv latest: i64 }
 
 /// The answer to a request.
@@ -24,7 +24,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, 
     let port: u64 = try {
         if args.is_empty() { 8000 } else { std.num.parse_u64(args[0])? }
     } catch {
-        _ => 0
+        std.Malformed { .. } => 0
+        std.Overflow {} => 0
     }
     if args.len() > 1 || port == 0 || port > 65535 { return site.complain("usage: blood run site.preview.main -- [PORT]") }
     try {
@@ -56,7 +57,7 @@ priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, st
         let _ = std.sys.Poll.wait(mut poll, mut ready, .None)?
         for i in 0..ready.len() {
             if ready[i].token.raw == LISTENER {
-                accept(mut poll, listener, mut asked)
+                let _ = accept(mut poll, listener, mut asked)
                 continue
             }
             let client = ready[i].token.raw.to_i32()
@@ -71,7 +72,7 @@ priv fn serve(port: u16) -> () needs { std.sys.Fs, std.sys.Net, std.sys.Poll, st
                 let path = target(std.bytes.to_str(request.view_of()) ?? "")
                 // Only a page is worth the wait: what it loads was built with it.
                 if std.text.ends_with(path, "/") || std.text.ends_with(path, ".md") { refresh(mut built, mut problem)? }
-                send(client, if problem.is_empty() { answer(site.OUT, path)? } else { broken(problem) })
+                let _ = send(client, if problem.is_empty() { answer(site.OUT, path)? } else { broken(problem) })
             }
             std.sys.Poll.deregister(mut poll, client) ?? ()
             std.sys.Net.close_quiet(std.os.from_raw(client))
@@ -107,23 +108,25 @@ priv fn look(folder: str, mut found: Sources) -> () needs { std.sys.Fs } fails {
     }
 }
 
-priv fn accept(mut poll: std.sys.Poller, listener: i32, mut asked: std.Map<i32, std.bytes.Bytes>) needs { std.sys.Net, std.sys.Poll } {
+/// Takes a connection in. False when the visitor left already.
+priv fn accept(mut poll: std.sys.Poller, listener: i32, mut asked: std.Map<i32, std.bytes.Bytes>) -> bool needs { std.sys.Net, std.sys.Poll } {
     let from = std.os.from_raw(listener)
-    try {
+    let taken = try {
         let client = std.os.into_raw(std.sys.Net.accept(from)?)
         asked.insert(client, std.bytes.Bytes.with_capacity(4096))
         std.sys.Poll.register(mut poll, client, std.sys.Token { raw: client.to_u64() }, std.sys.Interest.of(.Readable))?
+        true
     } catch {
-        // The visitor left already.
-        _ => ()
+        std.sys.IoError { .. } => false
     }
     let _ = std.os.into_raw(move from)
+    taken
 }
 
 /// Reads what has come. False when nothing more will.
 priv fn receive(client: i32, mut into: std.bytes.Bytes) -> bool needs { std.sys.Net } {
     let from = std.os.from_raw(client)
-    let more = try { std.sys.Net.recv_upto(from, mut into, 4096)? > 0 } catch { _ => false }
+    let more = try { std.sys.Net.recv_upto(from, mut into, 4096)? > 0 } catch { std.sys.IoError { .. } => false }
     let _ = std.os.into_raw(move from)
     more
 }
@@ -133,18 +136,20 @@ priv fn has_ended(request: std.bytes.Bytes) -> bool {
     bytes.len >= 4 && bytes[bytes.len - 4] == '\r' && bytes[bytes.len - 3] == '\n' && bytes[bytes.len - 2] == '\r' && bytes[bytes.len - 1] == '\n'
 }
 
-priv fn send(client: i32, a: Answer) needs { std.sys.Net } {
+/// False when the visitor left already.
+priv fn send(client: i32, a: Answer) -> bool needs { std.sys.Net } {
     let to = std.os.from_raw(client)
     let go = if a.location.is_empty() { "" } else { "Location: ${a.location}\r\n" }
     let head = "HTTP/1.1 ${a.status}\r\nContent-Type: ${a.kind}\r\nContent-Length: ${a.body.len()}\r\n${go}Cache-Control: no-store\r\nConnection: close\r\n\r\n"
-    try {
+    let sent = try {
         std.sys.Net.send(to, head)?
         std.sys.Net.send(to, a.body)?
+        true
     } catch {
-        // The visitor left already.
-        _ => ()
+        std.sys.IoError { .. } => false
     }
     let _ = std.os.into_raw(move to)
+    sent
 }
 
 /// The path a request asks for, without its query. Empty if it isn't a GET.

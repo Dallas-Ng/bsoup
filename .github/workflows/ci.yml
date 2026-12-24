@@ -3,7 +3,7 @@ name: ci
 # A merge doesn't run it again: the pull request did, and a release does.
 on:
   pull_request:
-    # "edited" is for the title.
+    # "edited" is for the title and the description.
     types: [opened, reopened, synchronize, edited]
   # Once a week, more documents than usual, and new ones.
   schedule:
@@ -39,6 +39,33 @@ jobs:
             exit 1
           fi
           echo "ok: the title follows Conventional Commits"
+  # A feature, a fix or a breaking change says so in the changelog. See CONTRIBUTING.md.
+  note:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The pull request merged into main, and what it is merged into.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          needs='^((feat|fix)(\([^)]*\))?|[a-z]+(\([^)]*\))?!):'
+          none=$'(^|\n)Changelog: none[ \t\r]*(\n|$)'
+          if [[ ! $TITLE =~ $needs ]]; then
+            echo "ok: this kind of change needs no note"
+          elif [[ $BODY =~ $none ]]; then
+            echo "ok: the description says that it needs no note"
+          elif git diff HEAD^1 HEAD -- changelog/unreleased.md | grep -qE '^\+[^+#[:space:]]'; then
+            echo "ok: changelog/unreleased.md has a note"
+          else
+            echo '::error::Add a line to changelog/unreleased.md. If no user would notice the change, write "Changelog: none" on a line of its own in the description. See CONTRIBUTING.md.'
+            exit 1
+          fi
   check:
     name: ${{ matrix.name }}
     strategy:
@@ -96,13 +123,13 @@ jobs:
       - run: ${{ matrix.run }}
         env:
           CASES: ${{ github.event_name == 'schedule' && !inputs.blood && format('--cases 1000000 --seed {0}', github.run_number) || '' }}
-  # The one check that main requires. Only a pull request has a title to check.
+  # The one check that main requires. Only a pull request has a title and a note to check.
   passed:
-    needs: [title, check]
+    needs: [title, note, check]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - run: |
-          echo "title: ${{ needs.title.result }}, check: ${{ needs.check.result }}"
-          [[ "${{ needs.title.result }}" =~ ^(success|skipped)$ && "${{ needs.check.result }}" == success ]]
+          echo "title: ${{ needs.title.result }}, note: ${{ needs.note.result }}, check: ${{ needs.check.result }}"
+          [[ "${{ needs.title.result }}" =~ ^(success|skipped)$ && "${{ needs.note.result }}" =~ ^(success|skipped)$ && "${{ needs.check.result }}" == success ]]

@@ -69,6 +69,9 @@ same pull request. Put it under one of these headings, in this order, and add th
 | `## Changed` | What works differently, or faster |
 | `## Fixed` | Wrong answers and crashes |
 
+The `note` check asks for a line when the title starts with `feat` or `fix`, or has a `!`. If no user would
+notice the change, write `Changelog: none` on a line of its own in the description of the pull request.
+
 Write links in full, since the text is also shown on GitHub's releases page. Leave
 [CHANGELOG.md](CHANGELOG.md) alone: it lists the versions, and [a release](#release) adds to it.
 

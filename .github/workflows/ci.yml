@@ -49,6 +49,8 @@ jobs:
                 README.md | THIRD-PARTY-NOTICES.md | site/www/* | skills/*) docs=true ;;
                 docs/getting-started.md | docs/guide.md | docs/fetching.md) docs=true ;;
                 tools/check_docs.py | tools/build_site.py | tools/release.py) docs=true ;;
+                # tools/upstream.py checks the tables in it.
+                docs/testing.md) library=true ;;
                 # Nothing here reads these.
                 docs/* | tools/bench/results.json | tools/bench/others/* | LICENSE) ;;
                 .github/pull_request_template.md) ;;

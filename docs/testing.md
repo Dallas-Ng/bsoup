@@ -126,7 +126,7 @@ guides, the skill and the landing page. It also checks each repair that the land
 
 A pull request, or a push to `main`, runs only the checks that its files can affect. A change to a guide
 or the landing page skips the library's tests, and a change to nothing but text that no check reads, such
-as this page, skips them all. The `changes` job in `ci.yml` has the list.
+as [the benchmarks](benchmarks.md), skips them all. The `changes` job in `ci.yml` has the list.
 
 ## What this can't show
 

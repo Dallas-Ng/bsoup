@@ -22,6 +22,7 @@ each kind of change. They are the same for people and for agents.
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
 | `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
+| `well_formed.py` | Says for the first two whether XML is well-formed, by asking lxml |
 | `blood_versions.py` | Writes [which versions of Blood work](docs/blood-versions.md). The `blood` workflow runs it |
 | `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 

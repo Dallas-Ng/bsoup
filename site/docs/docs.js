@@ -26,7 +26,12 @@ addEventListener('DOMContentLoaded', () => {
       button.setAttribute('aria-label', button.label)
       button.classList.remove('told', 'done')
       said.textContent = ''
-    }, 2000)
+      // The pointer is still on the button, but its name has nothing more to say until it comes back.
+      if (button.matches(':hover, :focus-visible')) {
+        button.classList.add('quiet')
+        for (const left of ['pointerleave', 'blur']) button.addEventListener(left, () => button.classList.remove('quiet'), { once: true })
+      }
+    }, word === 'Copied' ? 1000 : 2000)
   }
   const copies = (selector, copy) => {
     for (const button of $$(selector)) {
@@ -107,11 +112,16 @@ addEventListener('DOMContentLoaded', () => {
   // Above the word, or below it where there is no room, and never past the edge of the screen.
   const place = () => {
     const word = term.getClientRects()[0]
-    const { width, height } = meaning.getBoundingClientRect()
+    // Its size at rest: it is still growing when this first runs.
+    const { offsetWidth: width, offsetHeight: height } = meaning
     const edge = document.documentElement.clientWidth - width - 12
     const over = word.top - height - 8
-    meaning.style.left = `${Math.max(12, Math.min(edge, word.left + word.width / 2 - width / 2))}px`
-    meaning.style.top = `${over > $('.bar').offsetHeight + 4 ? over : word.bottom + 8}px`
+    const above = over > $('.bar').offsetHeight + 4
+    const middle = word.left + word.width / 2
+    const left = Math.max(12, Math.min(edge, middle - width / 2))
+    meaning.style.left = `${left}px`
+    meaning.style.top = `${above ? over : word.bottom + 8}px`
+    meaning.style.transformOrigin = `${middle - left}px ${above ? height + 8 : -8}px`
   }
   const explain = event => {
     clearTimeout(leaving)
@@ -138,6 +148,33 @@ addEventListener('DOMContentLoaded', () => {
   meaning.onpointerleave = leave
   addEventListener('scroll', () => meaning.hidden || place(), { passive: true, capture: true })
   addEventListener('keydown', event => event.key === 'Escape' && hush())
+
+  // Once one tooltip has shown, the next shows at once, until the pointer has been off them all for a moment.
+  const warm = document.documentElement.classList
+  let entered, cooling
+  for (const named of $$('.page-tools > *, .code-tools button, .open-contents, dfn')) {
+    named.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse') return
+      clearTimeout(cooling)
+      entered = event.timeStamp
+    })
+    named.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'mouse') return
+      if (event.timeStamp - entered > 150) warm.add('warm')
+      clearTimeout(cooling)
+      cooling = setTimeout(() => warm.remove('warm'), 400)
+    })
+  }
+
+  // A pressed fold keeps the focus, and any key, even one for a screenshot, would then draw its ring. Only a key
+  // that could be meant for the page brings the ring back.
+  for (const heading of $$('article summary')) {
+    heading.addEventListener('pointerdown', () => heading.classList.add('pressed'))
+    heading.addEventListener('blur', () => heading.classList.remove('pressed'))
+    heading.addEventListener('keydown', event => {
+      if (!event.metaKey && !event.ctrlKey && !/^(Shift|Alt|Control|Meta)$/.test(event.key)) heading.classList.remove('pressed')
+    })
+  }
 
   // Only what has something to scroll is a tab stop.
   const scrollers = $$('article pre, article .table')

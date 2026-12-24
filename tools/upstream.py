@@ -61,16 +61,22 @@ GROUPS = {
 GROUP_OF = {why: group for group, reasons in GROUPS.items() for why in reasons}
 
 
+def download(url, digest, to):
+    """Gets a file, unless it is there. Nothing in it runs or is kept before it matches `digest`."""
+    data = to.read_bytes() if to.exists() else subprocess.run(["curl", "-fsSL", "--retry", "5", "--max-time", "120", url], capture_output=True, check=True).stdout
+    if hashlib.sha256(data).hexdigest() != digest:
+        sys.exit(f"{to if to.exists() else url} isn't what was expected")
+    to.write_bytes(data)
+    return to
+
+
 def fetch(suite):
     """The folder with a project's source, from PyPI, checked against the hash above."""
     name, version, digest, _ = SOURCES[suite]
     folder = ROOT / "build" / "upstream"
-    archive = folder / f"{name}-{version}.tar.gz"
+    file = f"{name}-{version}.tar.gz"
     folder.mkdir(parents=True, exist_ok=True)
-    if not archive.exists():
-        subprocess.run([sys.executable, "-m", "pip", "download", "--quiet", "--no-deps", "--no-binary", ":all:", "--dest", folder, f"{name}=={version}"], check=True)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
-        sys.exit(f"{archive} isn't the {name} {version} that was expected")
+    archive = download(f"https://files.pythonhosted.org/packages/source/{name[0]}/{name}/{file}", digest, folder / file)
     # Again each time, so that nobody's change to a test counts.
     with tarfile.open(archive) as t:
         t.extractall(folder, filter="data")
@@ -136,6 +142,8 @@ def main():
     ap.add_argument("-k", dest="only")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
+    if a.update and a.only:
+        ap.error("--update needs every test, so it doesn't go with -k")
     binary = build("conformance")
     suites = [a.suite] if a.suite else list(SOURCES)
     jobs = []

@@ -540,14 +540,20 @@ priv fn is_list(a: AttrCell) -> bool { a.form == LIST || a.form == ODD_LIST }
 /// Whether the list `a` has `item`.
 priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
     if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.contains(item) }
-    let b: [u8] = text_at(s, a.text)
+    let pool: [u8] = s.pool
+    let (from, end) = bounds(a.text)
+    let b = pool[from..end]
     let want: [u8] = item
-    if want.len() == 0 || want.len() > b.len() { return false }
+    if want.len() == 0 { return false }
     let i: u64 = 0
-    // Most items are short, so this is quicker than a search for each space.
     while i + want.len() <= b.len() {
         let to = i + want.len()
-        if b[i] == want[0] && (to == b.len() || b[to] == ' ') && b[i..to] == want { return std.bytes.find_byte(want, 0, want.len(), ' ') == want.len() }
+        if to == b.len() || b[to] == ' ' {
+            // Most items are short, so going byte by byte is quicker than calls that compare and search.
+            let same: u64 = 0
+            while same < want.len() && b[i + same] == want[same] && want[same] != ' ' { same += 1 }
+            if same == want.len() { return true }
+        }
         while i < b.len() && b[i] != ' ' { i += 1 }
         i += 1
     }

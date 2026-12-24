@@ -22,8 +22,8 @@ pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> V
                 return out
             }
         }
-        if tags_inside(s, n.at, if named { known.names[0] } else { NO_NAME }) is .Some(found) {
-            let w = found
+        let w = TagWalk {}
+        if start_walk(mut w, s, n.at, if named { known.names[0] } else { NO_NAME }, limit == 1) {
             if limit != 0 || is_short(w) {
                 loop {
                     let i = next_named(mut w, s)
@@ -35,13 +35,16 @@ pub fn Soup.find_along(s: Soup, n: Node, axis: Axis, f: Filter, limit: u64) -> V
                 }
                 return out
             }
-            if named && only_name { out.reserve(w.to - w.at) }
+            if named && only_name && !w.by_node && w.gone == s.gone.len() {
+                return [Node { at: i } for i in s.tags[w.name.to_u64()].tags.view_of()[w.at..w.to]]
+            }
             let block: Vec<u32> = []
             let spots: Vec<u64> = []
             while next_block(mut w, s, mut block) {
                 if !named { keep_where(mut block) { _, i => name_matches(f, s, i, known) } }
                 for k in 0..std.num.min(f.attrs.len(), 4) {
                     find_attrs(s, block, known.attrs[k], mut spots)
+                    fetch_values(s, spots)
                     keep_where(mut block) { b, _ => attr_matches(f.attrs[k].rules, s, spots[b]) }
                 }
                 if f.attrs.len() > 4 || !f.strings.is_empty() { keep_where(mut block) { _, i => rest_matches(f, s, i, known) } }
@@ -126,13 +129,15 @@ priv fn odd_name_matches(f: Filter, s: Soup, at: u32) -> bool {
 /// is `NO_NAME`.
 @derive(Copy)
 priv struct TagWalk {
-    name: u32
+    name: u32 = NO_NAME
     // From where to where in `TagInfo.tags`, or if `by_node`, from which node to which.
-    at: u64
-    to: u64
-    by_node: bool
+    at: u64 = 0
+    to: u64 = 0
+    by_node: bool = true
     // The next of `Soup.gone` to skip.
-    gone: u64
+    gone: u64 = 0
+    // The end of what to walk by `TagInfo.tags` once a walk by node is over, or 0.
+    rest: u32 = 0
 }
 
 /// Up to how many nodes are quicker to look at than to find the place of in a long list.
@@ -142,22 +147,36 @@ priv const FEW_NODES: u32 = 32
 @inline
 priv fn is_short(w: TagWalk) -> bool { w.to - w.at <= FEW_NODES.to_u64() }
 
-/// The tags called `name` inside `top`. `None` when the tree has changed too much to go by number.
-priv fn tags_inside(s: Soup, top: u32, name: u32) -> Option<TagWalk> {
-    if top >= s.sorted { return .None }
-    let gone: u64 = 0
+/// Starts a walk over the tags called `name` inside `top`. False when the tree has changed too much to
+/// go by number. `one` is whether the first that passes some test will do: it is often close, so the
+/// walk starts by node.
+priv fn start_walk(mut w: TagWalk, s: Soup, top: u32, name: u32, one: bool) -> bool {
+    if top >= s.sorted { return false }
     if !s.gone.is_empty() {
-        gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
-        if gone < s.gone.len() && s.gone[gone].0 <= top { return .None }
+        w.gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
+        if w.gone < s.gone.len() && s.gone[w.gone].0 <= top { return false }
     }
     let end = next_after(s, top, NIL)
     if end == NIL { end = s.sorted }
-    if name == NO_NAME || end - top <= FEW_NODES {
-        return .Some(TagWalk { name, at: top.to_u64() + 1, to: end.to_u64(), by_node: true, gone })
+    w.name = name
+    w.at = top.to_u64() + 1
+    w.to = end.to_u64()
+    if name == NO_NAME || end - top <= FEW_NODES { return true }
+    if one {
+        w.to = (top + FEW_NODES).to_u64()
+        w.rest = end
+    } else {
+        walk_list(mut w, s, end)
     }
-    let k = name.to_u64()
+    true
+}
+
+/// Goes on by `TagInfo.tags`, from the node at `w.at` up to `end`.
+priv fn walk_list(mut w: TagWalk, s: Soup, end: u32) {
+    let k = w.name.to_u64()
+    let from = w.at.to_u32()
     let count = s.tags[k].tags.len()
-    let at = if top == 0 { 0 } else { first_from(count, top + 1) { i => s.tags[k].tags[i] } }
+    let at = if from == 1 { 0 } else { first_from(count, from) { i => s.tags[k].tags[i] } }
     let to = count
     if end != s.sorted {
         // The end is usually near.
@@ -165,7 +184,10 @@ priv fn tags_inside(s: Soup, top: u32, name: u32) -> Option<TagWalk> {
         while at + far < count && s.tags[k].tags[at + far] < end { far *= 2 }
         to = at + first_from(std.num.min(far, count - at), end) { i => s.tags[k].tags[at + i] }
     }
-    .Some(TagWalk { name, at, to, by_node: false, gone })
+    w.by_node = false
+    w.at = at
+    w.to = to
+    w.rest = 0
 }
 
 /// The first of `len` rising numbers that is at least `least`, or `len`.
@@ -181,20 +203,39 @@ priv fn first_from(len: u64, least: u32, number: u64 -> u32) -> u64 {
 }
 
 /// The next tag, or `NIL`.
-@inline
+@inline(always)
 priv fn next_named(mut w: TagWalk, s: Soup) -> u32 {
-    while w.at < w.to {
-        let i = if w.by_node { w.at.to_u32() } else { s.tags[w.name.to_u64()].tags[w.at] }
-        w.at += 1
-        while w.gone < s.gone.len() && s.gone[w.gone].1 <= i { w.gone += 1 }
-        if w.gone < s.gone.len() && i >= s.gone[w.gone].0 {
-            // Nothing up to the end of the hole will do either.
-            if w.by_node { w.at = s.gone[w.gone].1.to_u64() }
-            continue
+    if w.by_node && w.gone == s.gone.len() {
+        while w.at < w.to {
+            let i = w.at
+            w.at += 1
+            if if w.name == NO_NAME { s.cells[i].kind is .Tag } else { s.cells[i].name == w.name } { return i.to_u32() }
         }
-        if !w.by_node || (if w.name == NO_NAME { s.cells[i].kind is .Tag } else { s.cells[i].name == w.name }) { return i }
+        if w.rest == 0 { return NIL }
     }
-    NIL
+    next_of_any(mut w, s)
+}
+
+/// `next_named`, for any kind of walk.
+priv fn next_of_any(mut w: TagWalk, s: Soup) -> u32 {
+    loop {
+        while w.at < w.to {
+            let i = if w.by_node { w.at.to_u32() } else { s.tags[w.name.to_u64()].tags[w.at] }
+            w.at += 1
+            while w.gone < s.gone.len() && s.gone[w.gone].1 <= i { w.gone += 1 }
+            if w.gone < s.gone.len() && i >= s.gone[w.gone].0 {
+                // Nothing up to the end of the hole will do either.
+                if w.by_node { w.at = s.gone[w.gone].1.to_u64() }
+                continue
+            }
+            if !w.by_node || (if w.name == NO_NAME { s.cells[i].kind is .Tag } else { s.cells[i].name == w.name }) { return i }
+        }
+        if w.rest == 0 { return NIL }
+        // A hole may have reached further than the walk was to go.
+        let end = w.rest
+        walk_list(mut w, s, end)
+        continue
+    }
 }
 
 /// How many tags are tested together. On a big page most are not in the cache, and the processor
@@ -204,8 +245,13 @@ priv const BLOCK_OF_TAGS: u64 = 256
 
 /// Puts the next tags of a walk in `block`, and returns whether there were any.
 priv fn next_block(mut w: TagWalk, s: Soup, mut block: Vec<u32>) -> bool {
-    block.reserve(BLOCK_OF_TAGS - block.len())
-    while block.len() < BLOCK_OF_TAGS { block.push(0) }
+    if w.gone == s.gone.len() && !w.by_node {
+        let to = std.num.min(w.at + BLOCK_OF_TAGS, w.to)
+        block = s.tags[w.name.to_u64()].tags.view_of()[w.at..to].to_vec()
+        w.at = to
+        return !block.is_empty()
+    }
+    block = Vec.filled(BLOCK_OF_TAGS, 0u32)
     let n: u64 = 0
     if w.gone < s.gone.len() {
         while n < BLOCK_OF_TAGS {
@@ -214,7 +260,7 @@ priv fn next_block(mut w: TagWalk, s: Soup, mut block: Vec<u32>) -> bool {
             block[n] = i
             n += 1
         }
-    } else if w.by_node {
+    } else {
         // Without a branch on each node, which nothing could predict.
         while n < BLOCK_OF_TAGS && w.at < w.to {
             let i = w.at.to_u32()
@@ -222,11 +268,6 @@ priv fn next_block(mut w: TagWalk, s: Soup, mut block: Vec<u32>) -> bool {
             n += if s.cells[i].kind is .Tag && (w.name == NO_NAME || s.cells[i].name == w.name) { 1 } else { 0 }
             w.at += 1
         }
-    } else {
-        let tags = s.tags[w.name.to_u64()].tags.view_of()
-        n = std.num.min(BLOCK_OF_TAGS, w.to - w.at)
-        for k in 0..n { block[k] = tags[w.at + k] }
-        w.at += n
     }
     block.truncate(n)
     n > 0
@@ -236,7 +277,37 @@ priv fn next_block(mut w: TagWalk, s: Soup, mut block: Vec<u32>) -> bool {
 /// `NOWHERE`.
 priv fn find_attrs(s: Soup, block: Vec<u32>, id: u32, mut spots: Vec<u64>) {
     spots.truncate(0)
+    if is_big(s) {
+        fetch(block.len()) { k =>
+            let at = s.cells[block[k]].at.to_u64()
+            if at < s.attrs.len() { s.attrs[at].name } else { 0 }
+        }
+    }
     for i in block { spots.push(attr_numbered(s, i, id)) }
+}
+
+/// Fetches each value at `spots`, for a test that is about to read them.
+priv fn fetch_values(s: Soup, spots: Vec<u64>) {
+    if !is_big(s) { return }
+    let pool: [u8] = s.pool
+    fetch(spots.len()) { k =>
+        let (from, to) = bounds(if spots[k] == NOWHERE { Span {} } else { s.attrs[spots[k]].text })
+        // Slicing a `str` reads the byte at each end.
+        if to < pool.len() { (pool[from] | pool[to]).to_u32() } else { 0 }
+    }
+}
+
+/// Whether a page is too big for the processor's cache, so that `fetch` helps.
+@inline
+priv fn is_big(s: Soup) -> bool { s.cells.len() > 65536 }
+
+/// Reads something for each of a block of tags and does nothing with it. The processor waits for many
+/// reads at once in a loop that only reads, but for few in one that also has to decide something.
+@inline
+priv fn fetch(len: u64, read: u64 -> u32) {
+    let seen: u32 = 0
+    for k in 0..len { seen |= read(k) }
+    let _ = seen.black_box()
 }
 
 /// Leaves only the tags that `keep` accepts, given the place of each in `block` and its number.

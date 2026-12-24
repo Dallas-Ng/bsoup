@@ -58,7 +58,7 @@ priv const FEW_NAMES: u64 = 16
 priv const NO_PLACE: u16 = 0xffff
 
 priv fn new_names() -> NameTable {
-    NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(256, NO_PLACE) }
+    NameTable { texts: Vec.with_capacity(FEW_NAMES), places: std.BTreeMap.new(), recent: Vec.filled(512, NO_PLACE) }
 }
 
 /// The number for `name`, or `NIL` if the document has never used it.
@@ -202,12 +202,12 @@ priv fn name_word(word: u64, ends: u64) -> u64 {
     word | 0u64.wrapping_sub(first >> 7)
 }
 
-/// Tells the common names apart, which is all it has to do.
+/// Tells the common names apart, which is all it has to do. A search for good multipliers found these.
 @inline
 priv fn quick_hash(name: str) -> u64 {
     let b: [u8] = name
     if b.len() == 0 { return 0 }
-    (b[0].to_u64() * 5 + b[b.len() - 1].to_u64() * 3 + b[b.len() / 2].to_u64() * 7 + b.len()) & 255
+    (b[0].to_u64() * 58 + b[b.len() - 1].to_u64() * 151 + b[b.len() / 2].to_u64() * 178 + b.len() * 9) & 511
 }
 
 /// Whether tags of this name are void elements, which print as `<br/>` when they are empty.

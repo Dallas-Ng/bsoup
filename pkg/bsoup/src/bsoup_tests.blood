@@ -1024,8 +1024,48 @@ priv fn answers(s: Soup, top: Node) -> str fails { SelectorError } {
     if !s.is_tag(top) { return out }
     for name in ["p", "b", "i"] { out.push("|${s.find_all_tags(top, name)}") }
     out.push("|${s.find_all(top, Filter.any().with_class("a"))}|${s.find(top, Filter.tag("b"))}")
-    for css in ["p b", "p > i", "p.a, b", "i:nth-child(2)", "p:has(b)"] { out.push("|${s.select(top, css)?}") }
+    for css in ["p b", "p > i", "p.a, b", "i:nth-child(2)", "p:has(b)"] {
+        let all = s.select(top, css)?
+        assert s.select_one(top, css)? == all.get_cloned(0)
+        out.push("|$all")
+    }
+    for name in ["p", "b", "i"] { assert s.find_tag(top, name) == s.find_all_tags(top, name).get_cloned(0) }
     out
+}
+
+test "the first match is found wherever it is, past nodes that were taken out" {
+    // The walk goes from node to node at first, and then by the list of tags with that name.
+    for last in 1..90u64 {
+        let page = "<div>"
+        for i in 0..100u64 { page.push(if i == last { "<b>x</b>" } else { "<i></i>" }) }
+        let s = Soup.parse("$page</div><b>y</b>")?
+        let top = got(s.find_tag(s.root(), "div"))?
+        let inside = s.children(top)
+        let want = s.find_tag(top, "b")
+        assert want == .Some(inside[last]) && s.select_one(top, "div > b")? == want
+        // In order, or the page stops being sorted. One hole goes from before where the walk changes to
+        // after it when `last` is far enough.
+        for i in 0..last {
+            if i % 20 == 0 || i >= 25 && i < last / 2 + 10 { s.extract(inside[i]) }
+        }
+        assert s.sorted > 0 && s.find_tag(top, "b") == want && s.select_one(top, "div > b")? == want
+        s.extract(inside[last])
+        assert s.find_tag(top, "b") == .None && s.select_one(top, "div > b")? == .None
+    }
+}
+
+test "a selector may have more parts than a matcher has room for" {
+    let page = ""
+    let any = ""
+    for i in 0..40u64 {
+        page.push("<ul class=k$i><x$i><li id=n$i></li></x$i></ul>")
+        any.push(if i == 0 { "ul.k0 > x0 li" } else { ", ul.k$i > x$i li" })
+    }
+    let s = Soup.parse("<div>$page</div>")?
+    assert s.select(s.root(), any)?.len() == 40
+    for list in s.find_all_tags(s.root(), "ul") {
+        assert s.select(list, any)?.len() == 1 && s.select_one(list, any)? == s.find_tag(list, "li")
+    }
 }
 
 test "putting a tree in and taking it out doesn't walk it each time" {

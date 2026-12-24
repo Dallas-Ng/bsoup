@@ -66,7 +66,7 @@ python3 -m http.server -d build/site
 
 The page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it needs `wasm-ld`:
 `brew install lld`, or name one in `BLOOD_WASM_LD`. The `site` workflow publishes it to GitHub Pages when
-you run it.
+a change to the page or the library is merged into `main`. You can also run it yourself.
 
 ## A new version of Blood
 

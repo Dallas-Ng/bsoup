@@ -1,277 +1,107 @@
-# Guide
+# How bsoup works
 
-Every area of bsoup, with samples that are run as tests. Each sample continues from the ones above it.
+The few ideas behind every call: a `Soup` owns the document, a `Node` is a handle into it, and the
+parser accepts almost anything. Each area then has its own page.
 
-- [Parse](#parse): [options](#keep-only-part-of-a-page), [bytes](#parse-bytes)
-- [Look around](#look-around): [move](#move-between-nodes), [attributes](#read-attributes), [text](#read-text)
-- [Search](#search): [CSS selectors](#css-selectors), [filters](#filters), [directions](#other-directions)
-- [Edit](#edit): [make](#make-nodes), [place](#place-nodes), [remove](#remove-nodes)
-- [Print](#print): [formatters](#formatters), [encodings](#print-bytes)
-- [Errors](#errors)
+The samples on a page follow on from one another, and every one of them is run as a test.
 
-`blood map bsoup --docs`, in a project that uses bsoup, lists every call.
+## One owner, many handles
 
-## Parse
+A `Soup` is a parsed document. It owns every node. A `Node` is a small `Copy` handle that means nothing
+without its `Soup`, so where Python says `tag.name`, you say `s.name(tag)`.
 
 ```blood
-let s = bsoup.Soup.parse("<div><p class='big red' id=1>One <b>bold</b></p><p id=2>Two</p></div><!-- end -->")?
+let page = "<div><p class=big id=a>One <b>bold</b></p><p>Two</p></div><!-- end -->"
+let s = bsoup.Soup.parse(page)?
 let root = s.root()
 ```
 
-`Soup.parse` closes what was left open and accepts nearly anything. It refuses a malformed `<![...]>`
-section, as Python does, and markup over 1 GB.
+`root` is the document itself, the node that holds everything else.
 
-A tag ends at its own end tag, or when a tag around it ends. Unlike a browser, this parser doesn't know
-that a new `<li>` or `<p>` ends the last one, so `<li>a<li>b` puts the second inside the first.
+- Pass handles around as you like. Copying one copies no part of the page.
+- A handle stays good when its node moves, and after `extract` takes it out of the tree. After
+  `decompose` it names an empty, dead node.
+- Don't use a handle with another `Soup`. [Editing](editing.md#move-a-node-between-documents) shows how
+  to copy a node across.
 
-### Keep only part of a page
+## One or many
 
-Pass a filter. This is faster on a big page.
-
-```blood
-let only = bsoup.ParseOptions { only: .Some(bsoup.Filter.tag("p")) }
-let paragraphs = bsoup.Soup.parse_with("<h1>Hi</h1><p>One</p>", move only)?
-assert paragraphs.to_html(paragraphs.root()) == "<p>One</p>"
-```
-
-When a tag repeats an attribute, the last value counts. `duplicate_attr: .Ignore` keeps the first.
-
-### Parse bytes
-
-A download is bytes. `from_bytes` works out the encoding from a byte order mark, then the document's
-own claim, then UTF-8, then Windows-1252.
+A call that looks for one thing gives an `Option`, since it may not be there. A call that looks for
+many gives a `Vec`, which may be empty.
 
 ```blood
-let r = bsoup.Soup.from_bytes(b"<meta charset=koi8-r><p>\xf0\xd2\xc9\xd7\xc5\xd4", bsoup.ByteOptions {})?
-assert r.original_encoding() == .Some("koi8-r")
-assert r.text(r.root()) == "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"
-```
-
-| In `ByteOptions` | What it does |
-| --- | --- |
-| `from_encoding` | Tries this encoding first |
-| `exclude` | Doesn't try these |
-| `parse` | The `ParseOptions` |
-
-`s.contains_replacement_characters()` says whether something could not be decoded.
-
-## Look around
-
-### Move between nodes
-
-| Call | Gives |
-| --- | --- |
-| `parent`, `first_child`, `last_child`, `next_sibling`, `previous_sibling` | One node or `None` |
-| `next_element`, `previous_element` | The node before or after in the document, or `None` |
-| `children`, `descendants`, `parents` | A `Vec` of nodes |
-
-Text and comments are nodes too. `s.is_tag(n)` is the common test, and `s.kind(n)` says exactly what a
-node is, such as `.Text`, `.Comment` or `.Script`.
-
-### Read attributes
-
-```blood
-let p = s.select(root, "p")?[0]
-assert s.name(p) == "p"
-assert s.attr(p, "id") == .Some("1")
-assert s.attr(p, "title") == .None
-assert s.attr(p, "class") == .Some("big red")
-assert s.attr_list(p, "class") == ["big", "red"]
-```
-
-`attrs` gives all of them, in the order of the page.
-
-### Read text
-
-```blood
-assert s.text(p) == "One bold"
-assert s.clean_text(p) == "One bold"
-assert s.text_with(p, bsoup.TextOptions { separator: "|", strip: true }) == "One|bold"
-```
-
-| Call | Gives |
-| --- | --- |
-| `text` | All the text inside a node, run together |
-| `clean_text` | The same, tidied: one space between strings, and none around them |
-| `text_with` | The text with your own separator |
-| `string` | The one string inside a tag, or `None` if there are several |
-| `strings`, `stripped_strings` | Each string on its own |
-| `text_of` | Only the kinds you name, such as comments |
-
-`text` leaves out comments, and scripts unless you ask a `<script>` for its own.
-
-## Search
-
-### CSS selectors
-
-| To look | Every match | The first |
-| --- | --- | --- |
-| Through the whole document | `s.query(css)?` | `s.query_one(css)?` |
-| Inside a node | `s.select(n, css)?` | `s.select_one(n, css)?` |
-
-```blood
-let found = s.query("p:has(> b), p:nth-of-type(2)")?
-assert found.len() == 2
-assert s.select_one(root, "div p")? == .Some(p)
-```
-
-`query_text` and `query_attr` read what they find:
-
-```blood
-assert s.query_text("p")? == ["One bold", "Two"]
-assert s.query_attr("p", "id")? == ["1", "2"]
-```
-
-To use a selector many times, compile it once. A compiled one also has `matches`, `closest` for the
-nearest tag around a node, and `filter` for its direct children.
-
-```blood
-let bold = bsoup.Selector.compile("p > b")?
-assert bold.select(s, root).len() == 1
-assert !bold.matches(s, p)
-```
-
-Everything that Soup Sieve supports for HTML works, including `:is()`, `:not()`, `:has()`,
-`:nth-child(2n of S)`, `:-soup-contains()`, `:lang()`, `:dir()` and the form states.
-
-Put text you don't control through `bsoup.Selector.escape` before you build a selector from it.
-
-### Filters
-
-A `Filter` says what `find` and `find_all` look for.
-
-```blood
-assert s.find_all(root, bsoup.Filter.tag("p").with_class("red")).len() == 1
-assert s.find_all(root, bsoup.Filter.any().having_attr("id")).len() == 2
-assert s.find_all(root, bsoup.Filter.name_rule(bsoup.Rule.regex("^(b|p)$")?)).len() == 3
-```
-
-| Start with | Matches |
-| --- | --- |
-| `Filter.tag(name)`, `Filter.tags(names)` | Tags with this name, or one of these |
-| `Filter.any()` | Every tag |
-| `Filter.string(text)` | Text that is exactly this |
-| `Filter.name_rule(rule)`, `Filter.string_rule(rule)` | Tags or text that pass a `Rule` |
-
-| Then add | Also requires |
-| --- | --- |
-| `.with_id(id)`, `.with_class(class)` | This `id`, or this class among others |
-| `.with_attr(name, value)`, `.having_attr(name)` | An attribute with this value, or with any |
-| `.with_string(text)` | Exactly this text inside the tag |
-| `.with_attr_rule(name, rule)`, `.with_string_rule(rule)` | An attribute or text that passes a `Rule` |
-
-A `Rule` is one test: `Rule.regex(pattern)?`, `Rule.Exactly { text }`, `Rule.Present` or `Rule.Absent`.
-
-For the plain case, `find_tag` and `find_all_tags` take a name. For a test that a filter can't express,
-pass a function:
-
-```blood
+assert s.find_tag(root, "table") == .None
 assert s.find_all_tags(root, "p").len() == 2
-assert s.find_where(root, .Descendants, { d, n => d.kind(n) is .Comment }).len() == 1
+if s.find_tag(root, "b") is .Some(b) { assert s.text(b) == "bold" }
 ```
 
-### Other directions
+## Views and copies
 
-`find` and `find_all` look inside a node. These start from it and go elsewhere:
-
-| Direction | First | All |
-| --- | --- | --- |
-| Up | `find_parent` | `find_parents` |
-| Along the siblings after it | `find_next_sibling` | `find_next_siblings` |
-| Along the siblings before it | `find_previous_sibling` | `find_previous_siblings` |
-| Through the rest of the document | `find_next` | `find_all_next` |
-| Through what comes before it | `find_previous` | `find_all_previous` |
-| Among its direct children | | `find_children` |
-
-## Edit
+`name`, `attr`, `data` and `string` don't copy. They give a `view str` into the document, which lasts
+until you edit. The compiler refuses an edit while a view is still in use, so copy what you want to
+keep.
 
 ```blood
-let note = s.new_tag("i", [("class", "note")])
-s.set_string(note, "new & improved")?
-s.append(p, note)?
+let p = s.find_all_tags(root, "p")[0]
+let id = (s.attr(p, "id") ?? "").to_owned()
 s.set_attr(p, "id", "first")
-if s.find_tag(p, "b") is .Some(b) { s.unwrap(b)? }
-assert s.to_html(p) == "<p class=\"big red\" id=\"first\">One bold<i class=\"note\">new &amp; improved</i></p>"
+assert id == "a"
+assert s.attr(p, "id") == .Some("first")
 ```
 
-An edit that can't work, such as putting a tag inside itself, fails with `EditError` and changes nothing.
+`text`, `clean_text`, `to_html` and the calls that give a `Vec` give you copies of your own.
 
-### Change a tag
+## Text and comments are nodes
 
-| Call | What it does |
-| --- | --- |
-| `set_attr`, `set_attr_list`, `remove_attr` | Sets or removes an attribute |
-| `set_name` | Renames the tag |
-| `set_string` | Replaces everything inside it with text |
-
-### Make nodes
-
-| Call | Makes |
-| --- | --- |
-| `new_tag`, `new_string` | A tag or a piece of text, outside the tree until you place it |
-| `copy_tree` | A copy of a node and everything inside it |
-| `adopt` | A copy of a node from another `Soup` |
-
-### Place nodes
-
-| Call | Puts a node |
-| --- | --- |
-| `append`, `extend`, `append_text` | Last inside another |
-| `insert` | Inside another, at an index |
-| `insert_before`, `insert_after` | Next to another |
-| `replace_with` | Where another was |
-| `wrap` | Around another |
-
-### Remove nodes
-
-| Call | What it does |
-| --- | --- |
-| `extract` | Takes a node out, so that you can place it again |
-| `decompose` | Takes a node out and destroys it |
-| `clear` | Empties a tag |
-| `unwrap` | Removes a tag and keeps what is inside it |
-
-`smooth` joins the neighbouring pieces of text that edits can leave behind.
-
-## Print
-
-| Call | Gives |
-| --- | --- |
-| `to_html` | The node as markup |
-| `inner_html` | What is inside it, without its own tag |
-| `prettify` | Indented markup, for people. It adds line breaks, so don't parse it again |
-| `decode`, `decode_contents`, `prettify_with` | The same, with options |
-
-### Formatters
-
-A formatter decides which characters become entities, and how empty tags look.
+The tree holds more than tags. Each run of text is a node, and so is each comment.
 
 ```blood
-let e = bsoup.Soup.parse("<p>caf\u{e9}<br>")?
-assert e.to_html(e.root()) == "<p>caf\u{e9}<br/></p>"
-assert e.decode(e.root(), bsoup.DecodeOptions { formatter: bsoup.Formatter.html5() }) == "<p>caf&eacute;<br></p>"
+let div = s.find_all_tags(root, "div")[0]
+assert s.children(root).len() == 2
+assert s.kind(s.children(root)[1]) == .Comment
+assert s.data(s.children(root)[1]) == " end "
+
+let kids = s.children(p)
+assert kids.len() == 2
+assert !s.is_tag(kids[0])
+assert s.data(kids[0]) == "One "
 ```
 
-| Formatter | What it writes |
-| --- | --- |
-| `Formatter.minimal()` | Entities for `&`, `<` and `>`. This is the default |
-| `Formatter.html()` | A named entity wherever there is one |
-| `Formatter.html5()` | The same, with `<br>` in place of `<br/>` |
-| `Formatter.raw()` | No entities, so it may not be valid HTML |
+A line break between two tags is text too, which surprises people who ask for the next sibling. See
+[Moving around](navigating.md#whitespace-is-a-node).
 
-### Print bytes
+## Document order
 
-`encode` writes a node in an encoding, with numeric references for characters that it lacks.
+Every search gives nodes in document order: the order in which their start tags appear. A tag comes
+before what is inside it.
 
 ```blood
-assert e.encode(e.root(), "latin-1", bsoup.DecodeOptions {})? == b"<p>caf\xe9<br/></p>"
+let names = [s.name(n).to_owned() for n in s.find_all(div, bsoup.Filter.any())]
+assert names == ["p", "b", "p"]
 ```
 
-## Errors
+## Broken markup
 
-| Error | From | When |
-| --- | --- | --- |
-| `ParseError` | `parse`, `parse_with`, `from_bytes` | A malformed `<![...]>` section, or over 1 GB |
-| `UnsupportedEncoding` | `from_bytes`, `encode` | An encoding that bsoup can't read or write |
-| `SelectorError` | `query*`, `select*`, `Selector.compile` | A bad selector. It has the `reason`, and where: `at` |
-| `EditError` | Most edits | An edit that can't work |
+`Soup.parse` closes what was left open and drops end tags that match nothing. It doesn't add
+`<html>`, `<head>` or `<body>`, and it doesn't know that a new `<li>` or `<p>` ends the last one.
+
+```blood
+let broken = bsoup.Soup.parse("<ul><li>a<li>b</ul></p>")?
+assert broken.to_html(broken.root()) == "<ul><li>a<li>b</li></li></ul>"
+```
+
+These are the rules of Python's `html.parser`. [Parsing](parsing.md#broken-markup) has more.
+
+## The guide
+
+| Page | What it covers |
+| --- | --- |
+| [Parsing](parsing.md) | Text and bytes, encodings, parsing part of a page |
+| [Moving around](navigating.md) | Parents and siblings, attributes, text |
+| [CSS selectors](css-selectors.md) | `query`, `select`, the syntax, compiled selectors |
+| [Filters](filters.md) | `find`, `find_all`, `Filter`, `Rule` and functions |
+| [Editing](editing.md) | Changing, making, moving and removing nodes |
+| [Printing](printing.md) | Markup, indented markup, formatters, bytes |
+| [Errors](errors.md) | What can fail, and how to handle it |
+
+`blood map bsoup --docs`, in a project that uses bsoup, lists every call.

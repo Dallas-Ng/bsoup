@@ -4,6 +4,54 @@ What each Beautiful Soup call is here, and what differs. The names match where t
 is that a `Soup` owns every node, so a call on a tag becomes a call on the `Soup` with that tag:
 `tag.parent` is `s.parent(tag)`.
 
+## A scraper and its port
+
+A short scraper in Python, which prints the name, link and price of each item:
+
+```python
+from bs4 import BeautifulSoup
+
+soup = BeautifulSoup(page, "html.parser")
+for item in soup.select("li.item"):
+    name = item.find("a")
+    price = item.find(class_="price")
+    if name is None or price is None:
+        continue
+    print(name.get_text(strip=True), name.get("href", ""), price.get_text(strip=True))
+```
+
+The same in Blood, collecting the lines so that they can be checked:
+
+```blood
+let page = """
+<ul>
+  <li class=item><a href=/tea>Tea</a> <span class=price>£2</span></li>
+  <li class=item><a href=/jam>Jam</a> <span class=price>£4</span></li>
+  <li class=item>Sold out</li>
+</ul>
+"""
+let s = bsoup.Soup.parse(page)?
+let lines: Vec<str> = []
+for item in s.query("li.item")? {
+    let .Some(name) = s.find_tag(item, "a") else { continue }
+    let .Some(price) = s.find(item, bsoup.Filter.any().with_class("price")) else { continue }
+    lines.push("${s.clean_text(name)} ${s.attr(name, "href") ?? ""} ${s.clean_text(price)}")
+}
+assert lines == ["Tea /tea £2", "Jam /jam £4"]
+```
+
+The habits to change:
+
+- **Call the `Soup`, not the tag.** `item.find("a")` is `s.find_tag(item, "a")`.
+- **Unwrap before you use.** `find` gives an `Option`. There is no `None` to pass along by accident, so
+  `let .Some(name) = ... else { continue }` takes the place of the `if`.
+- **Pass a `Filter` for anything but a name.** There are no keyword arguments.
+- **Declare what can fail.** `?` passes an error on, and the function lists it in `fails`.
+  [Errors](errors.md) has each one.
+- **Copy what you keep past an edit.** `name`, `attr`, `data` and `string` give views into the
+  document: `(s.attr(n, "id") ?? "").to_owned()`.
+- **Don't index what may be empty.** `[0]` on an empty `Vec` stops the program. Use `query_one`.
+
 ## Parsing
 
 | Beautiful Soup | bsoup |

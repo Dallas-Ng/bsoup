@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A documentation site, with new pages on parsing, moving around, selectors, filters, editing, printing,
+  errors, recipes, coding agents and preparing pages for a model.
 - `:in-range` and `:out-of-range` no longer match an input inside a `<datalist>`.
 - A decomposed tag, or one named `""` or `[document]`, prints its own name, not the start of the page.
 - `contains_replacement_characters` is true for a page of no bytes, as in Python.

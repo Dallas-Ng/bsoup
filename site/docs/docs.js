@@ -1,0 +1,261 @@
+// What the documentation pages do beyond reading: search, menu, copy buttons and the contents list.
+// Loaded in the head, so that what needs a script is shown from the start.
+document.documentElement.classList.add('js')
+
+addEventListener('DOMContentLoaded', () => {
+  const $ = (selector, root = document) => root.querySelector(selector)
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)]
+  const element = (tag, text) => {
+    const made = document.createElement(tag)
+    if (text !== undefined) made.textContent = text
+    return made
+  }
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+  $('.open-search kbd').textContent = mac ? '⌘K' : 'Ctrl K'
+
+  // Copying. The button says what happened, and so does the live region.
+  const said = $('.said')
+  const say = (button, word) => {
+    button.textContent = word
+    said.textContent = word
+    clearTimeout(button.back)
+    button.back = setTimeout(() => {
+      button.textContent = button.label
+      said.textContent = ''
+    }, 2000)
+  }
+  for (const button of $$('.copy, .copy-page')) button.label = button.textContent
+  for (const button of $$('.copy')) {
+    button.onclick = async () => {
+      const code = $('pre', button.closest('.code'))
+      try {
+        await navigator.clipboard.writeText(code.textContent)
+        say(button, 'Copied')
+      } catch {
+        getSelection().selectAllChildren(code)
+        say(button, 'Selected')
+      }
+    }
+  }
+  for (const button of $$('.copy-page')) {
+    button.onclick = async () => {
+      const text = fetch(button.dataset.markdown).then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+      try {
+        // Safari only lets the press that asked for it write, so hand it the text to come.
+        if (window.ClipboardItem) {
+          const blob = text.then(t => new Blob([t], { type: 'text/plain' }))
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+        } else await navigator.clipboard.writeText(await text)
+        say(button, 'Copied')
+      } catch {
+        say(button, 'Not copied')
+      }
+    }
+  }
+
+  // Only what has something to scroll is a tab stop.
+  const scrollers = $$('article pre, article .table')
+  const fit = () => {
+    for (const box of scrollers) {
+      if (box.scrollWidth > box.clientWidth) {
+        box.tabIndex = 0
+        box.setAttribute('role', 'region')
+        box.setAttribute('aria-label', box.matches('pre') ? 'Code' : 'Table')
+      } else {
+        box.tabIndex = -1
+        box.removeAttribute('role')
+        box.removeAttribute('aria-label')
+      }
+    }
+  }
+  fit()
+  new ResizeObserver(fit).observe($('main'))
+  document.fonts.ready.then(fit)
+  for (const details of $$('article details')) details.addEventListener('toggle', fit)
+
+  // Dialogs: the menu on a narrow screen, and search.
+  const menu = $('#Menu')
+  const search = $('#Search')
+  const side = $('.side')
+  $('nav', menu).append(...[...side.children].map(child => child.cloneNode(true)))
+  for (const dialog of [menu, search]) {
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog || event.target.closest('.close, a')) dialog.close()
+    })
+  }
+  $('.open-menu').onclick = () => menu.showModal()
+  matchMedia('(min-width: 861px)').addEventListener('change', wide => wide.matches && menu.close())
+  const toc = $('.toc-inline')
+  toc?.addEventListener('click', event => {
+    if (event.target.closest('a')) toc.open = false
+  })
+
+  // The section that is being read: the last heading above a line a quarter of the way down.
+  const links = new Map($$('.toc a').map(a => [decodeURIComponent(a.hash.slice(1)), a]))
+  const headings = [...links.keys()].map(id => document.getElementById(id))
+  const above = new Set()
+  const mark = () => {
+    const current = headings.filter(h => above.has(h)).pop() ?? headings[0]
+    for (const [id, a] of links) {
+      if (id !== current.id) a.removeAttribute('aria-current')
+      else if (!a.hasAttribute('aria-current')) {
+        a.setAttribute('aria-current', 'true')
+        const box = $('.toc')
+        const top = a.offsetTop - box.offsetTop
+        if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - box.clientHeight / 2
+      }
+    }
+  }
+  if (headings.length) {
+    const seen = new IntersectionObserver(entries => {
+      for (const entry of entries) above[entry.isIntersecting ? 'add' : 'delete'](entry.target)
+      mark()
+    }, { rootMargin: '1000000px 0px -75% 0px' })
+    for (const h of headings) seen.observe(h)
+  }
+
+  // Search. The index is fetched the first time.
+  const input = $('input', search)
+  const list = $('#Results')
+  const status = $('.status', search)
+  const base = new URL(document.body.dataset.docs, location.href)
+  const WORD = /[\p{L}\p{N}_]+/gu
+  let index, loading, selected = -1
+
+  const words = text => {
+    const found = text.toLowerCase().match(WORD) ?? []
+    // `find_all` is also found by `all`.
+    return found.concat(found.filter(w => w.includes('_')).flatMap(w => w.split('_')))
+  }
+  const load = () => loading ??= fetch(new URL('search.json', base))
+    .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then(entries => {
+      index = entries.map(e => ({ ...e, in: [words(e.title), words(e.heading), words(e.text)] }))
+      show()
+    })
+    .catch(() => {
+      loading = undefined
+      status.textContent = 'The search index could not be loaded.'
+    })
+
+  // A title beats a heading, and a heading beats the text. Every word has to be somewhere.
+  const score = (entry, wanted) => {
+    let total = 0
+    for (const word of wanted) {
+      const [title, heading, text] = entry.in.map(found => found.some(w => w.startsWith(word)))
+      if (!title && !heading && !text) return 0
+      // A page's title counts for the page itself, not again for each of its sections.
+      total += heading ? 40 : title ? (entry.heading ? 8 : 100) : 1
+      if (entry.in[1].includes(word)) total += 5
+      if (title && text) total += 1
+    }
+    return total
+  }
+
+  // `text` with the matched words marked, as nodes.
+  const marked = (into, text, wanted) => {
+    let end = 0
+    for (const match of text.matchAll(WORD)) {
+      let start = match.index
+      for (const part of match[0].split(/(_)/)) {
+        const lower = part.toLowerCase()
+        const whole = match[0].toLowerCase()
+        const hit = wanted.find(w => (start === match.index && whole.startsWith(w)) || (part !== '_' && lower.startsWith(w)))
+        if (hit) {
+          const length = start === match.index && whole.startsWith(hit) ? hit.length : Math.min(hit.length, part.length)
+          if (start >= end) {
+            into.append(text.slice(end, start), element('mark', text.slice(start, start + length)))
+            end = start + length
+          }
+        }
+        start += part.length
+      }
+    }
+    into.append(text.slice(end))
+    return into
+  }
+
+  const snippet = (text, wanted) => {
+    const lower = text.toLowerCase()
+    const at = Math.min(...wanted.map(w => lower.indexOf(w)).filter(i => i >= 0), Infinity)
+    if (at === Infinity || at < 60) return text
+    return '...' + text.slice(text.indexOf(' ', at - 50) + 1)
+  }
+
+  const choose = to => {
+    const options = [...list.children]
+    selected = options.length ? (to + options.length) % options.length : -1
+    options.forEach((option, i) => option.setAttribute('aria-selected', i === selected))
+    if (selected < 0) return input.removeAttribute('aria-activedescendant')
+    input.setAttribute('aria-activedescendant', options[selected].id)
+    options[selected].scrollIntoView({ block: 'nearest' })
+  }
+
+  function show() {
+    if (!index) return
+    const wanted = input.value.toLowerCase().match(WORD) ?? []
+    const found = wanted.length
+      ? index.map(e => [score(e, wanted), e]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 20)
+      : []
+    list.replaceChildren(...found.map(([, entry], i) => {
+      const option = element('li')
+      option.id = `Result-${i}`
+      option.setAttribute('role', 'option')
+      const a = element('a')
+      a.href = new URL(entry.url, base)
+      a.tabIndex = -1
+      const where = entry.heading ? `${entry.group} / ${entry.title}` : entry.group
+      a.append(element('small', where), marked(element('b'), entry.heading || entry.title, wanted),
+        marked(element('span'), snippet(entry.text, wanted), wanted))
+      option.append(a)
+      return option
+    }))
+    list.scrollTop = 0
+    input.setAttribute('aria-expanded', found.length > 0)
+    status.textContent = !wanted.length ? 'Type a word, such as select or encoding.'
+      : found.length ? `${found.length}${found.length === 20 ? ' best' : ''} result${found.length === 1 ? '' : 's'}`
+      : `Nothing found for “${input.value.trim()}”.`
+    choose(0)
+  }
+
+  const open = () => {
+    if (menu.open) menu.close()
+    if (!search.open) search.showModal()
+    input.select()
+    status.textContent ||= 'Loading...'
+    load()
+    show()
+  }
+  for (const button of $$('.open-search, [data-search]')) button.onclick = open
+  input.addEventListener('input', show)
+  input.addEventListener('keydown', event => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (step) {
+      event.preventDefault()
+      choose(selected + step)
+    } else if (event.key === 'Enter' && selected >= 0) {
+      event.preventDefault()
+      const a = $('a', list.children[selected])
+      if (event.metaKey || event.ctrlKey) window.open(a.href, '_blank', 'noopener')
+      else a.click()
+    } else if (event.key === 'Escape') {
+      // A text field would otherwise take the first press to empty itself.
+      event.preventDefault()
+      search.close()
+    }
+  })
+  list.addEventListener('pointermove', event => {
+    const option = event.target.closest('[role=option]')
+    if (option) choose([...list.children].indexOf(option))
+  })
+  addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'k' && (mac ? event.metaKey : event.ctrlKey)) {
+      event.preventDefault()
+      search.open ? search.close() : open()
+    } else if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey
+      && !event.target.closest('input, textarea, select, [contenteditable]')) {
+      event.preventDefault()
+      open()
+    }
+  })
+})

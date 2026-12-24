@@ -17,9 +17,13 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ["docs/getting-started.md", "docs/guide.md", "skills/bsoup/SKILL.md"]
 FETCHING = "docs/fetching.md"
 SITE = "site/www/index.html"
+# Every page with samples. Fetching has a program of its own, which is checked separately.
+DOCS = [
+    page for page in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").glob("*.md"))
+    if page != FETCHING and "```blood\n" in (ROOT / page).read_text()
+] + ["skills/bsoup/SKILL.md"]
 
 
 # A new project takes the default Blood of the machine. These should have the one bsoup is made with.

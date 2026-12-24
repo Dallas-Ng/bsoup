@@ -8,10 +8,10 @@ each kind of change. They are the same for people and for agents.
 | Folder | What it is |
 | --- | --- |
 | `src/` | The library, package `bsoup` |
-| `docs/` | The guides |
+| `docs/` | The documentation, and in `site.toml` the order of its pages |
 | `examples/` | Short programs with tests, and a scraper to copy |
 | `skills/` | The skill for agents that use the package |
-| `site/` | The landing page: `www/`, and in `live/` the part that runs in the browser |
+| `site/` | The site: the landing page in `www/`, its part that runs in the browser in `live/`, and the look of the documentation in `docs/` |
 | `tools/` | Scripts, listed below |
 
 | Script in `tools/` | What it does |
@@ -20,7 +20,8 @@ each kind of change. They are the same for people and for agents.
 | `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
-| `build_site.py` | Builds the landing page |
+| `build_site.py` | [Builds the site](#the-site) |
+| `build_docs.py`, `highlight.py` | Turn the Markdown into the documentation, and colour its code |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
 | `gen_tables.py` | Writes `src/**/*_data.blood` from Python's own tables |
 
@@ -59,16 +60,26 @@ Write the summary as an instruction, with no full stop: `fix(parser): keep a str
 
 Fill in every section of the pull request template.
 
-## Landing page
+## The site
 
 ```sh
-python3 tools/build_site.py
+python3 -m venv .venv
+.venv/bin/pip install -r tools/requirements.txt
+.venv/bin/python tools/build_site.py
 python3 -m http.server -d build/site
 ```
 
-The page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it needs `wasm-ld`:
-`brew install lld`, or name one in `BLOOD_WASM_LD`. The `site` workflow publishes it to GitHub Pages when
-a change to the page or the library is merged into `main`. You can also run it yourself.
+The landing page is `site/www/index.html`. It runs bsoup as WebAssembly, so building it needs `wasm-ld`:
+`brew install lld`, or name one in `BLOOD_WASM_LD`. To work on the documentation alone, without Blood or
+`wasm-ld`, run `tools/build_docs.py` in place of `tools/build_site.py`.
+
+The documentation is the Markdown in `docs/`, a few files elsewhere, and reference pages written from the
+`///` comments in `src/`. To add a page, write `docs/NAME.md` and name it in
+[docs/site.toml](docs/site.toml). The build stops if a page is missing there, or if a link or an anchor
+goes nowhere.
+
+The `site` workflow publishes the site to GitHub Pages when a change to it or to the library is merged
+into `main`. You can also run it yourself.
 
 If the site or its demo starts to store or send something, or to load it from elsewhere, change
 `site/www/privacy.html` and its date in the same pull request.

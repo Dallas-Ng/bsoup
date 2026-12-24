@@ -45,14 +45,15 @@ jobs:
             while IFS= read -r file; do
               # The first match counts, and * matches a / too. A file that isn't here runs everything.
               case $file in
-                # Only the docs job reads these.
-                README.md | THIRD-PARTY-NOTICES.md | site/www/* | skills/*) docs=true ;;
-                docs/getting-started.md | docs/guide.md | docs/fetching.md) docs=true ;;
-                tools/check_docs.py | tools/build_site.py | tools/release.py) docs=true ;;
                 # tools/upstream.py checks the tables in it.
-                docs/testing.md) library=true ;;
+                docs/testing.md) library=true docs=true ;;
+                # Only the docs job reads these. It builds every page of the site and checks its links.
+                README.md | THIRD-PARTY-NOTICES.md | CHANGELOG.md | SECURITY.md) docs=true ;;
+                docs/* | site/www/* | site/docs/* | skills/*) docs=true ;;
+                tools/check_docs.py | tools/release.py | tools/requirements.txt) docs=true ;;
+                tools/build_site.py | tools/build_docs.py | tools/highlight.py) docs=true ;;
                 # Nothing here reads these.
-                docs/* | tools/bench/results.json | tools/bench/others/* | LICENSE) ;;
+                tools/bench/results.json | tools/bench/others/* | LICENSE) ;;
                 .github/pull_request_template.md) ;;
                 .github/workflows/ci.yml) library=true docs=true ;;
                 .github/workflows/*) ;;
@@ -117,7 +118,8 @@ jobs:
           blood: ${{ inputs.blood }}
       - run: python tools/release.py --check
       - run: python tools/check_docs.py
-      - name: Build the landing page
+      - run: pip install --quiet -r tools/requirements.txt
+      - name: Build the site
         run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python tools/build_site.py
   # The one check that main requires. A job that was skipped is fine.
   passed:

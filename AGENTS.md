@@ -51,5 +51,6 @@ python3 tools/check_docs.py     # commit first: it installs the last commit in a
 | --- | --- |
 | Parsing, searching, editing, printing or encodings | Run [the comparison with Python](docs/testing.md#compare-with-python) and [the projects' own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) |
 | Anything that could affect speed | Run [the benchmark](docs/benchmarks.md#run-it) before and after |
-| A public name | Update `docs/`, `skills/bsoup/SKILL.md`, `README.md`, `examples/` and `site/www/index.html` |
+| A public name | Update its `///` comment, `docs/`, `skills/bsoup/SKILL.md`, `README.md`, `examples/` and `site/www/index.html` |
+| A page of documentation | Write `docs/NAME.md`, name it in `docs/site.toml` and run `python3 tools/build_docs.py`, which checks the links and needs `pip install -r tools/requirements.txt` |
 | What a user would notice | Add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) |

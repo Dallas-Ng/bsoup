@@ -1,4 +1,4 @@
-# Publishes the landing page. Turn on GitHub Pages first, with "GitHub Actions" as its source.
+# Publishes the site: the landing page and the documentation. Turn on GitHub Pages first, with "GitHub Actions" as its source.
 name: site
 on:
   workflow_dispatch:
@@ -8,7 +8,14 @@ on:
     paths:
       - site/**
       - src/**
+      - docs/**
+      - skills/**
+      - CHANGELOG.md
+      - SECURITY.md
       - tools/build_site.py
+      - tools/build_docs.py
+      - tools/highlight.py
+      - tools/requirements.txt
       - THIRD-PARTY-NOTICES.md
       - package.blood
       - package.lock
@@ -32,7 +39,11 @@ jobs:
           persist-credentials: false
       - uses: anomalyco/blood/.github/actions/setup-blood@37743b769c9addf5c6ed0357caede6d6e8979992 # v0.0.21
       - run: blood pkg fetch
-      - run: BLOOD_WASM_LD=$(command -v wasm-ld-18) python3 tools/build_site.py
+      # pip refuses to install into Ubuntu's own Python.
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet -r tools/requirements.txt
+      - run: BLOOD_WASM_LD=$(command -v wasm-ld-18) .venv/bin/python tools/build_site.py
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/site

@@ -61,12 +61,20 @@ This prints `the docs: /docs`.
 
 ## Documentation
 
+The documentation is at [bsoup.dallasng.me/docs](https://bsoup.dallasng.me/docs/), and in this
+repository:
+
 | Page | Read it to |
 | --- | --- |
+| [Introduction](docs/README.md) | See what bsoup is, what it isn't, and where to start |
 | [Getting started](docs/getting-started.md) | Write a first program, step by step |
-| [Guide](docs/guide.md) | Look up parsing, searching, selectors, editing, printing or encodings |
-| [Reading a page from the web](docs/fetching.md) | Download a page with Blood's `http` |
 | [Coming from Python](docs/from-python.md) | Find what a Beautiful Soup call is here, and what differs |
+| [How bsoup works](docs/guide.md) | Learn the ideas, and find the page for parsing, selectors, editing and the rest |
+| [CSS selectors](docs/css-selectors.md) | See the syntax that works |
+| [Recipes](docs/recipes.md) | Read tables, links, metadata and more |
+| [Reading a page from the web](docs/fetching.md) | Download a page with Blood's `http` |
+| [Use bsoup with a coding agent](docs/agents.md) | Set up your agent, and check its work |
+| [Prepare web pages for a model](docs/pages-for-models.md) | Turn pages into text and chunks |
 | [Skill for coding agents](skills/bsoup/SKILL.md) | Get the API on one page, with the mistakes to avoid |
 | [Examples](examples/README.md) | Copy a scraper, or run short programs |
 | [Testing](docs/testing.md) | See how the answers are checked, and check them yourself |

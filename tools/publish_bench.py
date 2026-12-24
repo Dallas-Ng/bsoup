@@ -218,7 +218,7 @@ def page(real):
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
       <p>Each bar is the median of {len(real['ns']['bsoup'])} runs.</p>
-      <p class="go"><a href="https://github.com/dallas-ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a><a href="https://github.com/dallas-ng/bsoup/blob/main/docs/benchmarks.md#every-attempt">Min, average and max</a></p>
+      <p class="go"><a href="docs/benchmarks/">How we benchmark</a><a href="docs/benchmarks/#every-attempt">Min, average and max</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">

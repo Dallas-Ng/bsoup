@@ -114,7 +114,8 @@ python3 tools/check_docs.py
 ```
 
 This installs your last commit in a new project, then runs the README's program and every sample in the
-guides, the skill and the landing page. It also checks each repair that the landing page shows.
+documentation pages, the skill and the landing page. It also checks each repair that the landing page
+shows. The samples of one page run as one test, so a page starts by parsing its own document.
 
 ## On GitHub
 
@@ -124,9 +125,9 @@ guides, the skill and the landing page. It also checks each repair that the land
 | A release, or a new version of Blood | Everything on this page, on Linux, and the tests in Blood on macOS too |
 | Every Monday | The same, but the comparison makes a million new cases for each suite |
 
-A pull request, or a push to `main`, runs only the checks that its files can affect. A change to a guide
-or the landing page skips the library's tests, and a change to nothing but text that no check reads, such
-as [the benchmarks](benchmarks.md), skips them all. The `changes` job in `ci.yml` has the list.
+A pull request, or a push to `main`, runs only the checks that its files can affect. A change to the
+documentation or the landing page skips the library's tests, but builds every documentation page, checks
+its links and runs its samples. The `changes` job in `ci.yml` has the list.
 
 ## What this can't show
 

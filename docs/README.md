@@ -1,0 +1,55 @@
+# Introduction
+
+bsoup is Beautiful Soup for Blood: give it HTML, however broken, and get back a tree that you can
+search, edit and print.
+
+It is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/) and its CSS engine,
+[Soup Sieve](https://github.com/facelessuser/soupsieve), and aims to give the same answers as they do.
+You can try it in your browser on the [landing page](https://bsoup.dallasng.me/).
+
+## A first look
+
+```blood
+let s = bsoup.Soup.parse("""
+<h1>Menu</h1>
+<ul><li><a href=/leek>Leek soup</a><li class=new>Pea soup</ul>
+""")?
+
+assert s.query_text("h1")? == ["Menu"]
+assert s.query_attr("a", "href")? == ["/leek"]
+
+if s.query_one("li.new")? is .Some(dish) {
+    assert s.text(dish) == "Pea soup"
+    s.set_attr(dish, "class", "seen")
+    assert s.to_html(dish) == "<li class=\"seen\">Pea soup</li>"
+}
+```
+
+Neither `<li>` was closed, and the page still reads.
+
+## Where to start
+
+| You | Read |
+| --- | --- |
+| Are new to bsoup | [Getting started](getting-started.md), then [How bsoup works](guide.md) |
+| Know Beautiful Soup | [Coming from Python](from-python.md) |
+| Work with a coding agent | [Use bsoup with a coding agent](agents.md) |
+| Have a job to do | [Recipes](recipes.md) and [Reading a page from the web](fetching.md) |
+| Feed pages to a model | [Prepare web pages for a model](pages-for-models.md) |
+| Want to look up a call | The reference section of this site, or `blood map bsoup --docs` in your project |
+
+## What it isn't
+
+- **It doesn't fetch pages.** It has no capabilities, so it can't use the network or read a file. You
+  get the page, and give bsoup the text or the bytes.
+- **It doesn't run JavaScript.** A page that builds itself in the browser is mostly empty to bsoup.
+- **It isn't a sanitiser.** Removing `<script>` doesn't make HTML safe to show. See
+  [Security](../SECURITY.md).
+- **It isn't a browser.** There is one parser, the equivalent of Python's `html.parser`, so a few
+  broken pages read differently from what a browser shows. There is no XML mode.
+
+## Status
+
+bsoup is young and its API may still change. Multi-byte East Asian encodings, such as Shift JIS,
+can't be read yet. [Differences](from-python.md#differences) has the whole list, and the
+[changelog](../CHANGELOG.md) says what changed.

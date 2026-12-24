@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+{{head}}
+<meta name="theme-color" content="#0e0f11">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315171b'/%3E%3Cpath d='M12 9l-6 7 6 7M20 9l6 7-6 7' fill='none' stroke='%23f23b53' stroke-width='3.4'/%3E%3C/svg%3E">
+<link rel="preload" href="{{fonts}}ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{fonts}}schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{assets}}docs.css">
+<script src="{{assets}}docs.js"></script>
+</head>
+<body data-docs="{{docs}}">
+<a class="skip" href="#Main">Skip to the content</a>
+<header class="bar">
+  <button type="button" class="open-menu js-only" aria-haspopup="dialog" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg></button>
+  <p class="brand"><a class="name" href="{{home}}">bsoup</a><a class="section" href="{{docs}}">docs</a></p>
+  <button type="button" class="open-search js-only" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K /"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+  <a class="agents" href="{{agents}}">For agents</a>
+  <a class="star" href="https://github.com/dallas-ng/bsoup"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.95 4.1 4.45.58-3.27 3.1.83 4.42L8 11.65 4.04 13.8l.83-4.42L1.6 6.28l4.45-.58z"/></svg><span>Star<span class="far"> on GitHub</span></span></a>
+</header>
+<!-- Ids here have a capital, which a heading's id never has, so the two can't meet. -->
+<div class="layout">
+  <main id="Main">
+    <article>
+{{article}}
+    </article>
+    <footer>
+      <p>MIT licence. An independent port, not made or endorsed by the authors of Beautiful Soup.</p>
+      <p><a href="https://github.com/dallas-ng/bsoup">GitHub</a><a href="{{changelog}}">Changelog</a><a href="{{llms}}">llms.txt</a></p>
+    </footer>
+  </main>
+  <nav class="side" aria-label="Documentation">{{sidebar}}</nav>
+  <aside class="toc" aria-label="On this page">{{toc}}</aside>
+</div>
+<dialog id="Menu" aria-label="Documentation">
+  <div class="menu-head"><p class="brand"><a class="name" href="{{home}}">bsoup</a><a class="section" href="{{docs}}">docs</a></p><button type="button" class="close" autofocus>Close</button></div>
+  <nav aria-label="Documentation"></nav>
+  <p class="menu-more"><a href="{{agents}}">For agents</a></p>
+</dialog>
+<dialog id="Search" aria-label="Search the documentation">
+  <div class="search-head">
+    <input type="text" role="combobox" aria-label="Search the documentation" aria-expanded="false" aria-controls="Results" aria-autocomplete="list" placeholder="Search the documentation" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    <button type="button" class="close">Close</button>
+  </div>
+  <p class="status" role="status"></p>
+  <ul id="Results" role="listbox" aria-label="Results"></ul>
+</dialog>
+<p class="said" aria-live="polite"></p>
+</body>
+</html>

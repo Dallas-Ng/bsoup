@@ -94,6 +94,8 @@ Name them in the function's `fails { ... }`.
 
 ## More
 
-- [Guide](https://github.com/dallas-ng/bsoup/blob/main/docs/guide.md): every area, with samples
+- [Guide](https://github.com/dallas-ng/bsoup/blob/main/docs/guide.md): how it works, and the page for each area
+- [CSS selectors](https://github.com/dallas-ng/bsoup/blob/main/docs/css-selectors.md): the syntax that works
+- [Recipes](https://github.com/dallas-ng/bsoup/blob/main/docs/recipes.md): tables, links, metadata and more
 - [Coming from Python](https://github.com/dallas-ng/bsoup/blob/main/docs/from-python.md): what each `bs4`
   call is here, and every known difference

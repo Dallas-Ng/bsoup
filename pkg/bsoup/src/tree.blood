@@ -156,11 +156,13 @@ pub struct Soup {
     priv tags: Vec<TagInfo>
     priv attr_names: NameTable
     priv attr_info: Vec<AttrInfo>
-    // While nothing has been put into the tree since the parse: how many nodes the parse made, which
-    // are numbered in document order. Otherwise 0.
+    // How many of the first cells are the document's nodes, numbered in document order. An edit that
+    // breaks the order makes it 0.
     priv sorted: u32
     // Which of those have been taken out since: from where to where, in order.
     priv gone: Vec<(u32, u32)>
+    // How many cells there were when `restore_lookup` last walked the tree.
+    priv lookup_checked: u64
     priv encoding: Option<str>
     priv declared: Option<str>
     priv replaced: bool
@@ -181,6 +183,7 @@ pub fn Soup.new() -> Soup {
         attr_info: [],
         sorted: 0,
         gone: [],
+        lookup_checked: 0,
         encoding: .None,
         declared: .None,
         replaced: false,

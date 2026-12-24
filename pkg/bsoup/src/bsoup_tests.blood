@@ -791,3 +791,179 @@ test "a selector can't name the document as a parent" {
     let s = Soup.parse("${"<p>a</p>".repeat(400)}<div><p>b</p></div>")?
     assert s.query("\\[document\\] > p")?.is_empty() && s.query("\\[document\\] p")?.is_empty()
 }
+
+test "copying an edited document rebuilds the fast lookup" {
+    let page = ""
+    for i in 0..40u64 { page.push("<p class=\"item\" id=\"p$i\">t$i</p>") }
+    let s = Soup.parse(page)?
+    let first = got(s.find_tag(s.root(), "p"))?
+    s.set_string(first, "changed")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    assert fresh.find_all_tags(fresh.root(), "p").is_empty() && fresh.text(fresh.root()) == ""
+    fresh.append(fresh.root(), kept)?
+    assert fresh.to_html(fresh.root()) == s.to_html(s.root())
+    assert fresh.to_html(fresh.copy_tree(fresh.root())) == fresh.to_html(fresh.root())
+    let root = fresh.root()
+    let found = fresh.find_all_tags(root, "p")
+    assert found.len() == 40
+    assert ids(fresh, found) == "p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39"
+    assert fresh.text(found[0]) == "changed" && fresh.text(found[39]) == "t39"
+    assert fresh.select(root, "p.item")?.len() == 40
+    assert fresh.find_all(root, Filter.tag("p").with_class("item")).len() == 40
+    assert fresh.attr(found[39], "id") == .Some("p39")
+    let part = Soup.new()
+    let piece = part.adopt(s, first)
+    assert part.find_all_tags(part.root(), "p").is_empty()
+    part.append(part.root(), piece)?
+    assert part.find_all_tags(part.root(), "p") == [piece] && part.text(piece) == "changed"
+}
+
+test "an extract in a copied document keeps the fast lookup right" {
+    let page = ""
+    for i in 0..40u64 { page.push("<i id=\"i$i\">$i</i>") }
+    let s = Soup.parse(page)?
+    s.set_string(got(s.find_tag(s.root(), "i"))?, "x")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    fresh.append(fresh.root(), kept)?
+    let root = fresh.root()
+    let all = fresh.find_all_tags(root, "i")
+    assert all.len() == 40
+    fresh.extract(all[10])
+    let left = fresh.find_all_tags(root, "i")
+    assert left.len() == 39 && !left.contains(all[10])
+    assert ids(fresh, left) == "i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i11 i12 i13 i14 i15 i16 i17 i18 i19 i20 i21 i22 i23 i24 i25 i26 i27 i28 i29 i30 i31 i32 i33 i34 i35 i36 i37 i38 i39"
+    assert fresh.select(root, "i")?.len() == 39
+    fresh.extract(all[0])
+    fresh.extract(all[39])
+    assert fresh.find_all_tags(root, "i").len() == 37 && fresh.select(root, "i")?.len() == 37
+    assert fresh.find_all(root, Filter.tag("i").with_attr("id", "i20")).len() == 1
+}
+
+test "a tree built out of number order still searches in document order" {
+    let s = Soup.new()
+    let top = s.new_tag("div", [])
+    let ps: Vec<Node> = []
+    for i in 0..40u64 { ps.push(s.new_tag("p", [("id", "p$i")])) }
+    // The last one planted goes into the tree first, so the numbers and document order disagree.
+    s.append(top, ps[39])?
+    for i in 0..39u64 { s.append(top, ps[i])? }
+    s.append(s.root(), top)?
+    let want = ""
+    want.push("p39")
+    for i in 0..39u64 { want.push(" p$i") }
+    assert ids(s, s.find_all_tags(s.root(), "p")) == want
+    assert ids(s, s.select(s.root(), "p")?) == want
+}
+
+test "a copy reordered before it is moved still searches in document order" {
+    let s = Soup.parse("<p id=\"one\">a</p><p id=\"two\">b</p>")?
+    let fresh = Soup.new()
+    let kept = fresh.adopt(s, s.root())
+    let moved = fresh.find_all_tags(kept, "p")[0]
+    fresh.extract(moved)
+    fresh.append(kept, moved)?
+    fresh.append(fresh.root(), kept)?
+    assert fresh.to_html(fresh.root()) == "<p id=\"two\">b</p><p id=\"one\">a</p>"
+    assert ids(fresh, fresh.find_all_tags(fresh.root(), "p")) == "two one"
+}
+
+/// The next of a fixed run of numbers below `below`.
+priv fn roll(mut seed: u64, below: u64) -> u64 {
+    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    (seed >> 33) % below
+}
+
+/// Makes one random edit and returns 1, or fails when the edit can't be made. `nodes` are those that the
+/// edits pick from.
+priv fn change(mut s: Soup, mut nodes: Vec<Node>, mut seed: u64) -> u64 fails { EditError } {
+    let a = nodes[if roll(mut seed, 3) == 0 { nodes.len() - 1 } else { roll(mut seed, nodes.len()) }]
+    let b = nodes[if roll(mut seed, 3) == 0 { 0 } else { roll(mut seed, nodes.len()) }]
+    match roll(mut seed, 13) {
+        0 | 1 | 2 => {
+            let n = s.new_tag(["p", "b", "i"][roll(mut seed, 3)], [("class", "a")])
+            nodes.push(n)
+            s.append(b, n)?
+        }
+        3 | 4 => nodes.push(s.append_text(b, "z")?)
+        5 => s.append(b, a)?
+        6 => s.extract(a)
+        7 => s.insert_after(a, if roll(mut seed, 2) == 0 { [] } else { [b] })?
+        8 => s.replace_with(a, [b])?
+        9 => s.unwrap(a)?
+        10 => { if a != s.root() { s.decompose(a) } }
+        11 => nodes.push(s.copy_tree(a))
+        _ => {
+            // Goes on with a copy, sometimes one whose first node was moved to the end.
+            let fresh = Soup.new()
+            let kept = fresh.adopt(s, a)
+            assert fresh.to_html(kept) == s.to_html(a)
+            if roll(mut seed, 4) == 0 && fresh.first_child(kept) is .Some(first) { fresh.append(kept, first)? }
+            let want = fresh.to_html(kept)
+            fresh.append(fresh.root(), kept)?
+            assert fresh.to_html(fresh.root()) == want
+            s = move fresh
+            nodes = [s.root(), kept]
+            for n in s.descendants(s.root()) { nodes.push(n) }
+        }
+    }
+    1
+}
+
+test "searches agree with and without the lookup after any edits" {
+    let seed: u64 = 7
+    let made: u64 = 0
+    let used: u64 = 0
+    for _ in 0..300u64 {
+        let page = ""
+        for i in 0..roll(mut seed, 60) {
+            page.push(["<p class=a>x", "<b id=i$i>", "</b>", "<i>t", "</p>", "</i>", "<br>", "y"][roll(mut seed, 8)])
+        }
+        let s = if roll(mut seed, 4) == 0 { Soup.new() } else { Soup.parse(page)? }
+        let nodes: Vec<Node> = [s.root()]
+        for n in s.descendants(s.root()) { nodes.push(n) }
+        for _ in 0..12u64 {
+            made += change(mut s, mut nodes, mut seed) catch {
+                EditError.NoParent | EditError.NotATag | EditError.Cycle | EditError.Decomposed => 0
+            }
+            for top in [s.root(), nodes[roll(mut seed, nodes.len())]] {
+                let quick = answers(s, top)?
+                let sorted = s.sorted
+                if sorted != 0 { used += 1 }
+                s.sorted = 0
+                assert quick == answers(s, top)?
+                s.sorted = sorted
+            }
+        }
+    }
+    assert made > 1500 && used > 1000
+}
+
+priv fn answers(s: Soup, top: Node) -> str fails { SelectorError } {
+    let out = "${s.text(top)}|${s.to_html(top)}"
+    if !s.is_tag(top) { return out }
+    for name in ["p", "b", "i"] { out.push("|${s.find_all_tags(top, name)}") }
+    out.push("|${s.find_all(top, Filter.any().with_class("a"))}|${s.find(top, Filter.tag("b"))}")
+    for css in ["p b", "p > i", "p.a, b", "i:nth-child(2)", "p:has(b)"] { out.push("|${s.select(top, css)?}") }
+    out
+}
+
+test "putting a tree in and taking it out doesn't walk it each time" {
+    let n = 100000u64
+    let s = Soup.new()
+    let top = s.new_tag("div", [])
+    for _ in 0..n { let _ = s.append_text(top, "a")? }
+    // Once with its nodes in order, and then with the last two swapped.
+    for _ in 0..2u64 {
+        for _ in 0..n {
+            s.append(s.root(), top)?
+            s.set_name(top, "p")
+            s.extract(top)
+            let _ = s.new_string("b")
+        }
+        let late = s.new_tag("p", [])
+        s.append(top, s.new_tag("b", []))?
+        s.append(top, late)?
+    }
+}

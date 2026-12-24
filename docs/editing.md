@@ -159,7 +159,8 @@ assert outcome == "destroyed"
 
 A `Soup` keeps what edits take out, because you may still hold a `Node` for it. So a document that a
 program goes on editing keeps growing. Copy it to a new one now and then, and let the old one go. The
-nodes of the old one mean nothing in the new one.
+nodes of the old one mean nothing in the new one. The copy keeps only the live nodes, and searches in
+it are as fast as in a fresh parse until you next put something into it.
 
 ```blood
 let fresh = bsoup.Soup.new()

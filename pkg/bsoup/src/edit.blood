@@ -56,8 +56,8 @@ priv fn detach(mut s: Soup, at: u32) {
     s.cells[at].next = NIL
 }
 
-/// How far up `mark_gone` looks for what follows a node, so that taking a deep page apart from the
-/// inside stays fast.
+/// How far up `mark_gone` and `subtree_last` look from one node towards its ancestors, so that
+/// taking a deep page apart from the inside stays fast.
 priv const MAX_CLIMB: u64 = 64
 
 /// Notes that the node at `at` is about to leave the tree, so that searches can still go by number.
@@ -112,9 +112,41 @@ priv fn link_last(mut s: Soup, parent: u32, at: u32) {
     s.cells[first].prev = at
 }
 
+/// Whether nothing in the document follows `parent`'s subtree. While `Soup.sorted` is set, the last
+/// cell of the sorted range is the last node in document order, so this asks whether that node is
+/// `parent` itself or inside it. Nothing follows the document, and the look upwards is bounded, so
+/// that a page nested deeply stays fast to edit; past the bound the answer is no.
+priv fn subtree_last(s: Soup, parent: u32) -> bool {
+    if parent == 0 { return true }
+    if s.sorted == 0 { return false }
+    let i = s.sorted - 1
+    let left = MAX_CLIMB
+    while i != NIL {
+        if i == parent { return true }
+        i = s.cells[i].parent
+        left -= 1
+        if left == 0 { return false }
+    }
+    false
+}
+
 /// Links a detached node into `parent` before its child `before`, or last when that is `NIL`.
+/// While `Soup.sorted` is set, cells `0..sorted` are the document's nodes in document order and
+/// `TagInfo.tags` holds each name's cell numbers in that order. A single new cell at the end of
+/// the document keeps that true when it is appended last to a node with nothing after its subtree.
 priv fn link_before(mut s: Soup, parent: u32, before: u32, at: u32) {
-    s.sorted = 0
+    let keeps_sorted = s.sorted != 0 && before == NIL && s.gone.is_empty()
+        && at == s.sorted && s.cells.len().to_u32() == s.sorted + 1
+        && s.cells[at].first == NIL && subtree_last(s, parent)
+    if !keeps_sorted {
+        s.sorted = 0
+    } else {
+        if s.cells[at].kind is .Tag {
+            let name = s.cells[at].name.to_u64()
+            s.tags[name].tags.push(at)
+        }
+        s.sorted += 1
+    }
     if before == NIL {
         link_last(mut s, parent, at)
         return
@@ -191,15 +223,44 @@ pub fn Soup.insert(mut s: Soup, parent: Node, index: u64, child: Node) fails { E
 priv fn move_before(mut s: Soup, parent: u32, before: u32, at: u32) {
     if before == at { return }
     if s.cells[at].kind is .Document {
+        let fresh = s.sorted == 0 && s.gone.is_empty() && parent == 0 && before == NIL && s.cells[parent].first == NIL
         while s.cells[at].first != NIL {
             let child = s.cells[at].first
             detach(mut s, child)
             link_before(mut s, parent, before, child)
         }
+        if fresh && at + 1 == s.cells.len().to_u32() { restore_lookup(mut s, at) }
         return
     }
+    let fresh = s.sorted == 0 && s.gone.is_empty() && parent == 0 && before == NIL
+        && s.cells[parent].first == NIL && at == 1
     detach(mut s, at)
     link_before(mut s, parent, before, at)
+    if fresh { restore_lookup(mut s, s.cells.len().to_u32()) }
+}
+
+/// Lets searches go by number again if the tree under the document is exactly the cells `1..to`, in
+/// order. That takes a walk over all of it, so it waits until the `Soup` is twice as big as at the last
+/// one. Otherwise a program that keeps putting a tree in and taking it out would pay for it each time.
+priv fn restore_lookup(mut s: Soup, to: u32) {
+    if s.cells.len() / 2 < s.lookup_checked { return }
+    s.lookup_checked = s.cells.len()
+    if numbered_in_order(s, to) { rebuild_lookup(mut s, to) }
+}
+
+/// Whether the tree under the document is exactly the cells `1..to`, in document order, so that
+/// searches can go by number. A walk that reaches every one of them in turn proves both that none
+/// has left and that the numbers still tell the document's order, which building a detached tree
+/// out of plant order breaks.
+priv fn numbered_in_order(s: Soup, to: u32) -> bool {
+    let want: u32 = 1
+    let i = s.cells[0].first
+    while i != NIL {
+        if i != want { return false }
+        want += 1
+        i = next_in(s, i, 0)
+    }
+    want == to
 }
 
 /// Adds `child` as the last child of `parent`.
@@ -251,6 +312,8 @@ pub fn Soup.insert_after(mut s: Soup, n: Node, nodes: Vec<Node>) fails { EditErr
 
 /// Forgets a node that only held a place, which has to be the newest one.
 priv fn drop_mark(mut s: Soup, mark: u32) {
+    // A mark that kept the sorted range is its last cell, so leaving it out leaves the rest sorted.
+    if s.sorted == mark + 1 { s.sorted = mark }
     detach(mut s, mark)
     let _ = s.cells.pop() ?? Cell { kind: .Text }
 }
@@ -339,6 +402,8 @@ pub fn Soup.copy_tree(mut s: Soup, n: Node) -> Node {
 
 /// Copies `n` and everything inside it from another document, outside this one's tree.
 pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
+    let empty = s.cells.len() == 1 && s.gone.is_empty() && s.cells[0].first == NIL
+    let document = other.cells[n.at].kind is .Document
     let cells = lift(other, n.at, s.cells.len().to_u32())
     // What the numbers of `other`'s names are here, or `NIL` until one comes up.
     let tags = Vec.filled(other.tag_names.texts.len(), NIL)
@@ -368,7 +433,36 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
         }
         at += 1
     }
+    if empty && document { return Node { at: move_document_copy_last(mut s, top.at) } }
     top
+}
+
+/// Moves a copied document after its contents, so that appending it to an empty document leaves
+/// the empty document cell last, just outside the sorted range.
+priv fn move_document_copy_last(mut s: Soup, base: u32) -> u32 {
+    let last = s.cells.len().to_u32() - 1
+    let top = s.cells[base]
+    for i in base..last { s.cells[i] = s.cells[i + 1] }
+    s.cells[last] = top
+    for i in base..s.cells.len().to_u32() {
+        let c = s.cells[i]
+        s.cells[i] = Cell {
+            parent: rotate_link(c.parent, base, last)
+            prev: rotate_link(c.prev, base, last)
+            next: rotate_link(c.next, base, last)
+            first: rotate_link(c.first, base, last)
+            ..c
+        }
+    }
+    last
+}
+
+@inline
+priv fn rotate_link(link: u32, base: u32, last: u32) -> u32 {
+    if link == NIL { NIL }
+    else if link == base { last }
+    else if link > base && link <= last { link - 1 }
+    else { link }
 }
 
 priv fn adopt_tag_name(mut s: Soup, mut ids: Vec<u32>, other: Soup, id: u32) -> u32 {

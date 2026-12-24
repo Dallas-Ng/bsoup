@@ -53,6 +53,7 @@ pages = [
 [[group]]
 title = "Project"
 pages = [
+    "blood-versions",
     "testing",
     "benchmarks",
     { page = "changelog", file = "CHANGELOG.md" },

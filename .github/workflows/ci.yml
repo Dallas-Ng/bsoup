@@ -19,8 +19,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A new push to a pull request replaces the run before it.
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A new push to a pull request replaces the run before it. The blood workflow tests several versions in one run.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}${{ inputs.blood }}
   cancel-in-progress: true
 jobs:
   # See CONTRIBUTING.md.

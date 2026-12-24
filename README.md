@@ -27,7 +27,8 @@ doesn't show.
 
 ## Install
 
-You need Blood 0.0.21. In a project (`blood new app` makes one):
+You need Blood 0.0.21, or [another version that works](docs/blood-versions.md). In a project (`blood new app`
+makes one):
 
 ```sh
 blood pkg add github:dallas-ng/bsoup@v0.1.0 --path pkg/bsoup

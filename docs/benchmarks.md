@@ -61,7 +61,7 @@ Against other libraries:
 | cheerio (parse5) | JavaScript | 55.5* | 1.7 | 1.9 | 3.6* | 1.9* | 9.3* | 198 | 9% |
 | cheerio (htmlparser2) | JavaScript | 21.4 | 1.5 | 1.8 | 3.3* | 1.4* | 11.4* | 112 | 6% |
 
-Every attempt, from the fastest to the slowest:
+#### Every attempt
 
 ![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](benchmark-real.svg)
 
@@ -172,7 +172,7 @@ Against other libraries:
 | cheerio (parse5) | JavaScript | 1,857* | 215 | 213 | 242 | 294* | 307* | 711* | 1,979 | 17% |
 | cheerio (htmlparser2) | JavaScript | 792* | 118 | 128 | 143 | 184* | 144* | 526* | 950 | 5% |
 
-Every attempt, from the fastest to the slowest:
+#### Every attempt
 
 ![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.](benchmark-generated.svg)
 

@@ -167,38 +167,9 @@ def chart(figures, unit, more, less):
     return f'        <ol class="chart">\n{rows}        </ol>\n'
 
 
-def ranges(spans, unit):
-    """From the lowest attempt to the highest, with a dot at the average. In steps of ten times, or the shortest wouldn't show."""
-    low = math.log10(min(s[0] for s in spans.values())) - 0.08
-    high = math.log10(max(s[2] for s in spans.values())) + 0.08
-
-    def at(n):
-        return f"{(math.log10(n) - low) / (high - low) * 100:.2f}%"
-    marks = [10.0 ** d for d in range(math.ceil(low), math.floor(high) + 1)]
-    grid = ", ".join(f"linear-gradient(var(--line), var(--line)) {at(m)} 0 / 1px 100% no-repeat" for m in marks)
-    axis = "".join(f'<i style="left:{at(m)}">{m:,.{max(0, -round(math.log10(m)))}f}{f" {unit}" if m == marks[-1] else ""}</i>' for m in marks)
-    rows = ""
-    for e in sorted(spans, key=lambda e: spans[e][1]):
-        least, average, most = spans[e]
-        rows += (f'            <li{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><span>{SHORT[e][0]}</span>'
-                 f'<span class="track" style="--a:{at(least)};--m:{at(average)};--z:{at(most)}"></span>'
-                 + "".join(f'<span class="n"><span class="sr">{word} </span>{fine(n)}</span>' for word, n in [("Fastest" if unit == "ms" else "Least", least), ("average", average), ("slowest" if unit == "ms" else "most", most)])
-                 + "</li>\n")
-    return f'''        <details class="spread">
-          <summary>{"Fastest, average and slowest attempt" if unit == "ms" else "Least, average and most in any run"}</summary>
-          <p>A line goes from min to max, with a dot at the average. Each gridline is 10 times the one before.</p>
-          <ol class="range" style="--grid:{grid}">
-            <li class="head" aria-hidden="true"><span></span><span class="axis">{axis}</span><span class="n">min</span><span class="n">avg</span><span class="n">max</span></li>
-{rows}          </ol>
-        </details>
-'''
-
-
 def page(real):
     """The landing page's section, on the real page, which is the fair one to quote."""
     middle, peak = summary(real)
-    every = attempts(real)
-    peaks = {e: (min(m) / 1e6, statistics.fmean(m) / 1e6, max(m) / 1e6) for e, m in real["peak_bytes"].items()}
     ratio = middle["html.parser"]["parse"] / middle["bsoup"]["parse"]
     tabs = panels = ""
     for k, (job, name) in enumerate(JOBS):
@@ -206,13 +177,13 @@ def page(real):
         off = "" if k == 0 else ' tabindex="-1"'
         tabs += f'        <button type="button" role="tab" id="t-{job}" aria-controls="p-{job}" aria-selected="{str(k == 0).lower()}"{off}><span>{name}</span></button>\n'
         panels += (f'      <div role="tabpanel" id="p-{job}" aria-labelledby="t-{job}"{"" if k == 0 else " hidden"}>\n'
-                   + (chart(figures, "MB", "more", "less") + ranges(peaks, "MB") if job == "memory" else chart(figures, "ms", "slower", "faster") + ranges({e: [n / 1e6 for n in v[job][:3]] for e, v in every.items()}, "ms")) + "      </div>\n")
+                   + (chart(figures, "MB", "more", "less") if job == "memory" else chart(figures, "ms", "slower", "faster")) + "      </div>\n")
     return f'''    <div class="about stay">
       <h2>{ratio:.0f} times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same {real['bytes'] / 1e6:.1f} MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
       <p>Each bar is the median of {len(real['ns']['bsoup'])} runs.</p>
-      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a></p>
+      <p class="go"><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md">How we benchmark</a><a href="https://github.com/Dallas-Ng/bsoup/blob/main/docs/benchmarks.md#every-attempt">Min, average and max</a></p>
     </div>
     <div data-tabs>
       <div class="tabs" role="tablist" aria-label="What to compare">
@@ -235,7 +206,7 @@ def main():
     for r, picture in [(real, "benchmark-real.svg"), (made, "benchmark-generated.svg")]:
         (ROOT / "docs" / picture).write_text(plot(r))
         text += (f"\n### {title(r)}\n\n{steps_table(r)}\nAgainst other libraries:\n\n{shared_table(r)}\n"
-                 f"Every attempt, from the fastest to the slowest:\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
+                 f"#### Every attempt\n\n![A panel for each step, with each library's fastest, average and slowest time. The table below has the same figures.]({picture})\n\n"
                  f"<details>\n<summary>The fastest, average and slowest attempt of every step</summary>\n\n{attempts_table(r)}\n</details>\n")
     put("docs/benchmarks.md", text)
     put("README.md", f"{title(real)}:\n\n{steps_table(real)}\nThe same page in other libraries:\n\n{shared_table(real)}\n{STAR}")

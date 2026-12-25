@@ -216,7 +216,7 @@ priv fn is_short(w: TagWalk) -> bool { w.to - w.at <= FEW_NODES.to_u64() }
 priv fn start_walk(mut w: TagWalk, s: Soup, top: u32, name: u32, one: bool) -> bool {
     if top >= s.sorted { return false }
     if !s.gone.is_empty() {
-        w.gone = first_from(s.gone.len(), top) { i => s.gone[i].1 - 1 }
+        w.gone = std.slice.partition_point(s.gone) { g => g.1 <= top }
         if w.gone < s.gone.len() && s.gone[w.gone].0 <= top { return false }
     }
     let end = next_after(s, top, NIL)
@@ -236,33 +236,20 @@ priv fn start_walk(mut w: TagWalk, s: Soup, top: u32, name: u32, one: bool) -> b
 
 /// Goes on by `TagInfo.tags`, from the node at `w.at` up to `end`.
 priv fn walk_list(mut w: TagWalk, s: Soup, end: u32) {
-    let k = w.name.to_u64()
+    let tags: [u32] = s.tags[w.name.to_u64()].tags
     let from = w.at.to_u32()
-    let count = s.tags[k].tags.len()
-    let at = if from == 1 { 0 } else { first_from(count, from) { i => s.tags[k].tags[i] } }
-    let to = count
+    let at = if from == 1 { 0 } else { std.slice.partition_point(tags) { i => i < from } }
+    let to = tags.len()
     if end != s.sorted {
         // The end is usually near.
         let far: u64 = 1
-        while at + far < count && s.tags[k].tags[at + far] < end { far *= 2 }
-        to = at + first_from(std.num.min(far, count - at), end) { i => s.tags[k].tags[at + i] }
+        while at + far < to && tags[at + far] < end { far *= 2 }
+        to = at + std.slice.partition_point(tags[at..std.num.min(at + far, to)]) { i => i < end }
     }
     w.by_node = false
     w.at = at
     w.to = to
     w.rest = 0
-}
-
-/// The first of `len` rising numbers that is at least `least`, or `len`.
-@inline
-priv fn first_from(len: u64, least: u32, number: u64 -> u32) -> u64 {
-    let lo: u64 = 0
-    let hi = len
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2
-        if number(mid) < least { lo = mid + 1 } else { hi = mid }
-    }
-    lo
 }
 
 /// The next tag, or `NIL`.

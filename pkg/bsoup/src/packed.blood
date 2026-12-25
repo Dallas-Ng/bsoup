@@ -20,8 +20,8 @@ priv fn number(d: [u8], mut i: u64) -> u64 {
 // The symbols of a table for `lay`. One below `STEPS` is the character that comes that many after the next one,
 // without counting those that are used. Most are close to the one before like this.
 priv const STEPS: u64 = 46
-/// This and one more symbol are how far the character is from the one before, plus `NEAR_MIDDLE`.
-priv const NEARS: u64 = 32
+/// From `STEPS` to `FAR`, this and one more symbol are how far the character is from the one before, plus
+/// `NEAR_MIDDLE`.
 priv const NEAR_MIDDLE: u64 = 1472
 /// This and two more symbols are the character itself. After `WIDE`, it is in the third plane.
 priv const FAR: u64 = 78

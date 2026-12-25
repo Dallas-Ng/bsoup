@@ -702,7 +702,10 @@ priv fn items_of(s: Soup, a: AttrCell) -> Vec<str> {
 }
 
 /// Where the items of the `ODD_LIST` `a` are in `Soup.odd_lists`.
-priv fn odd_place(s: Soup, a: AttrCell) -> u64 { first_from(s.odd_lists.len(), attr_span(s, a).at) { i => s.odd_lists[i].0 } }
+priv fn odd_place(s: Soup, a: AttrCell) -> u64 {
+    let at = attr_span(s, a).at
+    std.slice.partition_point(s.odd_lists) { l => l.0 < at }
+}
 
 /// Keeps a list as an `ODD_LIST`, and returns where its text is.
 priv fn keep_odd(mut s: Soup, items: Vec<str>) -> Span {
@@ -966,21 +969,23 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
     .Some((at + 1, if end == NIL { s.sorted } else { end }))
 }
 
+/// All the text of `n`, if it has at most one string in it, looking through single children. `None` when there
+/// may be more.
+@inline(always)
+priv fn only_text(s: Soup, n: Node) -> Option<view str> {
+    let c = s.cells[n.at]
+    let texts = c.texts
+    while c.kind.is_tag() {
+        if c.first == NIL { return .Some("") }
+        c = s.cells[c.first]
+        if c.next != NIL { return .None }
+    }
+    .Some(if collects(texts, c.kind) { text_at(s, string_of(c)) } else { "" })
+}
+
 /// All the text inside `n`, run together.
 pub fn Soup.text(s: Soup, n: Node) -> str {
-    let c = s.cells[n.at]
-    if !c.kind.is_tag() { return if collects(c.texts, c.kind) { text_at(s, string_of(c)).to_owned() } else { "" } }
-    let first = c.first
-    if first == NIL { return "" }
-    let f = s.cells[first]
-    if f.next == NIL && !f.kind.is_tag() {
-        return if collects(c.texts, f.kind) { text_at(s, string_of(f)).to_owned() } else { "" }
-    }
-    if s.string_node(n) is .Some(only) {
-        let o = s.cells[only.at]
-        return if collects(c.texts, o.kind) { text_at(s, string_of(o)).to_owned() } else { "" }
-    }
-    joined_plain(s, n.at)
+    if only_text(s, n) is .Some(t) { t.to_owned() } else { joined_plain(s, n.at) }
 }
 
 /// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
@@ -993,26 +998,7 @@ pub struct TextOptions {
 
 /// The text inside `n`, joined as `options` says.
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
-    let c = s.cells[n.at]
-    if !c.kind.is_tag() {
-        if !collects(c.texts, c.kind) { return "" }
-        let t = text_at(s, string_of(c))
-        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
-    }
-    let first = c.first
-    if first == NIL { return "" }
-    let f = s.cells[first]
-    if f.next == NIL && !f.kind.is_tag() {
-        if !collects(c.texts, f.kind) { return "" }
-        let t = text_at(s, string_of(f))
-        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
-    }
-    if s.string_node(n) is .Some(only) {
-        let o = s.cells[only.at]
-        if !collects(c.texts, o.kind) { return "" }
-        let t = text_at(s, string_of(o))
-        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
-    }
+    if only_text(s, n) is .Some(t) { return (if options.strip { strip(t) } else { t }).to_owned() }
     joined_many(s, n.at, options.separator, !options.separator.is_empty(), options.strip)
 }
 
@@ -1070,41 +1056,6 @@ priv fn joined_plain_big(s: Soup, texts: Kind, other: Kind) -> str {
     out
 }
 
-/// `Soup.clean_text` for a tag with several descendants: strips each piece and joins with `" "`.
-@inline(never)
-@overflow(wrap)
-priv fn joined_clean(s: Soup, at: u32) -> str {
-    let texts = s.cells[at].texts
-    let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
-    let batch: [u8; 1024] = [0; 1024]
-    let held: u64 = 0
-    let other = if texts is .Text { Kind.CData } else { texts }
-    let first = true
-    let runs = runs_inside(s, at)
-    while next_run(mut runs, s) {
-        for c in cells_of(s, runs) {
-            if c.kind != texts && c.kind != other { continue }
-            let (from, to) = strip_ends(s.pool, c.at.to_u64(), c.at.to_u64() + c.rest.to_u64())
-            if from == to { continue }
-            if !first {
-                if held < 1024 {
-                    batch[held] = ' '
-                    held += 1
-                } else {
-                    flush(mut out, batch[0..held])
-                    batch[0] = ' '
-                    held = 1
-                }
-            }
-            first = false
-            held = gather(mut out, mut batch, held, s.pool, from, to)
-        }
-    }
-    if out.is_empty() { return std.text.from_utf8_slice(batch[0..held]) ?? "" }
-    flush(mut out, batch[0..held])
-    out
-}
-
 /// The strings inside the node at `at`, with `separator` between them if `separated` is set. With `stripped`
 /// set, without the whitespace around each, and without the blank ones.
 @inline(never)
@@ -1112,7 +1063,7 @@ priv fn joined_clean(s: Soup, at: u32) -> str {
 priv fn joined_many(s: Soup, at: u32, separator: str, separated: bool, stripped: bool) -> str {
     let texts = s.cells[at].texts
     let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
-    let batch: [u8; 512] = [0; 512]
+    let batch: [u8; 1024] = [0; 1024]
     let held: u64 = 0
     let other = if texts is .Text { Kind.CData } else { texts }
     let first = true

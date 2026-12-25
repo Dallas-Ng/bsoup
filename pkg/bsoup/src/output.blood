@@ -222,105 +222,49 @@ priv fn write_xml_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whol
         settle(mut out)
         let c = s.cells[p]
         if c.kind is .Tag {
-            let prefixed = c.state & HAS_PREFIX != 0
-            if c.many == 0 && !prefixed {
-                let mark = s.tags[c.name.to_u64()].mark.to_u64()
-                let nlen = s.tag_names.texts[c.name.to_u64()].len()
-                if c.first != NIL {
-                    let ch = s.cells[c.first]
-                    if ch.next == NIL && ch.kind is .Text {
-                        put(mut out, s.pool, mark, mark + nlen + 2)
-                        let (from, to) = bounds(string_of(ch))
-                        if ch.state & PLAIN != 0 {
-                            put_text(mut out, s.pool, from, to)
-                        } else {
-                            put_escaped(mut out, s.pool, from, to)
-                        }
-                        put(mut out, s.pool, mark + nlen + 2, mark + nlen * 2 + 5)
-                    } else {
-                        put(mut out, s.pool, mark, mark + nlen + 2)
-                        p = c.first
-                        continue
-                    }
-                } else if c.state & VOID != 0 {
-                    put(mut out, s.pool, mark, mark + nlen + 1)
-                    make_room(mut out, 2)
-                    out.data.put_u16_le(out.len, 0x3e2f)
-                    out.len += 2
-                } else {
-                    put(mut out, s.pool, mark, mark + nlen * 2 + 5)
-                }
-            } else if c.many == 0 && prefixed && c.first != NIL {
-                let ch = s.cells[c.first]
-                if ch.next == NIL && ch.kind is .Text {
-                    let pfx: view str = s.tag_names.texts[prefix_of(s, c).to_u64()]
-                    let nm: view str = s.tag_names.texts[c.name.to_u64()]
-                    put_byte(mut out, '<')
-                    put(mut out, pfx, 0, pfx.len())
-                    put_byte(mut out, ':')
-                    put(mut out, nm, 0, nm.len())
-                    put_byte(mut out, '>')
-                    let (from, to) = bounds(string_of(ch))
-                    if ch.state & PLAIN != 0 {
-                        put_text(mut out, s.pool, from, to)
-                    } else {
-                        put_escaped(mut out, s.pool, from, to)
-                    }
-                    put_str(mut out, "</")
-                    put(mut out, pfx, 0, pfx.len())
-                    put_byte(mut out, ':')
-                    put(mut out, nm, 0, nm.len())
-                    put_byte(mut out, '>')
-                } else {
-                    let run = Run {}
-                    write_start(mut out, mut run, s, p, c, o, false)
-                    end_run(mut out, mut run, s, o)
-                    put_byte(mut out, '>')
-                    p = c.first
-                    continue
-                }
+            let void = c.first == NIL && c.state & VOID != 0
+            if c.many == 0 && !void {
+                write_bare_start(mut out, s, c)
             } else {
                 let run = Run {}
                 write_start(mut out, mut run, s, p, c, o, false)
                 end_run(mut out, mut run, s, o)
-                if c.first != NIL {
-                    put_byte(mut out, '>')
+                if void { put_byte(mut out, '/') }
+                put_byte(mut out, '>')
+            }
+            if c.first != NIL {
+                let only = s.cells[c.first]
+                if only.next != NIL || !(only.kind is .Text) {
                     p = c.first
                     continue
                 }
-                if c.state & VOID != 0 {
-                    make_room(mut out, 2)
-                    out.data.put_u16_le(out.len, 0x3e2f)
-                    out.len += 2
-                } else {
-                    put_byte(mut out, '>')
-                    write_end(mut out, s, p, c)
-                }
+                write_text(mut out, s, only)
             }
+            if !void { write_end(mut out, s, c) }
         } else if c.kind is .Document {
             if c.first != NIL {
                 p = c.first
                 continue
             }
         } else if c.kind is .Text {
-            let (from, to) = bounds(string_of(c))
-            if c.state & PLAIN != 0 {
-                put_text(mut out, s.pool, from, to)
-            } else {
-                put_escaped(mut out, s.pool, from, to)
-            }
+            write_text(mut out, s, c)
         } else {
             write_string(mut out, s, p, string_of(c), o.formatter, [])
         }
         while p != top && s.cells[p].next == NIL {
             p = s.cells[p].parent
-            if (p != top || whole) && s.cells[p].kind is .Tag {
-                write_end(mut out, s, p, s.cells[p])
-            }
+            if (p != top || whole) && s.cells[p].kind is .Tag { write_end(mut out, s, s.cells[p]) }
         }
         if p == top { break }
         p = s.cells[p].next
     }
+}
+
+/// Writes ordinary text, escaped as `Minimal` does.
+@inline(always)
+priv fn write_text(mut out: Sink, s: Soup, c: Cell) {
+    let (from, to) = bounds(string_of(c))
+    if c.state & PLAIN != 0 { put_text(mut out, s.pool, from, to) } else { put_escaped(mut out, s.pool, from, to) }
 }
 
 /// `write_nodes` without the indentation. Most of a page prints the way it is written, so this collects
@@ -343,10 +287,9 @@ priv fn write_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whole: b
         let joined = p + 1 < end && s.cells[p + 1].state & JOINED != 0
         let place = if joined { place_of(s.cells[p + 1]) } else { 0 }
         if c.kind is .Tag {
-            if c.many == 0 && c.first != NIL && !joined && c.state & HAS_PREFIX == 0 && !(as_written && c.state & NAMED != 0) {
+            if c.many == 0 && c.first != NIL && !joined && !(as_written && c.state & NAMED != 0) {
                 end_run(mut out, mut run, s, o)
-                let mark = s.tags[c.name.to_u64()].mark.to_u64()
-                put(mut out, s.pool, mark, mark + s.tag_names.texts[c.name.to_u64()].len() + 2)
+                write_bare_start(mut out, s, c)
                 p = c.first
                 continue
             }
@@ -373,7 +316,7 @@ priv fn write_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whole: b
                 put_byte(mut out, '>')
             } else {
                 put_byte(mut out, '>')
-                write_end(mut out, s, p, c)
+                write_end(mut out, s, c)
             }
         } else if c.kind is .Document {
             if c.first != NIL {
@@ -399,7 +342,7 @@ priv fn write_plain(mut out: Sink, s: Soup, top: u32, o: DecodeOptions, whole: b
             p = s.cells[p].parent
             if (p != top || whole) && s.cells[p].kind is .Tag {
                 end_run(mut out, mut run, s, o)
-                write_end(mut out, s, p, s.cells[p])
+                write_end(mut out, s, s.cells[p])
             }
         }
         if p == top { break }
@@ -607,7 +550,7 @@ priv const FEW_ATTRS: u64 = 8
 priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part) {
     let c = s.cells[at]
     if part is .Close {
-        write_end(mut out, s, at, c)
+        write_end(mut out, s, c)
         return
     }
     let run = Run {}
@@ -618,16 +561,12 @@ priv fn write_tag(mut out: Sink, s: Soup, at: u32, o: DecodeOptions, part: Part)
 }
 
 /// Writes `</name>`.
-@inline
+@inline(always)
 @overflow(wrap)
-priv fn write_end(mut out: Sink, s: Soup, at: u32, c: Cell) {
+priv fn write_end(mut out: Sink, s: Soup, c: Cell) {
     if c.state & HAS_PREFIX != 0 {
-        let pfx: view str = s.tag_names.texts[prefix_of(s, c).to_u64()]
-        let nm: view str = s.tag_names.texts[c.name.to_u64()]
         put_str(mut out, "</")
-        put(mut out, pfx, 0, pfx.len())
-        put_byte(mut out, ':')
-        put(mut out, nm, 0, nm.len())
+        write_full_name(mut out, s, c)
         put_byte(mut out, '>')
         return
     }
@@ -635,6 +574,30 @@ priv fn write_end(mut out: Sink, s: Soup, at: u32, c: Cell) {
     let mark = s.tags[c.name.to_u64()].mark.to_u64()
     let half = s.tag_names.texts[c.name.to_u64()].len() + 2
     put(mut out, s.pool, mark + half, mark + half * 2 + 1)
+}
+
+/// Writes `<name>`, for a tag without attributes.
+@inline(always)
+@overflow(wrap)
+priv fn write_bare_start(mut out: Sink, s: Soup, c: Cell) {
+    if c.state & HAS_PREFIX != 0 {
+        put_byte(mut out, '<')
+        write_full_name(mut out, s, c)
+        put_byte(mut out, '>')
+        return
+    }
+    let mark = s.tags[c.name.to_u64()].mark.to_u64()
+    put(mut out, s.pool, mark, mark + s.tag_names.texts[c.name.to_u64()].len() + 2)
+}
+
+/// Writes `prefix:name`.
+@inline(always)
+priv fn write_full_name(mut out: Sink, s: Soup, c: Cell) {
+    let prefix: view str = s.tag_names.texts[prefix_of(s, c).to_u64()]
+    let name: view str = s.tag_names.texts[c.name.to_u64()]
+    put(mut out, prefix, 0, prefix.len())
+    put_byte(mut out, ':')
+    put(mut out, name, 0, name.len())
 }
 
 /// Writes a tag up to its `>`. Some of that can be left in `run`.
@@ -651,12 +614,8 @@ priv fn write_start(mut out: Sink, mut run: Run, s: Soup, at: u32, c: Cell, o: D
             let mark = s.tags[c.name.to_u64()].mark.to_u64()
             put(mut out, s.pool, mark, mark + s.tag_names.texts[c.name.to_u64()].len() + 1)
         } else {
-            let pfx: view str = s.tag_names.texts[prefix_of(s, c).to_u64()]
-            let nm: view str = s.tag_names.texts[c.name.to_u64()]
             put_byte(mut out, '<')
-            put(mut out, pfx, 0, pfx.len())
-            put_byte(mut out, ':')
-            put(mut out, nm, 0, nm.len())
+            write_full_name(mut out, s, c)
         }
     }
     if c.many > 0 { write_attrs(mut out, mut run, s, attrs_at(s, at), o) }

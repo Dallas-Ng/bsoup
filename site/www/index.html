@@ -240,7 +240,8 @@ footer { position: relative; margin-top: 28px; padding: clamp(48px, 5vw, 72px) 0
 footer::before { content: ""; position: absolute; inset: -12px -40px auto; height: 40px; background: var(--mark); filter: url(#torn) }
 footer .wrap { position: relative; container-type: inline-size }
 footer .small { padding: clamp(20px, 2.4vw, 32px) 0 max(28px, env(safe-area-inset-bottom)); font-size: 14px; font-weight: 550; text-align: center; text-wrap: balance } .small a { display: inline-block; padding: 6px 0; text-decoration-color: currentColor }
-.lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px } .lists h3 { margin-bottom: 8px; font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase }
+/* Above .big: its letters’ box is taller than its line, and would take the clicks of the last links. */
+.lists { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px } .lists h3 { margin-bottom: 8px; font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase }
 .lists a { display: block; width: fit-content; padding: 8px 0; font-size: 18px; font-weight: 600; line-height: 1.35; text-decoration: none } .lists a:hover { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 2px }
 footer :focus-visible { outline-color: var(--on) }
 .next a.hit { background: var(--paint) no-repeat 0 100% / 100% 100%; border-color: transparent }

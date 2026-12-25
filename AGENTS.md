@@ -31,6 +31,7 @@ body uses [the template](.github/pull_request_template.md), including when you c
 | `parser.blood`, `scan.blood`, `names.blood` | HTML to a tree |
 | `xml.blood` | XML to a tree, with the builder in `parser.blood` |
 | `encoding.blood`, `cjk.blood` | Bytes to text, and back. The second has the encodings of East Asia |
+| `packed.blood` | Reads the tables in `*_data.blood` |
 | `filter.blood`, `search.blood` | `Filter`, `Rule`, and the `find` calls |
 | `css/` | Selectors: `parse.blood` compiles them, `match.blood` runs them |
 | `query.blood` | `query` and its relatives, which Beautiful Soup doesn't have |

@@ -775,7 +775,8 @@ priv fn plain_named(text: str, names: std.BTreeMap<u64, u64>, every_amp: bool) -
         if k == NOWHERE {
             out.push(text[i..end])
         } else {
-            out.push("&${ESCAPE_NAMES[ESCAPE_NAMES_AT[k].to_u64()..ESCAPE_NAMES_AT[k + 1].to_u64()]};")
+            let name = ENTITY.written[k].to_u64()
+            out.push("&${ENTITY.names[ENTITY.names_at[name].to_u64()..ENTITY.names_at[name + 1].to_u64()]};")
         }
         i = if pair != NOWHERE { end + scalar_len(text.byte(end)) } else { end }
     }
@@ -784,7 +785,7 @@ priv fn plain_named(text: str, names: std.BTreeMap<u64, u64>, every_amp: bool) -
 
 test "named entities, wherever they fall" {
     let names: std.BTreeMap<u64, u64> = std.BTreeMap.new()
-    for k in 0..ESCAPE_KEYS.len() { names.insert(ESCAPE_KEYS[k], k) }
+    for k in 0..ENTITY.keys.len() { names.insert(ENTITY.keys[k], k) }
     let bits = ["a", " and some more words that fill a step", "=\u{20e5}", "<\u{20d2}", "<", ">\u{338}", "é", "&", "&eacute;", "&é;", "&#12;", "&#x", "Привет", "中文", "\u{205f}\u{200a}", "\u{2242}\u{338}", "\u{1d538}", "\u{338}", "="]
     for a in bits {
         for b in bits {
@@ -796,14 +797,14 @@ test "named entities, wherever they fall" {
         }
     }
     // What `escape_name` and the tests before it take for granted about the table.
-    for k in 0..ESCAPE_KEYS.len() {
-        let key = ESCAPE_KEYS[k]
+    for k in 0..ENTITY.keys.len() {
+        let key = ENTITY.keys[k]
         assert escape_name(key) == .Some(k)
         assert !never_named(key >> 32) && ((key & 0xffffffff) == 0 || ends_pair(key & 0xffffffff))
         assert (key & 0xffffffff) == 0 || (key >> 32) != '&' && (key >> 32) != ';' && (key >> 32) != '"'
     }
     for c in 0..0x3000u64 {
-        if escape_name(c << 32) is .Some(k) { assert ESCAPE_KEYS[k] == c << 32 }
+        if escape_name(c << 32) is .Some(k) { assert ENTITY.keys[k] == c << 32 }
     }
 }
 
@@ -1025,8 +1026,8 @@ test "searches of a few nodes agree with asking one at a time" {
 
 test "the entities known without a search are those of the table" {
     let quick = 0u64
-    for k in 0..ENTITY_BARE.len() {
-        let known = common_entity(ENTITY_NAMES[ENTITY_NAMES_AT[k].to_u64()..ENTITY_NAMES_AT[k + 1].to_u64()])
+    for k in 0..ENTITY.bare.len() {
+        let known = common_entity(ENTITY.names[ENTITY.names_at[k].to_u64()..ENTITY.names_at[k + 1].to_u64()])
         if known == "" { continue }
         let text = ""
         push_entity(mut text, k)

@@ -1,0 +1,109 @@
+namespace bsoup
+
+// How to read the tables in `*_data.blood`, which `tools/gen_tables.py` packs. Each byte is a symbol from `#`
+// to `~`, for 0 to 91. Most tables are unpacked while this compiles, so a program has them ready to use.
+
+@inline
+priv fn symbol(d: [u8], i: u64) -> u64 { (d[i] - '#').to_u64() }
+
+/// Reads the number at `i`: in base 46, where every digit but the last has 46 added.
+priv fn number(d: [u8], mut i: u64) -> u64 {
+    let n: u64 = 0
+    while symbol(d, i) >= 46 {
+        n = (n + symbol(d, i) - 46) * 46
+        i += 1
+    }
+    i += 1
+    n + symbol(d, i - 1)
+}
+
+// The symbols of a table for `lay`. One below `STEPS` is the character that comes that many after the next one,
+// without counting those that are used. Most are close to the one before like this.
+priv const STEPS: u64 = 46
+/// This and one more symbol are how far the character is from the one before, plus `NEAR_MIDDLE`.
+priv const NEARS: u64 = 32
+priv const NEAR_MIDDLE: u64 = 1472
+/// This and two more symbols are the character itself. After `WIDE`, it is in the third plane.
+priv const FAR: u64 = 78
+/// Leaves as many cells as they are as the number after it says.
+priv const SKIP: u64 = 86
+/// The next characters that aren't used yet, as many as the number after it says.
+priv const RUN: u64 = 87
+/// Two characters that share a cell.
+priv const PAIR: u64 = 88
+/// Empties a cell.
+priv const EMPTY: u64 = 89
+priv const WIDE: u64 = 90
+/// Forgets which characters are used.
+priv const AFRESH: u64 = 91
+
+/// Lays a packed table over a grid, where each character goes into the next cell. `used` says which
+/// characters this table and those before it have had, since hardly any comes twice.
+priv fn lay(mut grid: Vec<u32>, mut used: Vec<bool>, table: [u8], place: Place) {
+    let at: u64 = 0
+    let last: u32 = 0
+    let i: u64 = 0
+    while i < table.len() {
+        i += 1
+        match symbol(table, i - 1) {
+            AFRESH => { used = Vec.filled(0x10000, false) }
+            SKIP => { at += number(table, mut i) }
+            EMPTY => {
+                set_cell(mut grid, at, 0, place)
+                at += 1
+            }
+            RUN => {
+                for _ in 0..number(table, mut i) {
+                    last = count_on(mut used, last, 1)
+                    set_cell(mut grid, at, last, place)
+                    at += 1
+                }
+            }
+            PAIR => {
+                let first = read_char(table, mut i, mut used, last)
+                last = read_char(table, mut i, mut used, first)
+                set_cell(mut grid, at, (first << 16) | last, place)
+                at += 1
+            }
+            _ => {
+                i -= 1
+                last = read_char(table, mut i, mut used, last)
+                set_cell(mut grid, at, last, place)
+                at += 1
+            }
+        }
+    }
+}
+
+/// Reads the character at `i`, given the one before it.
+priv fn read_char(d: [u8], mut i: u64, mut used: Vec<bool>, last: u32) -> u32 {
+    let v = symbol(d, i)
+    i += 1
+    if v < STEPS { return count_on(mut used, last, v + 1) }
+    let c = last
+    if v < FAR {
+        c = (last.to_u64() + (v - STEPS) * 92 + symbol(d, i) - NEAR_MIDDLE).to_u32()
+        i += 1
+    } else {
+        let plane: u64 = if v == WIDE { 0x20000 } else { 0 }
+        if v == WIDE { i += 1 }
+        c = (plane + ((symbol(d, i - 1) - FAR) * 92 + symbol(d, i)) * 92 + symbol(d, i + 1)).to_u32()
+        i += 2
+    }
+    if c < 0x10000 { used[c.to_u64()] = true }
+    c
+}
+
+/// The character `n` after `last`, without those that are used. Now it is one of them.
+@overflow(wrap)
+priv fn count_on(mut used: Vec<bool>, last: u32, n: u64) -> u32 {
+    let c = last.to_u64()
+    let left = n
+    // Every character here adds 0 or 1, so that nothing has to guess which are used.
+    while left > 0 {
+        c += 1
+        left -= if c < used.len() && used[c] { 0 } else { 1 }
+    }
+    if c < used.len() { used[c] = true }
+    c.to_u32()
+}

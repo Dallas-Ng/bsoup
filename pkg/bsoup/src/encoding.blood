@@ -105,16 +105,15 @@ priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, 
 
 /// `data` with ASCII for bytes 128 to 159.
 priv fn straighten(data: [u8], how: SmartQuotes) -> Vec<u8> {
-    let (all, starts): (str, [u32]) = match how {
-        .Ascii => (SMART_ASCII, SMART_ASCII_AT)
-        .Xml => (SMART_XML, SMART_XML_AT)
-        .Html => (SMART_HTML, SMART_HTML_AT)
-    }
+    let with = (match how {
+        .Ascii => SMART_ASCII
+        .Xml => SMART_XML
+        .Html => SMART_HTML
+    }).split("|")
     let out = new_sink(data.len() + data.len() / 8)
     for b in data {
         if b >= 0x80 && b < 0xa0 {
-            let k = (b - 0x80).to_u64()
-            put_long(mut out, all, starts[k].to_u64(), starts[k + 1].to_u64())
+            put_str(mut out, with[(b - 0x80).to_u64()])
         } else {
             put_byte(mut out, b)
         }
@@ -129,22 +128,14 @@ priv fn excluded(exclude: Vec<str>, name: str) -> bool {
     false
 }
 
-priv fn starts(data: [u8], mark: [u8]) -> bool {
-    if data.len() < mark.len() { return false }
-    for i in 0..mark.len() {
-        if data[i] != mark[i] { return false }
-    }
-    true
-}
-
 /// How many bytes a byte order mark takes, and the encoding it stands for.
 priv fn byte_order_mark(d: [u8]) -> (u64, Option<str>) {
     let wide = d.len() >= 4 && !(d[2] == 0 && d[3] == 0)
-    if wide && starts(d, b"\xfe\xff") { return (2, .Some("utf-16be")) }
-    if wide && starts(d, b"\xff\xfe") { return (2, .Some("utf-16le")) }
-    if starts(d, b"\xef\xbb\xbf") { return (3, .Some("utf-8")) }
-    if starts(d, b"\x00\x00\xfe\xff") { return (4, .Some("utf-32be")) }
-    if starts(d, b"\xff\xfe\x00\x00") { return (4, .Some("utf-32le")) }
+    if wide && std.bytes.starts_with(d, b"\xfe\xff") { return (2, .Some("utf-16be")) }
+    if wide && std.bytes.starts_with(d, b"\xff\xfe") { return (2, .Some("utf-16le")) }
+    if std.bytes.starts_with(d, b"\xef\xbb\xbf") { return (3, .Some("utf-8")) }
+    if std.bytes.starts_with(d, b"\x00\x00\xfe\xff") { return (4, .Some("utf-32be")) }
+    if std.bytes.starts_with(d, b"\xff\xfe\x00\x00") { return (4, .Some("utf-32le")) }
     (0, .None)
 }
 
@@ -275,23 +266,32 @@ priv fn codec_id(name: str) -> Option<u8> {
             gap = true
         }
     }
-    let lo: u64 = 0
-    let hi: u64 = CHARSET_IDS.len()
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2
-        match std.text.cmp(CHARSET_ALIASES[CHARSET_ALIASES_AT[mid].to_u64()..CHARSET_ALIASES_AT[mid + 1].to_u64()], key) {
-            .Equal => return .Some(CHARSET_IDS[mid])
-            .Less => { lo = mid + 1 }
-            .Greater => { hi = mid }
-        }
+    let at = std.bytes.find(CHARSET_NAMES, 0, CHARSET_NAMES.len(), " $key ")
+    if at == CHARSET_NAMES.len() { return .None }
+    let id = std.bytes.count_byte(CHARSET_NAMES[..at], '/').to_u8()
+    .Some(if id > ISO2022_JP_EXT { 255 } else { id })
+}
+
+/// What bytes 128..=255 stand for in each charset of `CHARSET_ROWS`, 128 to a row, or 0 for nothing.
+priv const CHARSET_HIGH: [u16; 8064] = charset_high()
+
+priv fn charset_high() -> [u16; 8064] {
+    let out: [u16; 8064] = [0; 8064]
+    let row: u64 = 0
+    for packed in CHARSET_ROWS.split(" ") {
+        let like = symbol(packed, 0) * 128
+        let grid = [out[like + k].to_u32() for k in 0..128u64]
+        lay(mut grid, mut [], packed[1..], .AsIs)
+        for k in 0..128u64 { out[row + k] = grid[k].to_u16() }
+        row += 128
     }
-    .None
+    out
 }
 
 /// Decodes `d`. Bytes that mean nothing make the result `None`, or U+FFFD when `lossy`.
 priv fn decode_with(d: [u8], id: u8, lossy: bool) -> Option<str> {
     if id == UTF_8 || id == UTF_8_SIG {
-        let body = if id == UTF_8_SIG && starts(d, b"\xef\xbb\xbf") { d[3..d.len()] } else { d }
+        let body = if id == UTF_8_SIG && std.bytes.starts_with(d, b"\xef\xbb\xbf") { d[3..d.len()] } else { d }
         if lossy { return .Some(std.text.from_utf8_lossy(body)) }
         return try { Option.Some(std.text.from_utf8_slice(body)?) } catch { std.Malformed { .. } => .None }
     }
@@ -308,8 +308,8 @@ priv fn decode_with(d: [u8], id: u8, lossy: bool) -> Option<str> {
         }
         make_room(mut out, STEP)
         let c = CHARSET_HIGH[row + d[i].to_u64() - 128]
-        if c == 0xffff && !lossy { return .None }
-        put_scalar(mut out, if c == 0xffff { 0xfffd } else { c.to_u32() })
+        if c == 0 && !lossy { return .None }
+        put_scalar(mut out, if c == 0 { 0xfffd } else { c.to_u32() })
         i += 1
     }
     .Some(finish(move out))
@@ -319,10 +319,10 @@ priv fn decode_utf16(d: [u8], id: u8, lossy: bool) -> Option<str> {
     let big = id == UTF_16_BE
     let i: u64 = 0
     if id == UTF_16 {
-        if starts(d, b"\xfe\xff") {
+        if std.bytes.starts_with(d, b"\xfe\xff") {
             big = true
             i = 2
-        } else if starts(d, b"\xff\xfe") {
+        } else if std.bytes.starts_with(d, b"\xff\xfe") {
             i = 2
         }
     }
@@ -395,10 +395,10 @@ priv fn decode_utf32(d: [u8], id: u8, lossy: bool) -> Option<str> {
     let big = id == UTF_32_BE
     let i: u64 = 0
     if id == UTF_32 {
-        if starts(d, b"\x00\x00\xfe\xff") {
+        if std.bytes.starts_with(d, b"\x00\x00\xfe\xff") {
             big = true
             i = 4
-        } else if starts(d, b"\xff\xfe\x00\x00") {
+        } else if std.bytes.starts_with(d, b"\xff\xfe\x00\x00") {
             i = 4
         }
     }
@@ -471,7 +471,7 @@ priv fn encode_with(text: str, id: u8) -> Vec<u8> {
         let k = first[(c & 255).to_u64()].to_u64()
         while k != 0 && CHARSET_HIGH[row + k - 1].to_u32() != c { k = next[k].to_u64() }
         make_room(mut out, STEP)
-        if k != 0 && c != 0xffff {
+        if k != 0 {
             put_byte(mut out, (k + 127).to_u8())
         } else {
             put_reference(mut out, c)
@@ -568,7 +568,7 @@ pub fn detwingle(data: [u8]) -> Vec<u8> {
             continue
         }
         let c = CHARSET_HIGH[WINDOWS_1252.to_u64() * 128 + b.to_u64() - 128]
-        if c != 0xffff {
+        if c != 0 {
             put(mut out, data, from, i)
             make_room(mut out, STEP)
             put_scalar(mut out, c.to_u32())

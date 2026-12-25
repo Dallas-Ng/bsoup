@@ -1,0 +1,6 @@
+/// `tests`: the tests of `bsoup` that only use what is public. The others are in `pkg/bsoup/src/`.
+Package {
+    name: "tests"
+    deps: [Dep { name: "bsoup" }]
+    caps: []
+}

@@ -38,7 +38,7 @@ body uses [the template](.github/pull_request_template.md), including when you c
 | `block.blood`, `table.blood` | `block_text` and `table_rows`, which Beautiful Soup doesn't have either |
 | `edit.blood` | Changing the tree |
 | `output.blood`, `sink.blood`, `entity.blood` | A tree to markup |
-| `bsoup_tests.blood`, `xml_tests.blood` | The tests |
+| `bsoup_tests.blood`, `xml_tests.blood` | The tests that need something private. The others are in `tests/`, which isn't installed with the package |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the other folders.
 

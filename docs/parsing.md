@@ -91,11 +91,10 @@ for item in feed.find_all_tags(feed.root(), "item") {
 assert feed.query_text("item > title")? == ["Tea & jam"]
 ```
 
-`ParseOptions { xml: true }` does the same in `parse_with` and `from_bytes`. A feed that you download is bytes:
+`ParseOptions { format: .Xml }` does the same in `parse_with`. A feed that you download is bytes:
 
 ```blood
-let options = bsoup.ByteOptions { parse: bsoup.ParseOptions { xml: true } }
-let sitemap = bsoup.Soup.from_bytes(b"<urlset><url><loc>https://example.com/</loc></url></urlset>", move options)?
+let sitemap = bsoup.Soup.from_bytes(b"<urlset><url><loc>https://example.com/</loc></url></urlset>", bsoup.ByteOptions.xml())?
 assert sitemap.query_text("loc")? == ["https://example.com/"]
 ```
 
@@ -139,12 +138,13 @@ let stopped = try {
     bsoup.ParseError { at } => at
 }
 assert bad[0..stopped] == "<item><title>Tea "
+assert bsoup.ParseError { at: stopped }.position(bad) == bsoup.Position { line: 1, column: 17 }
 ```
 
-`ParseOptions { xml: true, repair: true }` reads on after a mistake, as Beautiful Soup does with lxml:
+`ParseOptions { format: .RepairedXml }` reads on after a mistake, as Beautiful Soup does with lxml:
 
 ```blood
-let mended = bsoup.Soup.parse_with(bad, bsoup.ParseOptions { xml: true, repair: true })?
+let mended = bsoup.Soup.parse_with(bad, bsoup.ParseOptions { format: .RepairedXml })?
 assert mended.query_text("title")? == ["Tea  jam"]
 ```
 

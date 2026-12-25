@@ -40,11 +40,14 @@ pub struct DecodedText {
     pub replaced: bool
 }
 
-/// Parses bytes: `BeautifulSoup(data, "html.parser")`, or `BeautifulSoup(data, "xml")` when `options.parse`
-/// asks for XML.
+/// The options for bytes that are XML, such as a feed that you downloaded.
+pub fn ByteOptions.xml() -> ByteOptions { ByteOptions { parse: ParseOptions { format: .Xml } } }
+
+/// Parses bytes: `BeautifulSoup(data, "html.parser")`, or `BeautifulSoup(data, "xml")` with
+/// `ByteOptions.xml()`.
 pub fn Soup.from_bytes(data: [u8], move options: ByteOptions) -> Soup fails { ParseError, UnsupportedEncoding } {
     let ByteOptions { from_encoding, exclude, smart_quotes_to, parse } = move options
-    let xml = parse.xml
+    let xml = !(parse.format is .Html)
     let d = decode_bytes(data, from_encoding, exclude, smart_quotes_to, xml)?
     let s = Soup.parse_with(d.text, move parse)?
     s.encoding = .Some(d.encoding.clone())
@@ -61,9 +64,9 @@ pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) 
     decode_bytes(data, from_encoding, exclude, .None, false)?
 }
 
-/// The same with every option but those in `parse`, of which only `xml` counts: `UnicodeDammit` with `smart_quotes_to`.
+/// The same with every option but those in `parse`, of which only `format` counts: `UnicodeDammit` with `smart_quotes_to`.
 pub fn decode_markup_with(data: [u8], move options: ByteOptions) -> DecodedText fails { UnsupportedEncoding } {
-    decode_bytes(data, options.from_encoding, options.exclude, options.smart_quotes_to, options.parse.xml)?
+    decode_bytes(data, options.from_encoding, options.exclude, options.smart_quotes_to, !(options.parse.format is .Html))?
 }
 
 priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, smart: Option<SmartQuotes>, xml: bool) -> DecodedText fails { UnsupportedEncoding } {

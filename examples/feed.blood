@@ -10,7 +10,7 @@ pub struct Item {
 
 /// What is in the feed that `data` holds, as it was downloaded.
 pub fn items(data: [u8]) -> Vec<Item> fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
-    let s = bsoup.Soup.from_bytes(data, bsoup.ByteOptions { parse: bsoup.ParseOptions { xml: true } })?
+    let s = bsoup.Soup.from_bytes(data, bsoup.ByteOptions.xml())?
     [Item { title: text_in(s, n, "title"), url: text_in(s, n, "link"), by: text_in(s, n, "dc:creator") }
         for n in s.find_all_tags(s.root(), "item")]
 }

@@ -1,15 +1,15 @@
 namespace bsoup
 
 // Reads XML into the tree that `BeautifulSoup(markup, "xml")` makes of it, which is lxml's. Every mistake in the
-// markup goes to `XmlParser.flaw`, which fails unless `ParseOptions.repair` is set. After it comes what lxml
+// markup goes to `XmlParser.flaw`, which fails unless `ParseOptions.format` is `.RepairedXml`. After it comes what lxml
 // does then, which is often to end the document. A search that finds nothing goes to the end of the document or
 // to a character that XML doesn't allow, and reading goes on from there, so none is ever repeated.
 
 /// Parses XML, such as an RSS or Atom feed or a sitemap, the way `BeautifulSoup(markup, "xml")` does.
 /// Names keep their case, and no tag has rules of its own. Fails where the markup isn't well-formed, at
-/// a reference to an entity that a DOCTYPE declares, and on more than 1 GB. `ParseOptions.repair` reads on
-/// after a mistake.
-pub fn Soup.parse_xml(markup: str) -> Soup fails { ParseError } { Soup.parse_with(markup, ParseOptions { xml: true })? }
+/// a reference to an entity that a DOCTYPE declares, and on more than 1 GB. `Format.RepairedXml` reads
+/// on after a mistake.
+pub fn Soup.parse_xml(markup: str) -> Soup fails { ParseError } { Soup.parse_with(markup, ParseOptions { format: .Xml })? }
 
 /// A tag that is still open.
 @derive(Copy)

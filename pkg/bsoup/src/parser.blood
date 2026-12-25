@@ -5,6 +5,13 @@ namespace bsoup
 @derive(Copy, Eq, Show)
 pub struct ParseError { pub at: u64 }
 
+/// The line and column where the markup can't be read. `markup` is what was parsed. If that was bytes, `at` counts
+/// in the text that they decode to.
+pub fn ParseError.position(e: ParseError, markup: str) -> Position {
+    let at = std.text.floor_char_boundary(markup, std.num.min(e.at, markup.len()))
+    step_over(Position { line: 1, column: 0 }, markup[0..at])
+}
+
 /// The longest page that can be read, so that a place in its text always fits in a `u32`.
 priv const MAX_MARKUP: u64 = 1073741824
 
@@ -15,8 +22,8 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 /// `parse`, with options.
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
-    if options.xml {
-        let x = XmlParser { repair: options.repair, build: Builder.new(move options) }
+    if !(options.format is .Html) {
+        let x = XmlParser { repair: options.format is .RepairedXml, build: Builder.new(move options) }
         read_xml(mut x, markup)?
         let XmlParser { build, .. } = move x
         return finished(move build)
@@ -73,11 +80,20 @@ pub struct ParseOptions {
     pub only: Option<Filter> = .None
     /// In XML a repeated attribute is an error, whatever this says.
     pub duplicate_attr: DuplicateAttr = .Replace
-    /// Read the markup as XML, as `Soup.parse_xml` does.
-    pub xml: bool = false
-    /// With `xml`, read on after a mistake instead of failing, the way lxml does. That often leaves out what
-    /// comes after it.
-    pub repair: bool = false
+    /// What to read the markup as.
+    pub format: Format = .Html
+}
+
+/// What markup can be read as.
+@derive(Copy, Eq, Show)
+pub enum Format {
+    /// HTML, as `Soup.parse` does. Nearly nothing is an error.
+    Html
+    /// XML, as `Soup.parse_xml` does. It has to be well-formed.
+    Xml
+    /// XML that may have mistakes in it, which are repaired the way lxml does. That often leaves out what comes
+    /// after one.
+    RepairedXml
 }
 
 /// `>` as a number.

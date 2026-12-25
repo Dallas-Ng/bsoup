@@ -61,8 +61,7 @@ priv fn opened(markup: Vec<u8>, a: Vec<str>) -> bsoup.Soup fails { bsoup.ParseEr
     let parse = bsoup.ParseOptions {
         only: if a.len() > rest { .Some(filter_from(a, rest)) } else { .None },
         duplicate_attr: if a[1] == "first" { .Ignore } else { .Replace },
-        xml: a[1] == "xml" || a[1] == "repair",
-        repair: a[1] == "repair",
+        format: match a[1] { "xml" => .Xml, "repair" => .RepairedXml, _ => .Html },
     }
     if a[0] != "bytes" { return bsoup.Soup.parse_with(std.text.from_utf8(markup) ?? "", move parse)? }
     bsoup.Soup.from_bytes(markup, bsoup.ByteOptions {
@@ -296,7 +295,7 @@ priv fn Trace.edit(mut t: Trace, a: Vec<str>) fails { bsoup.EditError } {
         // `[_, _, prefix, name, namespace, attribute, "one" or "many", value, ...]`
         "edit.new_tag" => {
             let made = if !a[4].is_empty() {
-                t.soup.new_tag_in_namespace(a[4], a[2], a[3], [])
+                t.soup.new_tag_in_namespace(a[4], if a[2].is_empty() { a[3].clone() } else { "${a[2]}:${a[3]}" }, [])
             } else if a[2].is_empty() {
                 t.soup.new_tag(a[3], [])
             } else {

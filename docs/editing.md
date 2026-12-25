@@ -52,13 +52,14 @@ s.insert(menu, 0, s.new_string_of(.Comment, " today "))?
 assert s.inner_html(menu).starts_with("<!-- today -->")
 ```
 
-In XML, `set_attr_in_namespace` does the same for an attribute:
+In XML, `set_attr_in_namespace` does the same for an attribute. Both take the namespace first, and then the name with
+its prefix:
 
 ```blood
 let feed = bsoup.Soup.parse_xml("<feed xmlns:m='urn:m' xmlns:l='urn:l'/>")?
 let .Some(top) = feed.find_tag(feed.root(), "feed") else { return }
-let thumb = feed.new_tag_in_namespace("urn:m", "m", "thumb", [])
-feed.set_attr_in_namespace(thumb, "l:href", "urn:l", "/pea.png")
+let thumb = feed.new_tag_in_namespace("urn:m", "m:thumb", [])
+feed.set_attr_in_namespace(thumb, "urn:l", "l:href", "/pea.png")
 feed.append(top, thumb)?
 assert feed.to_html(thumb) == "<m:thumb l:href=\"/pea.png\"/>"
 assert feed.query("m|thumb[l|href]")?.len() == 1

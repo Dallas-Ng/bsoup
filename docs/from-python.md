@@ -62,8 +62,8 @@ program.
 | `BeautifulSoup(text, "html.parser")` | `Soup.parse(text)?` |
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
 | `BeautifulSoup(text, "xml")` | `Soup.parse_xml(text)?` |
-| The same, for XML that isn't well-formed | `Soup.parse_with(text, ParseOptions { xml: true, repair: true })?` |
-| `BeautifulSoup(data, "xml")` for bytes | `Soup.from_bytes(data, ByteOptions { parse: ParseOptions { xml: true } })?` |
+| The same, for XML that isn't well-formed | `Soup.parse_with(text, ParseOptions { format: .RepairedXml })?` |
+| `BeautifulSoup(data, "xml")` for bytes | `Soup.from_bytes(data, ByteOptions.xml())?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
 | `soup.original_encoding` | `s.original_encoding()` |
 | `soup.is_xml` | `s.is_xml()` |
@@ -155,7 +155,7 @@ Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 | `tag.name = "p"` | `s.set_name(n, "p")` |
 | `tag.string = "x"` | `s.set_string(n, "x")?` |
 | `soup.new_tag("a", href="/x")` | `s.new_tag("a", [("href", "/x")])` |
-| `soup.new_tag("thumb", namespace="urn:m", nsprefix="m")` | `s.new_tag_in_namespace("urn:m", "m", "thumb", [])` |
+| `soup.new_tag("thumb", namespace="urn:m", nsprefix="m")` | `s.new_tag_in_namespace("urn:m", "m:thumb", [])` |
 | `Comment("x")` | `s.new_string_of(.Comment, "x")` |
 | `tag.append(child)`, `tag.append("text")` | `s.append(n, child)?`, `s.append_text(n, "text")?` |
 | `tag.insert_before(a, b)` | `s.insert_before(n, [a, b])?` |

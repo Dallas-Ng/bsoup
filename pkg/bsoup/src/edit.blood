@@ -32,10 +32,11 @@ pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<
     n
 }
 
-/// `new_tag` in a namespace: Python's `new_tag(name, namespace, prefix)`. `prefix` may be empty. The document has
-/// to declare the namespace as well, with an `xmlns` attribute.
-pub fn Soup.new_tag_in_namespace(mut s: Soup, uri: str, prefix: str, name: str, attrs: Vec<(str, str)>) -> Node {
-    let n = s.new_tag_with_prefix(prefix, name, attrs)
+/// `new_tag` in a namespace of XML: `("http://www.w3.org/2005/Atom", "atom:link", [])`. The name may have no prefix.
+/// The document has to declare the namespace as well, with an `xmlns` attribute.
+pub fn Soup.new_tag_in_namespace(mut s: Soup, uri: str, name: str, attrs: Vec<(str, str)>) -> Node {
+    let colon = find_byte(name, 0, ':') ?? NOWHERE
+    let n = if colon == NOWHERE { s.new_tag_with_prefix("", name, attrs) } else { s.new_tag_with_prefix(name[0..colon], name[(colon + 1)..name.len()], attrs) }
     let last = s.spaces.len() - 1
     s.spaces[last].uri = uri_id(mut s, uri)
     n

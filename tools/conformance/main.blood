@@ -43,10 +43,11 @@ priv fn answer(move c: Case) -> str {
     // An operation on XML has one of these in front of its name.
     let repair = c.op.starts_with("repair ")
     let xml = repair || c.op.starts_with("xml ")
+    let format: bsoup.Format = if repair { .RepairedXml } else if xml { .Xml } else { .Html }
     let mode: u64 = if repair { 7 } else if xml { 4 } else { 0 }
     c.op = c.op[mode..c.op.len()].clone()
     try {
-        let s = bsoup.Soup.parse_with(markup, bsoup.ParseOptions { xml, repair, only: only(c) })?
+        let s = bsoup.Soup.parse_with(markup, bsoup.ParseOptions { format, only: only(c) })?
         ask(mut s, c)
     } catch {
         bsoup.ParseError { .. } => "!rejected"
@@ -104,7 +105,7 @@ priv fn from_bytes(c: Case) -> str {
         from_encoding: if c.args[0].is_empty() { .None } else { .Some(c.args[0].clone()) },
         exclude: if c.args[1].is_empty() { [] } else { [c.args[1].clone()] },
         smart_quotes_to: smart_quotes(c.args[2]),
-        parse: bsoup.ParseOptions { xml: c.op == "xml bytes" },
+        parse: bsoup.ParseOptions { format: if c.op == "xml bytes" { .Xml } else { .Html } },
     }
     try {
         let s = bsoup.Soup.from_bytes(std.text.from_hex(c.markup) ?? [], move options)?

@@ -701,9 +701,9 @@ pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
     put_attr(mut s, n.at, name, ONE, text)
 }
 
-/// `set_attr` for an attribute in a namespace of XML: `("xlink:href", "http://www.w3.org/1999/xlink", "/x")`. The
+/// `set_attr` for an attribute in a namespace of XML: `("http://www.w3.org/1999/xlink", "xlink:href", "/x")`. The
 /// document has to declare the prefix as well, with an `xmlns` attribute.
-pub fn Soup.set_attr_in_namespace(mut s: Soup, n: Node, name: str, uri: str, value: str) {
+pub fn Soup.set_attr_in_namespace(mut s: Soup, n: Node, uri: str, name: str, value: str) {
     s.set_attr(n, name, value)
     let i = find_attr(s, n.at, name)
     if i != NOWHERE { s.attrs[i].uri = attr_uri(uri_id(mut s, uri)) }

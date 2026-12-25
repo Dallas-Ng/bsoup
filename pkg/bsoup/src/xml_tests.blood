@@ -76,11 +76,11 @@ test "the declaration of XML" {
 }
 
 test "XML from bytes" {
-    let options = ByteOptions { parse: ParseOptions { xml: true } }
+    let options = ByteOptions.xml()
     let s = Soup.from_bytes(b"<?xml version='1.0' encoding='windows-1251'?><a>\xcf\xf0</a>", move options)?
     assert s.text(s.root()) == "Пр" && s.original_encoding() == .Some("windows-1251")
     // A `<meta>` says nothing in XML.
-    let meta = Soup.from_bytes(b"<a><meta charset='koi8-r'/>\xc3\xa9</a>", ByteOptions { parse: ParseOptions { xml: true } })?
+    let meta = Soup.from_bytes(b"<a><meta charset='koi8-r'/>\xc3\xa9</a>", ByteOptions.xml())?
     assert meta.text(meta.root()) == "é"
 }
 
@@ -110,6 +110,8 @@ test "XML that isn't well-formed fails where it goes wrong" {
         ("<a/><!DOCTYPE a>", 4), ("<!DOCTYPE a><!DOCTYPE a><a/>", 12), ("<!DOCTYPE a [<!ENTITY x '>'><a/>", 28), ("<!DOCTYPE a PUBLIC 'x'><a/>", 22), ("<!doctype a><a/>", 0),
     ]
     for (markup, at) in wrong { assert "$markup ${stops_at(markup)}" == "$markup $at" }
+    assert ParseError { at: 9 }.position("<a>\n<é>&") == Position { line: 2, column: 4 }
+    assert ParseError { at: 99 }.position("") == Position { line: 1, column: 0 }
     // An empty document is one to build in.
     let s = Soup.parse_xml("")?
     s.append(s.root(), s.new_tag("urlset", []))?
@@ -125,7 +127,7 @@ test "a DOCTYPE declares nothing that counts" {
 
 test "only part of some XML" {
     for (name, want) in [("dc:creator", "<dc:creator>Ann</dc:creator>"), ("creator", "<dc:creator>Ann</dc:creator><creator>Bob</creator>")] {
-        let s = Soup.parse_with(FEED, ParseOptions { xml: true, only: .Some(Filter.tag(name)) })?
+        let s = Soup.parse_with(FEED, ParseOptions { format: .Xml, only: .Some(Filter.tag(name)) })?
         assert without_declaration(s) == want
     }
 }
@@ -202,9 +204,9 @@ test "a selector goes by namespace and case in XML" {
 test "a tag and an attribute can be made in a namespace" {
     let s = Soup.parse_xml("<feed xmlns:m='urn:m' xmlns:l='urn:l'/>")?
     let .Some(feed) = s.find_tag(s.root(), "feed") else { assert false; return }
-    let tag = s.new_tag_in_namespace("urn:m", "m", "thumb", [("w", "1")])
+    let tag = s.new_tag_in_namespace("urn:m", "m:thumb", [("w", "1")])
     s.append(feed, tag)?
-    s.set_attr_in_namespace(tag, "l:href", "urn:l", "/x")
+    s.set_attr_in_namespace(tag, "urn:l", "l:href", "/x")
     assert s.to_html(tag) == "<m:thumb l:href=\"/x\" w=\"1\"/>"
     assert s.namespace(tag) == "urn:m" && s.attr_namespace(tag, "l:href") == "urn:l" && s.attr_namespace(tag, "w") == ""
     assert s.select(feed, "m|thumb[l|href]")?.len() == 1
@@ -221,7 +223,7 @@ test "a DOCTYPE says how to read some attributes" {
 }
 
 priv fn repaired(markup: str) -> str fails { ParseError } {
-    without_declaration(Soup.parse_with(markup, ParseOptions { xml: true, repair: true })?)
+    without_declaration(Soup.parse_with(markup, ParseOptions { format: .RepairedXml })?)
 }
 
 test "XML can be repaired" {
@@ -245,13 +247,13 @@ test "large and hostile XML to repair" {
     let size = 0u64
     for piece in ["<a ", "<a b='", "<a b='&#0;", "<a b='1'c=\"&#0;", "<!--", "<!--\x01", "<a><!--\x01", "<a><!-- -- ", "<a>&", "<a>&x", "<a><![CDATA[", "<a><![CDATA[\x01", "<a><?p ", "<a><?p \x01", "<a><?", "<a>]]>\x01",
         "<a b=1>", "<a><a b=1></a>", "<a></b>", "<a><b c></a>", "</a>", "<a>\x01", "<!DOCTYPE a [", "<!DOCTYPE a [<!ATTLIST a b (", "<a xmlns:b='u' c=1><b:a>"] {
-        size += Soup.parse_with(piece.repeat(n), ParseOptions { xml: true, repair: true })?.cells.len()
-        size += Soup.parse_with("<a>${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
-        size += Soup.parse_with("<!DOCTYPE a [${piece.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len()
+        size += Soup.parse_with(piece.repeat(n), ParseOptions { format: .RepairedXml })?.cells.len()
+        size += Soup.parse_with("<a>${piece.repeat(n)}", ParseOptions { format: .RepairedXml })?.cells.len()
+        size += Soup.parse_with("<!DOCTYPE a [${piece.repeat(n)}", ParseOptions { format: .RepairedXml })?.cells.len()
     }
     // Characters that XML doesn't allow, with nothing else after them.
     for start in ["<a>", "<a b='", "<a><!--", "<a", "<!DOCTYPE a [", "<!DOCTYPE a PUBLIC '"] {
-        for bad in ["\u{ffff}", "\x01", "\0"] { size += Soup.parse_with("$start${bad.repeat(n)}", ParseOptions { xml: true, repair: true })?.cells.len() }
+        for bad in ["\u{ffff}", "\x01", "\0"] { size += Soup.parse_with("$start${bad.repeat(n)}", ParseOptions { format: .RepairedXml })?.cells.len() }
     }
     assert size > n
     // A DOCTYPE that wants much for each tag.

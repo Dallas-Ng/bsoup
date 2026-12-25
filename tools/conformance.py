@@ -814,7 +814,8 @@ def xml_document(r):
     if r.random() < 0.25:
         i = r.randrange(len(body) + 1)
         body = body[:i] + r.choice(["", *XML_JUNK]) + body[i + r.choice([0, 0, 1, 1, 3]):]
-    return prolog + body
+    # bsoup reads tags in a quicker way while there is enough after them.
+    return prolog + body + r.choice(["", " " * 99])
 
 
 def xml_cases(r):

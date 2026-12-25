@@ -210,22 +210,25 @@ def compare(path, small, tag, found, runs, folder):
             "ns": {e: [{s: t for s, (_, t) in r.items()} for r in done[e]] for e in names}}
 
 
-def figures(result):
-    middle, peak = summary(result)
+def figures(result, times, peak=None):
     steps = [s for s in STEPS if result["answers"]["bsoup"][s]]
-    order = sorted(middle, key=lambda e: middle[e]["parse"])
-    ours = middle["bsoup"]["parse"]
-    return table(["Library", "Written in", *(f"`{s}`" for s in steps), "Memory, MB", "`parse`, against bsoup"],
-                 [[*NAMES[e], *(cell(result, middle, e, s) for s in steps), f"{peak[e]:,.0f}",
-                   "" if e == "bsoup" else f"{middle[e]['parse'] / ours:,.1f}x"] for e in order], words=2)
+    order = sorted(times, key=lambda e: times[e]["parse"])
+    ours = times["bsoup"]["parse"]
+    return table(["Library", "Written in", *(f"`{s}`" for s in steps), *(["Memory, MB"] if peak else []), "`parse` against bsoup's"],
+                 [[*NAMES[e], *(cell(result, times, e, s) for s in steps), *([f"{peak[e]:,.0f}"] if peak else []),
+                   "" if e == "bsoup" else f"{times[e]['parse'] / ours:,.1f}x"] for e in order], words=2)
 
 
 def report(data):
     feed, real = data["results"]
     runs = len(feed["ns"]["bsoup"])
     out = f"Every time is in milliseconds, the median of {runs} runs. Lower is better.\n"
-    for r, name in (feed, "An RSS feed"), (real, "A file of the Unicode CLDR"):
-        out += f"\n### {name}: {r['bytes'] / 1e6:.1f} MB, {r['answers']['bsoup']['parse']:,} nodes\n\n{figures(r)}"
+    for r, name in (feed, "RSS feed"), (real, "CLDR file"):
+        middle, peak = summary(r)
+        fastest = {e: {s: min(min(run[s]) for run in runs) for s in runs[0]} for e, runs in r["ns"].items()}
+        # Python alone takes more than any library needs for the small file.
+        out += (f"\n### {name}: {r['bytes'] / 1e6:.1f} MB, {r['answers']['bsoup']['parse']:,} nodes\n\n{figures(r, middle, peak if r is feed else None)}"
+                f"\n<details>\n<summary>The fastest of all the attempts</summary>\n\n{figures(r, fastest)}\n</details>\n")
     facts = {**data["machine"], "Runs of each library": runs}
     return out + "\n<details>\n<summary>What it ran on</summary>\n\n| | |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in facts.items()) + "\n</details>\n"
 

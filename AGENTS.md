@@ -15,7 +15,8 @@ another project, read [pkg/bsoup/skills/bsoup/SKILL.md](pkg/bsoup/skills/bsoup/S
   neighbours in `pkg/bsoup/src/parser.blood`), and bound anything that recurses.
 - **No symbolic links.** Blood won't install a package that has one.
 - **Don't edit `*_data.blood`.** `tools/gen_tables.py` writes them.
-- **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there.
+- **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there, and
+  `tools/bench_xml.py` between `<!-- xml figures -->` marks.
 
 ## Commits and pull requests
 

@@ -13,6 +13,7 @@ figures as a guide to scale, not as a race.
 - [Every attempt](#every-attempt)
 - [What it ran on](#what-it-ran-on)
 - [Run it](#run-it)
+- [XML](#xml)
 
 ## Results
 
@@ -406,4 +407,39 @@ you set one. Then this puts them in this page, the README and the landing page:
 
 ```sh
 python3 tools/publish_bench.py results.json
+```
+
+## XML
+
+`Soup.parse_xml` is timed against Beautiful Soup and popular XML libraries in other languages. bsoup and Beautiful
+Soup have to give the same number of nodes and matches, and exactly the same text and XML, or the script stops.
+
+<!-- xml figures: written by tools/bench_xml.py -->
+<!-- /xml figures -->
+
+- **The feed** is made up by the script, and is the same every time. **The other file** is `en.xml` of the
+  [Unicode CLDR](https://cldr.unicode.org), release 46.
+- `parse` makes a tree out of the page. `find_all` finds every `<title>`, or every `<language>` in the second file.
+  `items` gets the title, link, date and author of every item of the feed. `text` joins all the text, and `print` writes
+  the document out.
+- `*` marks a different answer from bsoup's. Each library counts nodes and writes XML in its own way, and some leave
+  out the blank text between tags.
+- `-` means that the library has no call for the step.
+
+What to keep in mind:
+
+- **It ran on a shared virtual machine**, not on the computer of the figures for HTML, so don't compare the two. How busy
+  the machine is changes the times by up to 1.7 times from one second to the next. That is why the fastest attempts are
+  here too: they say more about the library, and less about the neighbours.
+- **pugixml and RapidXML check less.** They know nothing of namespaces, and take much XML that isn't well-formed.
+  bsoup resolves every prefix and stops at the first mistake.
+- **`find_all` by name is a look-up** in bsoup, as it is for HTML. The notes it needs are made in `parse`.
+- The timing is as [for HTML](#the-timing-is-the-same), and memory too.
+  [Blood](../tools/bench/xml.blood), [Python](../tools/bench_xml.py) and [the others](../tools/bench/xml) have the programs,
+  and [results.json](../tools/bench/xml/results.json) has every attempt.
+
+To run it, you need what the benchmark for HTML does. pugixml and RapidXML also need `g++`.
+
+```sh
+.venv/bin/python tools/bench_xml.py --runs 10 --save results.json
 ```

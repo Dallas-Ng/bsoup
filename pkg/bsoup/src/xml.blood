@@ -22,6 +22,9 @@ priv struct OpenTag {
     scope: u32
     // Its place in `Soup.cells`, or `NIL` if `ParseOptions.only` left it out.
     cell: u32
+    // For names shorter than 8 bytes, `name>` packed little-endian, and its bitmask; else 0.
+    end_word: u64 = 0
+    end_mask: u64 = 0
 }
 
 /// What an `xmlns` attribute says, for as long as its tag is open.
@@ -40,7 +43,7 @@ priv struct Binding {
 /// An attribute whose prefix may yet be declared later in its tag.
 @derive(Copy)
 priv struct XmlAttr {
-    cell: AttrCell
+    cell: WideAttr
     // Where its name is in the markup, and the colon in it. That is 0 without a prefix.
     from: u32
     colon: u32
@@ -75,7 +78,7 @@ priv struct XmlParser {
     seen_attrs: [Seen; 256] = [Seen {}; 256]
     // The attributes of the tag being read, and then its declarations.
     attrs: Vec<XmlAttr> = []
-    declared: Vec<AttrCell> = []
+    declared: Vec<WideAttr> = []
     // The first character that XML doesn't allow and that isn't behind the parser yet, or a place that is.
     bad: u64 = 0
     // What the DOCTYPE says about the attributes of tags, and the place in it for each tag's name as written.
@@ -116,7 +119,7 @@ priv struct Listed {
 /// A default value for an `xmlns` attribute.
 @derive(Copy)
 priv struct Declared {
-    cell: AttrCell
+    cell: WideAttr
     // Places in `Soup.tag_names` and `Soup.uris`.
     prefix: u32
     uri: u32
@@ -226,17 +229,26 @@ priv fn skip_xml_space(d: [u8], from: u64) -> u64 {
 }
 
 /// Where the first character at or after `from` is that no XML may have, or the end.
+@overflow(wrap)
 priv fn find_non_xml(d: [u8], from: u64) -> u64 {
     let i = from
+    let sp = std.simd.u8x32.splat(' ')
+    let nl = std.simd.u8x32.splat('\n')
+    let tab = std.simd.u8x32.splat('\t')
+    let cr = std.simd.u8x32.splat('\r')
+    let ef = std.simd.u8x32.splat(0xef)
     while i + SPAN <= d.len() {
         let v = std.simd.u8x32.load(d, i)
         // A tab, line feed or carriage return is fine.
-        let control = (v < std.simd.u8x32.splat(' ')) & (v != std.simd.u8x32.splat('\n')) & (v != std.simd.u8x32.splat('\t')) & (v != std.simd.u8x32.splat('\r'))
-        let marks = std.simd.boolx32.bitmask(control | (v == std.simd.u8x32.splat(0xef)))
-        while marks != 0 {
-            let k = i + marks.trailing_zeros().to_u64()
-            if !starts_xml_char(d, k) { return k }
-            marks = marks & (marks - 1)
+        let control = (v < sp) & (v != nl) & (v != tab) & (v != cr)
+        let suspect = control | (v == ef)
+        if std.simd.boolx32.any(suspect) {
+            let marks = std.simd.boolx32.bitmask(suspect)
+            while marks != 0 {
+                let k = i + marks.trailing_zeros().to_u64()
+                if !starts_xml_char(d, k) { return k }
+                marks = marks & (marks - 1)
+            }
         }
         i += SPAN
     }
@@ -308,22 +320,45 @@ priv fn xml_name(src: str, from: u64) -> (u64, u64) {
 /// Adds what the reference at `amp` stands for to `out`, and returns the offset after it. There are the five
 /// entities of XML and numbers. Those that a DOCTYPE declares would let a small file become a huge one. One
 /// that stands for nothing is left out, and if it is a number, the second result is false.
+@overflow(wrap)
 priv fn xml_reference(repair: bool, src: str, amp: u64, mut out: str) -> (u64, bool) fails { ParseError } {
-    if peek(src, amp + 1) == '#' {
+    let d: [u8] = src
+    let n = d.len()
+    let b = if amp + 1 < n { d[amp + 1] } else { 0 }
+    if b == 'a' {
+        if amp + 5 <= n && std.bytes.load_u32_le(d, amp + 1) == 0x3b706d61 {
+            out.push("&")
+            return (amp + 5, true)
+        }
+        if amp + 6 <= n && std.bytes.load_u32_le(d, amp + 2) == 0x3b736f70 {
+            out.push("'")
+            return (amp + 6, true)
+        }
+    } else if b == 'l' {
+        if amp + 4 <= n && d[amp + 2] == 't' && d[amp + 3] == ';' {
+            out.push("<")
+            return (amp + 4, true)
+        }
+    } else if b == 'g' {
+        if amp + 4 <= n && d[amp + 2] == 't' && d[amp + 3] == ';' {
+            out.push(">")
+            return (amp + 4, true)
+        }
+    } else if b == 'q' {
+        if amp + 6 <= n && std.bytes.load_u32_le(d, amp + 2) == 0x3b746f75 {
+            out.push("\"")
+            return (amp + 6, true)
+        }
+    } else if b == '#' {
         let hex = peek(src, amp + 2) == 'x'
         let from = amp + (if hex { 3 } else { 2 })
         let to = digits_end(src, from, hex)
         let ended = peek(src, to) == ';'
-        let n: u64 = if to == from || !ended { 0 } else { parse_digits(src[from..to], hex) }
-        if !is_xml_char(n) { if !repair { fail ParseError { at: amp } } }
-        if n != 0 { out.push_scalar(if n > 0x10ffff || is_surrogate(n) { 0xfffd } else { n.to_u32() }) }
-        return (if ended { to + 1 } else { to }, n != 0)
+        let val: u64 = if to == from || !ended { 0 } else { parse_digits(src[from..to], hex) }
+        if !is_xml_char(val) { if !repair { fail ParseError { at: amp } } }
+        if val != 0 { out.push_scalar(if val > 0x10ffff || is_surrogate(val) { 0xfffd } else { val.to_u32() }) }
+        return (if ended { to + 1 } else { to }, val != 0)
     }
-    if src.matches_at(amp, "&amp;") { out.push("&"); return (amp + 5, true) }
-    if src.matches_at(amp, "&lt;") { out.push("<"); return (amp + 4, true) }
-    if src.matches_at(amp, "&gt;") { out.push(">"); return (amp + 4, true) }
-    if src.matches_at(amp, "&quot;") { out.push("\""); return (amp + 6, true) }
-    if src.matches_at(amp, "&apos;") { out.push("'"); return (amp + 6, true) }
     if !repair { fail ParseError { at: amp } }
     let (to, _) = xml_name(src, amp + 1)
     (if to > amp + 1 && peek(src, to) == ';' { to + 1 } else { to }, true)
@@ -333,6 +368,7 @@ priv fn xml_reference(repair: bool, src: str, amp: u64, mut out: str) -> (u64, b
 
 /// Reads the text from `i` up to the next `<`.
 @inline
+@overflow(wrap)
 priv fn XmlParser.xml_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     if d[i] == '\n' && i + SPAN < d.len() && p.bad > i + SPAN {
@@ -626,7 +662,7 @@ priv fn XmlParser.attribute_list(mut p: XmlParser, src: str, from: u64, end: u64
         if prefix == "xml" { continue }
         let uri = text_at(p.build.soup, text).to_owned()
         let id = uri_id(mut p.build.soup, uri)
-        let cell = AttrCell { name: attr_name_id(mut p.build.soup, name), form: ONE, text, uri: XMLNS_URI.to_u16() }
+        let cell = WideAttr { name: attr_name_id(mut p.build.soup, name), form: ONE, text, uri: XMLNS_URI.to_u16() }
         let prefix_id = tag_name_id(mut p.build.soup, prefix)
         p.lists[list].declares.push(Declared { cell, prefix: prefix_id, uri: id })
     }
@@ -641,14 +677,20 @@ priv fn XmlParser.list_place(p: XmlParser, tag: str) -> u32 {
 
 /// `Seen.word` of the name from `from` on. Eight bytes have to be there to read.
 @inline(always)
+@overflow(wrap)
 priv fn seen_word(d: [u8], from: u64, len: u64) -> u64 {
     if len < 8 { std.bytes.load_u64_le(d, from) & (0xffffffffffffffff >> (64 - len * 8)) } else { long_word(d, from, from + len) }
 }
 
 /// Whether the `len` bytes at `a` and at `b` are the same. There has to be at least one, and eight to read.
 @inline(always)
+@overflow(wrap)
 priv fn same_name(d: [u8], a: u64, b: u64, len: u64) -> bool {
     if len < 8 { return (std.bytes.load_u64_le(d, a) ^ std.bytes.load_u64_le(d, b)) << (64 - len * 8) == 0 }
+    if len <= 16 {
+        return std.bytes.load_u64_le(d, a) == std.bytes.load_u64_le(d, b)
+            && std.bytes.load_u64_le(d, a + len - 8) == std.bytes.load_u64_le(d, b + len - 8)
+    }
     let k: u64 = 0
     while k + 8 < len {
         if std.bytes.load_u64_le(d, a + k) != std.bytes.load_u64_le(d, b + k) { return false }
@@ -659,6 +701,7 @@ priv fn same_name(d: [u8], a: u64, b: u64, len: u64) -> bool {
 
 /// What the name at `from` came to before, with `Seen.name` as `NIL` if that isn't known or may have changed.
 @inline(always)
+@overflow(wrap)
 priv fn find_seen(seen: [Seen; 256], d: [u8], from: u64, len: u64, epoch: u32) -> Seen {
     let word = seen_word(d, from, len)
     let at = word_place(word)
@@ -679,6 +722,7 @@ priv fn remember_seen(mut seen: [Seen; 256], d: [u8], from: u64, to: u64, name: 
 
 /// Reads the start tag at `i` if there is nothing unusual about it, and all its names came up before. If not,
 /// returns `i`, and then `xml_start_tag` has to read it. Nearly every tag of a large file is read here.
+@overflow(wrap)
 priv fn XmlParser.quick_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     if i + SPAN * 2 > d.len() || p.open.is_empty() || !p.lists.is_empty() { return i }
@@ -705,12 +749,17 @@ priv fn XmlParser.quick_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { P
         return i
     }
     let cell = add_xml_tag(mut p.build, src, tag.name, from, PREFIXED + tag.space, !closed)
-    if !closed { p.open.push(OpenTag { from: i.to_u32() + 1, to: to.to_u32(), bindings: p.bindings.len().to_u32(), scope: p.scope, cell }) }
+    if !closed {
+        let end_word: u64 = if len < 8 { tag.word | (GREATER << (len * 8)) } else { 0 }
+        let end_mask: u64 = if len < 8 { 0xffffffffffffffff >> (56 - len * 8) } else { 0 }
+        p.open.push(OpenTag { from: i.to_u32() + 1, to: to.to_u32(), bindings: p.bindings.len().to_u32(), scope: p.scope, cell, end_word, end_mask })
+    }
     k + 1
 }
 
 /// Reads the attributes from `at` on for `quick_tag`, up to the `>` or `/>`. Returns `NOWHERE` at the first that is
 /// unusual.
+@overflow(wrap)
 priv fn XmlParser.quick_attrs(mut p: XmlParser, src: str, at: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     let k = at
@@ -728,11 +777,16 @@ priv fn XmlParser.quick_attrs(mut p: XmlParser, src: str, at: u64) -> u64 fails 
         // Up to the closing quote, or to what needs a closer look.
         let close = from
         let plain = true
+        let qv = std.simd.u8x32.splat(quote)
+        let ampv = std.simd.u8x32.splat('&')
+        let ltv = std.simd.u8x32.splat('<')
+        let spv = std.simd.u8x32.splat(' ')
+        let gtv = std.simd.u8x32.splat('>')
         loop {
             if close + SPAN + 2 > d.len() { return NOWHERE }
             let v = std.simd.u8x32.load(d, close)
-            let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat(quote)) | (v == std.simd.u8x32.splat('&')) | (v == std.simd.u8x32.splat('<')) | (v < std.simd.u8x32.splat(' ')))
-            let greater = std.simd.boolx32.bitmask(v == std.simd.u8x32.splat('>'))
+            let marks = std.simd.boolx32.bitmask((v == qv) | (v == ampv) | (v == ltv) | (v < spv))
+            let greater = std.simd.boolx32.bitmask(v == gtv)
             // Those before the first mark.
             if greater & (marks ^ marks.wrapping_sub(1)) != 0 { plain = false }
             if marks != 0 {
@@ -754,7 +808,8 @@ priv fn XmlParser.quick_attrs(mut p: XmlParser, src: str, at: u64) -> u64 fails 
         let written = if plain && quote == '"' && a.space < RENAMED { (from - k + 1).to_u8() } else { 0 }
         p.build.soup.attr_info[a.name.to_u64()].tag = p.tag + 1
         p.build.soup.attr_info[a.name.to_u64()].at = p.build.soup.attrs.len()
-        p.build.soup.attrs.push(AttrCell { name: a.name, uri: (a.space & 0xffff).to_u16(), form: ONE, written, text })
+        let acell = make_attr(mut p.build.soup, a.name, ONE, written, (a.space & 0xffff).to_u16(), text)
+        p.build.soup.attrs.push(acell)
         k = close + 1
         if d[k] == ' ' {
             k += 1
@@ -820,6 +875,7 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
 }
 
 /// Reads the end tag at `i`. It is that of the innermost open tag, whatever its name.
+@overflow(wrap)
 priv fn XmlParser.xml_end_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     let tag = p.open.pop() catch {
@@ -831,7 +887,12 @@ priv fn XmlParser.xml_end_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails {
     let from = tag.from.to_u64()
     let len = tag.to.to_u64() - from
     let to = i + 2 + len
-    if to + 8 <= d.len() && d[to] == '>' && same_name(d, i + 2, from, len) {
+    if tag.end_mask != 0 && i + 10 <= d.len() {
+        if std.bytes.load_u64_le(d, i + 2) & tag.end_mask == tag.end_word {
+            p.close_xml(src, tag)
+            return to + 1
+        }
+    } else if to + 8 <= d.len() && d[to] == '>' && same_name(d, i + 2, from, len) {
         p.close_xml(src, tag)
         return to + 1
     }
@@ -920,7 +981,7 @@ priv fn XmlParser.xml_attr(mut p: XmlParser, src: str, i: u64, list: u32) -> u64
     let name = attr_name_id(mut p.build.soup, src[i..to])
     if p.build.soup.attr_info[name.to_u64()].tag == p.tag { p.flaw(i)? }
     p.build.soup.attr_info[name.to_u64()].tag = p.tag
-    let cell = AttrCell { name, form: ONE, text: Span { at: from.to_u32(), len: (close - from).to_u32() } }
+    let cell = WideAttr { name, form: ONE, text: Span { at: from.to_u32(), len: (close - from).to_u32() } }
     let words = list != NIL && (p.lists[list.to_u64()].words.get_cloned(src[i..to]) ?? false)
     if words || std.bytes.find_byte3(d, from, close, '&', '\n', '\t') != close || p.bad_from(d, from) < close {
         let (value, end) = p.keep_value(src, from, close, words)?
@@ -1001,33 +1062,35 @@ priv fn XmlParser.settle_attr(mut p: XmlParser, src: str, a: XmlAttr) {
     let uri = attr_uri(binding.uri)
     let prefix: view str = p.build.soup.tag_names.texts[binding.prefix.to_u64()]
     if prefix == written {
-        p.settled(src, a, AttrCell { uri, ..a.cell })
+        p.settled(src, a, WideAttr { uri, ..a.cell })
         return
     }
     let local = src[(colon + 1)..a.to.to_u64()]
     let name = if prefix.is_empty() { local.clone() } else { "$prefix:$local" }
     let id = attr_name_id(mut p.build.soup, name)
-    p.settled(src, a, AttrCell { name: id, uri, form: ONE, text: a.cell.text })
+    p.settled(src, a, WideAttr { name: id, uri, form: ONE, text: a.cell.text })
 }
 
 /// Adds the attribute `a` as `cell`, and remembers what its name came to.
-priv fn XmlParser.settled(mut p: XmlParser, src: str, a: XmlAttr, cell: AttrCell) {
+priv fn XmlParser.settled(mut p: XmlParser, src: str, a: XmlAttr, cell: WideAttr) {
     p.put_xml_attr(cell)
     if p.bindings.len() == p.before { remember_seen(mut p.seen_attrs, src, a.from.to_u64(), a.to.to_u64(), cell.name, cell.uri.to_u32() | (if cell.name == a.cell.name { 0 } else { RENAMED }), p.epoch) }
 }
 
 /// Adds an attribute to the tag being read. Two that come to the same name, which only two prefixes for one
 /// namespace or without any can do, leave the last value in the first one's place.
-priv fn XmlParser.put_xml_attr(mut p: XmlParser, a: AttrCell) {
+priv fn XmlParser.put_xml_attr(mut p: XmlParser, a: WideAttr) {
     let k = a.name.to_u64()
     let info = p.build.soup.attr_info[k]
     if info.tag == p.tag + 1 {
-        p.build.soup.attrs[info.at] = AttrCell { uri: p.build.soup.attrs[info.at].uri, ..a }
+        let keep_uri = attr_uri_of(p.build.soup, p.build.soup.attrs[info.at])
+        p.build.soup.attrs[info.at] = make_attr(mut p.build.soup, a.name, a.form, a.written, keep_uri, a.text)
         return
     }
     p.build.soup.attr_info[k].tag = p.tag + 1
     p.build.soup.attr_info[k].at = p.build.soup.attrs.len()
-    p.build.soup.attrs.push(a)
+    let acell = make_attr(mut p.build.soup, a.name, a.form, a.written, a.uri, a.text)
+    p.build.soup.attrs.push(acell)
 }
 
 // Namespaces

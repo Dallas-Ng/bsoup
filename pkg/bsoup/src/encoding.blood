@@ -377,8 +377,8 @@ priv fn put_narrow(mut out: Sink, d: [u8], from: u64, big: bool) -> u64 {
         let bad = (low >= std.simd.u8x16.splat(0x80)) | (std.simd.u8x16.swizzle(v, above) != std.simd.u8x16.splat(0))
         if std.simd.boolx16.any(bad) { break }
         make_room(mut out, STEP)
-        let room: [u8] = out.data.slice_mut(out.len, out.len + 16)
-        std.simd.u8x16.store(low, mut room, 0)
+        let room: [u8] = out.data.view_of_mut()
+        std.simd.u8x16.store(low, mut room, out.len)
         out.len += 8
         i += 16
     }
@@ -483,8 +483,8 @@ priv fn encode_with(text: str, id: u8) -> Vec<u8> {
 /// Adds `c` as a numeric reference, where there is room for a step.
 priv fn put_reference(mut out: Sink, c: u32) {
     put_packed(mut out, 0x2326, 2)
-    let room: [u8] = out.data.slice_mut(out.len, out.len + STEP)
-    out.len += std.text.write_decimal(mut room, 0, c.to_u64())
+    let room: [u8] = out.data.view_of_mut()
+    out.len = std.text.write_decimal(mut room, out.len, c.to_u64())
     put_byte(mut out, ';')
 }
 
@@ -525,8 +525,8 @@ priv fn put_wide(mut out: Sink, d: [u8], from: u64, big: bool) -> u64 {
         let v = std.simd.u8x16.swizzle(std.simd.u8x16.load(d, i), wider)
         if std.simd.boolx16.any(v >= std.simd.u8x16.splat(0x80)) { break }
         make_room(mut out, STEP)
-        let room: [u8] = out.data.slice_mut(out.len, out.len + 16)
-        std.simd.u8x16.store(v, mut room, 0)
+        let room: [u8] = out.data.view_of_mut()
+        std.simd.u8x16.store(v, mut room, out.len)
         out.len += 16
         i += 8
     }

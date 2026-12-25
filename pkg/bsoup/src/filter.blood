@@ -155,7 +155,7 @@ priv fn names_pass(f: Filter, prefix: str, name: str) -> bool {
 
 /// A list passes when one of its items does, or when it does as a whole.
 priv fn value_passes(rules: Vec<Rule>, s: Soup, a: AttrCell) -> bool {
-    if !is_list(a) { return any_passes(rules, true, text_at(s, a.text)) }
+    if !is_list(s, a) { return any_passes(rules, true, text_at(s, attr_span(s, a))) }
     for r in rules {
         // The common case, without taking the list apart.
         if r is .Exactly(want) {
@@ -165,7 +165,7 @@ priv fn value_passes(rules: Vec<Rule>, s: Soup, a: AttrCell) -> bool {
         }
     }
     // One item is the whole value.
-    any_passes(rules, true, text_at(s, a.text))
+    any_passes(rules, true, text_at(s, attr_span(s, a)))
 }
 
 /// Whether a parse limited to `f` keeps a top-level tag. The parser asks before it splits lists,

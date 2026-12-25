@@ -1665,3 +1665,33 @@ test "find_tag finds what a filter does" {
         }
     }
 }
+
+test "packed attributes handle wide values, many names and long names" {
+    let long_val = std.text.repeat("a", 20000)
+    let long_name = "data-${std.text.repeat("x", 70)}"
+    let html = "<p data-big=\"$long_val\" $long_name=\"ok\" class=\"a b\">hi</p>"
+    let s = Soup.parse(html)?
+    let .Some(p) = s.find_tag(s.root(), "p") else { assert false; return }
+    assert s.attr(p, "data-big") == .Some(long_val)
+    assert s.attr(p, long_name) == .Some("ok")
+    assert s.attr_list(p, "class") == ["a", "b"]
+    assert s.to_html(p) == "<p class=\"a b\" data-big=\"$long_val\" $long_name=\"ok\">hi</p>"
+
+    // Over 4,095 distinct attribute names forces the wide-name overflow path.
+    let many = "<div"
+    for i in 0..4110u64 { many.push(" a$i=\"$i\"") }
+    many.push("></div>")
+    let big = Soup.parse(many)?
+    let .Some(div) = big.find_tag(big.root(), "div") else { assert false; return }
+    assert big.attr(div, "a0") == .Some("0")
+    assert big.attr(div, "a4094") == .Some("4094")
+    assert big.attr(div, "a4105") == .Some("4105")
+    assert big.attr(div, "missing") == .None
+
+    // Indented newline before broken `<` stays merged into one text node.
+    let broken = Soup.parse("<div>\n  < 6</div><pre>\n  <b>x</b></pre>")?
+    let .Some(d) = broken.find_tag(broken.root(), "div") else { assert false; return }
+    assert broken.strings(d) == ["\n  < 6"]
+    let .Some(pre) = broken.find_tag(broken.root(), "pre") else { assert false; return }
+    assert broken.strings(pre) == ["\n  ", "x"]
+}

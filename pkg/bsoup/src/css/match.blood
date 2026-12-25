@@ -165,13 +165,149 @@ priv fn prefixes_at(s: Soup, n: Node, css: str) -> Map<str, str> {
     out
 }
 
+/// Whether `c` is a bare `:scope` compound with no other tests.
+@inline
+priv fn is_bare_scope(c: Compound) -> bool {
+    !c.never && c.checks == IS_SCOPE && c.tag.is_empty() && c.ids.is_empty() && c.classes.is_empty()
+        && c.attrs.is_empty() && c.nth.is_empty() && c.lists.is_empty() && c.texts.is_empty() && c.langs.is_empty()
+        && c.related.is_empty()
+}
+
+/// Whether `c` only tests tag name and classes (no ids, attrs, pseudo-classes).
+@inline
+priv fn is_tag_or_class(c: Compound) -> bool {
+    c.simple && !c.never && c.ids.is_empty() && c.attrs.is_empty()
+}
+
+/// Whether the tag at `at` matches `tag_id` (`NO_NAME` = any) and `classes` using `class_id`.
+@inline
+priv fn matches_tag_and_classes(s: Soup, at: u32, tag_id: u32, class_id: u32, classes: Vec<str>) -> bool {
+    let c = s.cells[at]
+    if !(c.kind is .Tag) { return false }
+    if tag_id != NO_NAME && c.name != tag_id { return false }
+    if classes.is_empty() { return true }
+    let i = attr_numbered(s, at, class_id)
+    if i == NOWHERE { return false }
+    if classes.len() == 1 {
+        let a = s.attrs[i]
+        return if is_list(s, a) { has_item(s, a, classes[0]) } else { has_word(text_at(s, attr_span(s, a)), classes[0]) }
+    }
+    has_classes(s, i, classes)
+}
+
+/// Direct child-chain matching for `:scope > A` and `:scope > A > B` without allocating a `Matcher`
+/// or walking subtrees. Returns `(.Some(first), true)` if handled, or `(.None, false)` to fall back.
+@overflow(wrap)
+priv fn try_scope_chain(only: Compound, s: Soup, n: Node, all: bool, mut out: Vec<Node>) -> (u32, bool) {
+    if !is_tag_or_class(only) || only.related.len() != 1 || !(only.related[0].relation is .Parent) {
+        return (NIL, false)
+    }
+    let p = only.related[0]
+    let x_tag = if only.tag.is_empty() { NO_NAME } else { known_name(s.tag_names, only.tag) }
+    if x_tag == NIL { return (NIL, true) }
+    if is_bare_scope(p) {
+        let class_id = if only.classes.is_empty() { NIL } else { known_name(s.attr_names, "class") }
+        if !only.classes.is_empty() && class_id == NIL { return (NIL, true) }
+        let i = s.cells[n.at].first
+        while i != NIL {
+            if matches_tag_and_classes(s, i, x_tag, class_id, only.classes) {
+                if !all { return (i, true) }
+                out.push(Node { at: i })
+            }
+            i = s.cells[i].next
+        }
+        return (NIL, true)
+    }
+    if is_tag_or_class(p) && p.related.len() == 1 && p.related[0].relation is .Parent && is_bare_scope(p.related[0]) {
+        let p_tag = if p.tag.is_empty() { NO_NAME } else { known_name(s.tag_names, p.tag) }
+        if p_tag == NIL { return (NIL, true) }
+        let need_class = !p.classes.is_empty() || !only.classes.is_empty()
+        let class_id = if need_class { known_name(s.attr_names, "class") } else { NIL }
+        if need_class && class_id == NIL { return (NIL, true) }
+        let i = s.cells[n.at].first
+        while i != NIL {
+            if matches_tag_and_classes(s, i, p_tag, class_id, p.classes) {
+                let j = s.cells[i].first
+                while j != NIL {
+                    if matches_tag_and_classes(s, j, x_tag, class_id, only.classes) {
+                        if !all { return (j, true) }
+                        out.push(Node { at: j })
+                    }
+                    j = s.cells[j].next
+                }
+            }
+            i = s.cells[i].next
+        }
+        return (NIL, true)
+    }
+    (NIL, false)
+}
+
+/// Fast path for simple selectors (`span.price`, `h3 > a`, `.tags li`) on small subtrees or `select_one`,
+/// avoiding `Matcher` initialization.
+@overflow(wrap)
+priv fn try_simple_walk(only: Compound, s: Soup, n: Node, name: u32, all: bool, mut out: Vec<Node>) -> (u32, bool) {
+    if !is_tag_or_class(only) { return (NIL, false) }
+    let rel_len = only.related.len()
+    if rel_len > 1 { return (NIL, false) }
+    let has_rel = rel_len == 1
+    let is_parent = has_rel && only.related[0].relation is .Parent
+    let is_ancestor = has_rel && only.related[0].relation is .Ancestor
+    if has_rel && (!is_parent && !is_ancestor || !is_tag_or_class(only.related[0]) || !only.related[0].related.is_empty()) {
+        return (NIL, false)
+    }
+    let w = TagWalk {}
+    if !start_walk(mut w, s, n.at, name, !all) || (all && !is_short(w)) { return (NIL, false) }
+    let r_tag = if has_rel && !only.related[0].tag.is_empty() { known_name(s.tag_names, only.related[0].tag) } else { NO_NAME }
+    if r_tag == NIL { return (NIL, true) }
+    let need_class = !only.classes.is_empty() || (has_rel && !only.related[0].classes.is_empty())
+    let class_id = if need_class { known_name(s.attr_names, "class") } else { NIL }
+    if need_class && class_id == NIL { return (NIL, true) }
+    loop {
+        let i = next_named(mut w, s)
+        if i == NIL { break }
+        if !only.classes.is_empty() {
+            let ci = attr_numbered(s, i, class_id)
+            if ci == NOWHERE || !has_classes(s, ci, only.classes) { continue }
+        }
+        if is_parent {
+            let up = s.cells[i].parent
+            if up == NIL || !matches_tag_and_classes(s, up, r_tag, class_id, only.related[0].classes) { continue }
+        } else if is_ancestor {
+            let up = s.cells[i].parent
+            let ok = false
+            while up != NIL {
+                if matches_tag_and_classes(s, up, r_tag, class_id, only.related[0].classes) { ok = true; break }
+                up = s.cells[up].parent
+            }
+            if !ok { continue }
+        }
+        if !all { return (i, true) }
+        out.push(Node { at: i })
+        continue
+    }
+    (NIL, true)
+}
+
 /// Puts every match in `out` if `all`. Otherwise returns the first one, or `NIL`.
 priv fn select_some(sel: Selector, s: Soup, n: Node, all: bool, mut out: Vec<Node>) -> u32 {
     if !s.is_tag(n) { return NIL }
+    let single = sel.list.items.len() == 1 && !sel.list.negate
+    let plain_html = !s.xml && !s.tag_names.mixed_case && !s.attr_names.mixed_case && !s.has_template()
+    if single && plain_html {
+        let only = sel.list.items[0]
+        if !(s.cells[n.at].kind is .Document) {
+            let (found, handled) = try_scope_chain(only, s, n, all, mut out)
+            if handled { return found }
+        }
+        let fast_name = if only.tag.is_empty() { NO_NAME } else { known_name(s.tag_names, only.tag) }
+        if fast_name == NIL { return NIL }
+        let (found, handled) = try_simple_walk(only, s, n, fast_name, all, mut out)
+        if handled { return found }
+    }
     let m = matcher(s, n)
     // One selector says which name nearly every other tag can be skipped by, and which of its tests
     // are quick.
-    let single = sel.list.items.len() == 1 && !sel.list.negate
     let name = NO_NAME
     let deepest = NOWHERE
     if single {
@@ -198,10 +334,11 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, all: bool, mut out: Vec<Nod
                 return NIL
             }
             let many = w.to - w.at
-            let block: Vec<u32> = []
+            let block: Vec<u32> = Vec.with_capacity(BLOCK_OF_TAGS)
+            let spots: Vec<u64> = Vec.with_capacity(BLOCK_OF_TAGS)
             while next_block(mut w, s, mut block) {
                 if name != NO_NAME || single && sel.list.items[0].tag.is_empty() {
-                    narrow(mut m, s, sel.list.items[0], many, mut block)
+                    narrow(mut m, s, sel.list.items[0], many, mut block, mut spots)
                 } else {
                     keep_where(mut block) { _, i => list_holds(mut m, s, i, sel.list) }
                 }
@@ -235,14 +372,13 @@ priv fn select_some(sel: Selector, s: Soup, n: Node, all: bool, mut out: Vec<Nod
 /// Leaves only the tags in `block` that pass every test of `c` besides its name, which they are known
 /// to have. `named_holds` does the same for one tag. `many` is about how many tags the whole search
 /// looks at.
-priv fn narrow(mut m: Matcher, s: Soup, c: Compound, many: u64, mut block: Vec<u32>) {
+priv fn narrow(mut m: Matcher, s: Soup, c: Compound, many: u64, mut block: Vec<u32>, mut spots: Vec<u64>) {
     if s.xml || s.tag_names.mixed_case || s.attr_names.mixed_case || !c.ids.is_empty() || !c.langs.is_empty() || !c.texts.is_empty() || c.checks != 0 {
         keep_where(mut block) { _, i => named_holds(mut m, s, i, c) }
         return
     }
     if c.never { block.truncate(0) }
     let left = !narrow_related(mut m, s, c, 0, many, mut block)
-    let spots: Vec<u64> = Vec.with_capacity(block.len())
     for t in c.attrs {
         find_attrs(s, block, number_or_nil(m.number_of(s.attr_names, t.id, t.name)), mut spots)
         if !(t.op is .Exists) { fetch_values(s, spots) }
@@ -538,7 +674,7 @@ priv fn attr_in_any_case(s: Soup, at: u32, name: str) -> u64 {
     if !(s.cells[at].kind is .Tag) { return NOWHERE }
     let (i, to) = bounds(attrs_of(s, s.cells[at]))
     while i < to {
-        if std.text.eq_ignore_ascii_case(s.attr_names.texts[s.attrs[i].name.to_u64()], name) { return i }
+        if std.text.eq_ignore_ascii_case(s.attr_names.texts[attr_name(s, s.attrs[i]).to_u64()], name) { return i }
         i += 1
     }
     NOWHERE
@@ -580,7 +716,7 @@ priv fn has_css_attr(s: Soup, at: u32, name: str) -> bool { css_attr(s, at, name
 /// Attribute `name`, or empty when it is missing.
 priv fn css_attr_text(s: Soup, at: u32, name: str) -> view str {
     let i = css_attr(s, at, name)
-    if i == NOWHERE { "" } else { text_at(s, s.attrs[i].text) }
+    if i == NOWHERE { "" } else { text_at(s, attr_span(s, s.attrs[i])) }
 }
 
 /// Attribute `name` in lower case, for comparing with keywords.
@@ -645,7 +781,7 @@ priv fn named_holds(mut m: Matcher, s: Soup, at: u32, c: Compound) -> bool {
     }
     for id in c.ids {
         let i = css_attr(s, at, "id")
-        if i == NOWHERE || is_list(s.attrs[i]) || text_at(s, s.attrs[i].text) != id { return false }
+        if i == NOWHERE || is_list(s, s.attrs[i]) || text_at(s, attr_span(s, s.attrs[i])) != id { return false }
     }
     if !c.classes.is_empty() {
         let i = classes_of(mut m, s, at)
@@ -747,10 +883,14 @@ priv fn classes_of(mut m: Matcher, s: Soup, at: u32) -> u64 {
 }
 
 /// Whether the attribute at `i` in `Soup.attrs` has all of `classes`.
+@inline
 priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
     let a = s.attrs[i]
+    if classes.len() == 1 {
+        return if is_list(s, a) { has_item(s, a, classes[0]) } else { has_word(text_at(s, attr_span(s, a)), classes[0]) }
+    }
     for class in classes {
-        if !(if is_list(a) { has_item(s, a, class) } else { has_word(text_at(s, a.text), class) }) { return false }
+        if !(if is_list(s, a) { has_item(s, a, class) } else { has_word(text_at(s, attr_span(s, a)), class) }) { return false }
     }
     true
 }
@@ -776,10 +916,11 @@ priv fn xml_attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
     let (from, to) = bounds(attrs_of(s, s.cells[at]))
     for i in from..to {
         let a = s.attrs[i]
-        let name: view str = s.attr_names.texts[a.name.to_u64()]
-        if !any && a.uri.to_u32() != uri || (if a.uri == 0 { name } else { local_name(name) }) != t.exact_name { continue }
+        let name: view str = s.attr_names.texts[attr_name(s, a).to_u64()]
+        let auri = attr_uri_of(s, a).to_u32()
+        if !any && auri != uri || (if auri == 0 { name } else { local_name(name) }) != t.exact_name { continue }
         // `xmlns` itself has no name of its own.
-        if !any && a.uri.to_u32() == XMLNS_URI && name == "xmlns" { continue }
+        if !any && auri == XMLNS_URI && name == "xmlns" { continue }
         if !any { return exact_holds(s, a, t) }
         // One attribute that passes is enough, but for `!=` all of them have to.
         if exact_holds(s, a, t) != missing { return !missing }
@@ -788,7 +929,7 @@ priv fn xml_attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
 }
 
 priv fn exact_holds(s: Soup, a: AttrCell, t: AttrTest) -> bool {
-    t.op is .Exists || exact_value_holds(text_at(s, a.text), t)
+    t.op is .Exists || exact_value_holds(text_at(s, attr_span(s, a)), t)
 }
 
 priv fn exact_value_holds(value: str, t: AttrTest) -> bool {
@@ -799,7 +940,7 @@ priv fn exact_value_holds(value: str, t: AttrTest) -> bool {
 @inline
 priv fn attr_passes(s: Soup, i: u64, t: AttrTest) -> bool {
     if i == NOWHERE { return t.op is .NotEquals }
-    t.op is .Exists || value_holds(text_at(s, s.attrs[i].text), t)
+    t.op is .Exists || value_holds(text_at(s, attr_span(s, s.attrs[i])), t)
 }
 
 priv fn value_holds(value: str, t: AttrTest) -> bool {

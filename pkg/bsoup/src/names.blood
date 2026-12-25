@@ -70,6 +70,7 @@ priv fn new_names() -> NameTable {
 
 /// The number for `name`, or `NIL` if the document has never used it.
 @inline
+@overflow(wrap)
 priv fn known_name(t: NameTable, name: str) -> u32 {
     let slot = quick_hash(name)
     let guess = t.recent[slot].to_u64()
@@ -213,6 +214,7 @@ priv fn first_bytes(name: str) -> u64 {
 /// The part of `word`, eight bytes of the page, before the first of the bytes that `ends` marks (see
 /// `same_bytes`). The rest is 0xff, which no text has, so names of different lengths never look alike.
 @inline
+@overflow(wrap)
 priv fn name_word(word: u64, ends: u64) -> u64 {
     let first = ends & 0u64.wrapping_sub(ends)
     word | 0u64.wrapping_sub(first >> 7)
@@ -220,6 +222,7 @@ priv fn name_word(word: u64, ends: u64) -> u64 {
 
 /// Tells the common names apart, which is all it has to do. A search for good multipliers found these.
 @inline
+@overflow(wrap)
 priv fn quick_hash(name: str) -> u64 {
     let b: [u8] = name
     if b.len() == 0 { return 0 }

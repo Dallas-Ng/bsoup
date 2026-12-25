@@ -23,4 +23,18 @@ pub fn Soup.query_attr(s: Soup, css: str, name: str) -> Vec<str> fails { Selecto
 
 /// The text inside `n` without the whitespace around each string, and one space between strings:
 /// Python's `get_text(" ", strip=True)`.
-pub fn Soup.clean_text(s: Soup, n: Node) -> str { s.text_with(n, TextOptions { separator: " ", strip: true }) }
+pub fn Soup.clean_text(s: Soup, n: Node) -> str {
+    let c = s.cells[n.at]
+    if !c.kind.is_tag() { return if collects(c.texts, c.kind) { strip(text_at(s, string_of(c))).to_owned() } else { "" } }
+    let first = c.first
+    if first == NIL { return "" }
+    let f = s.cells[first]
+    if f.next == NIL && !f.kind.is_tag() {
+        return if collects(c.texts, f.kind) { strip(text_at(s, string_of(f))).to_owned() } else { "" }
+    }
+    if s.string_node(n) is .Some(only) {
+        let o = s.cells[only.at]
+        return if collects(c.texts, o.kind) { strip(text_at(s, string_of(o))).to_owned() } else { "" }
+    }
+    joined_clean(s, n.at)
+}

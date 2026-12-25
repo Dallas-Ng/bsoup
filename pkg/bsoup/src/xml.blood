@@ -68,12 +68,15 @@ priv struct XmlParser {
     // Goes up by two for each start tag. `AttrInfo.tag` is this for a name as written in the tag, and one
     // more for a name that the tag has got.
     tag: u64 = 0
+    // Goes up whenever a prefix starts or stops standing for something.
+    epoch: u32 = 1
+    // The names of tags and of attributes that came up before, for `quick_tag`.
+    seen_tags: [Seen; 256] = [Seen {}; 256]
+    seen_attrs: [Seen; 256] = [Seen {}; 256]
     // The attributes of the tag being read, and then its declarations.
     attrs: Vec<XmlAttr> = []
     declared: Vec<AttrCell> = []
-    // The first `]]>` that isn't behind the parser yet, or a place that is.
-    section_end: u64 = 0
-    // The same for characters that XML doesn't allow.
+    // The first character that XML doesn't allow and that isn't behind the parser yet, or a place that is.
     bad: u64 = 0
     // What the DOCTYPE says about the attributes of tags, and the place in it for each tag's name as written.
     lists: Vec<Listed> = []
@@ -83,6 +86,24 @@ priv struct XmlParser {
     // How many tags in `Builder.stack` will never get an end tag, because their start tag is broken.
     unfinished: u64 = 0
 }
+
+/// A name that came up before, and what it came to.
+@derive(Copy)
+priv struct Seen {
+    // Its first bytes as a number, or a mix of a name of eight bytes or more.
+    word: u64 = 0
+    // Where it is in the markup, and how long.
+    from: u32 = 0
+    len: u32 = 0
+    // Its place in `Soup.tag_names` or `Soup.attr_names`, and in `Soup.spaces` or `Soup.uris`. With the last, `RENAMED`
+    // says that it isn't what the markup has.
+    name: u32 = NIL
+    space: u32 = 0
+    // Good while `XmlParser.epoch` is this.
+    epoch: u32 = 0
+}
+
+priv const RENAMED: u32 = 0x80000000
 
 /// What the `<!ATTLIST` declarations of a DOCTYPE say about one tag.
 priv struct Listed {
@@ -185,7 +206,8 @@ priv fn XmlParser.read(mut p: XmlParser, src: str) fails { ParseError } {
         } else if next == '!' {
             p.xml_declaration(src, i)?
         } else {
-            p.xml_start_tag(src, i)?
+            let end = p.quick_tag(src, i)?
+            if end == i { p.xml_start_tag(src, i)? } else { end }
         }
     }
     if !p.open.is_empty() { p.flaw(d.len())? }
@@ -208,7 +230,9 @@ priv fn find_non_xml(d: [u8], from: u64) -> u64 {
     let i = from
     while i + SPAN <= d.len() {
         let v = std.simd.u8x32.load(d, i)
-        let marks = std.simd.boolx32.bitmask((v < std.simd.u8x32.splat(' ')) | (v == std.simd.u8x32.splat(0xef)))
+        // A tab, line feed or carriage return is fine.
+        let control = (v < std.simd.u8x32.splat(' ')) & (v != std.simd.u8x32.splat('\n')) & (v != std.simd.u8x32.splat('\t')) & (v != std.simd.u8x32.splat('\r'))
+        let marks = std.simd.boolx32.bitmask(control | (v == std.simd.u8x32.splat(0xef)))
         while marks != 0 {
             let k = i + marks.trailing_zeros().to_u64()
             if !starts_xml_char(d, k) { return k }
@@ -284,24 +308,23 @@ priv fn xml_name(src: str, from: u64) -> (u64, u64) {
 /// Adds what the reference at `amp` stands for to `out`, and returns the offset after it. There are the five
 /// entities of XML and numbers. Those that a DOCTYPE declares would let a small file become a huge one. One
 /// that stands for nothing is left out, and if it is a number, the second result is false.
-priv fn XmlParser.xml_reference(p: XmlParser, src: str, amp: u64, mut out: str) -> (u64, bool) fails { ParseError } {
+priv fn xml_reference(repair: bool, src: str, amp: u64, mut out: str) -> (u64, bool) fails { ParseError } {
     if peek(src, amp + 1) == '#' {
         let hex = peek(src, amp + 2) == 'x'
         let from = amp + (if hex { 3 } else { 2 })
         let to = digits_end(src, from, hex)
         let ended = peek(src, to) == ';'
         let n: u64 = if to == from || !ended { 0 } else { parse_digits(src[from..to], hex) }
-        if !is_xml_char(n) { p.flaw(amp)? }
+        if !is_xml_char(n) { if !repair { fail ParseError { at: amp } } }
         if n != 0 { out.push_scalar(if n > 0x10ffff || is_surrogate(n) { 0xfffd } else { n.to_u32() }) }
         return (if ended { to + 1 } else { to }, n != 0)
     }
-    for (name, text) in [("amp;", "&"), ("lt;", "<"), ("gt;", ">"), ("quot;", "\""), ("apos;", "'")] {
-        if src.matches_at(amp + 1, name) {
-            out.push(text)
-            return (amp + 1 + name.len(), true)
-        }
-    }
-    p.flaw(amp)?
+    if src.matches_at(amp, "&amp;") { out.push("&"); return (amp + 5, true) }
+    if src.matches_at(amp, "&lt;") { out.push("<"); return (amp + 4, true) }
+    if src.matches_at(amp, "&gt;") { out.push(">"); return (amp + 4, true) }
+    if src.matches_at(amp, "&quot;") { out.push("\""); return (amp + 6, true) }
+    if src.matches_at(amp, "&apos;") { out.push("'"); return (amp + 6, true) }
+    if !repair { fail ParseError { at: amp } }
     let (to, _) = xml_name(src, amp + 1)
     (if to > amp + 1 && peek(src, to) == ';' { to + 1 } else { to }, true)
 }
@@ -309,37 +332,81 @@ priv fn XmlParser.xml_reference(p: XmlParser, src: str, amp: u64, mut out: str) 
 // Text and what stands alone
 
 /// Reads the text from `i` up to the next `<`.
+@inline
 priv fn XmlParser.xml_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
+    if d[i] == '\n' && i + SPAN < d.len() && p.bad > i + SPAN {
+        // Between tags there is often just a new line with an indent, of which the line break stays.
+        let ink = std.simd.boolx32.bitmask(std.simd.u8x32.load(d, i) > std.simd.u8x32.splat(' '))
+        let next = i + ink.trailing_zeros().to_u64()
+        if ink != 0 && d[next] == '<' && d[next + 1] != '!' && d[next + 1] != '?' && add_line_break(mut p.build, i) { return next }
+    }
+    let (end, plain) = text_end(d, i)
+    if end < d.len() && d[end] == '<' && plain && p.bad >= end {
+        add_markup(mut p.build, src, i, end, true)
+        return end
+    }
+    p.odd_text(src, i)?
+}
+
+/// `xml_text` for text that has references, `]]>` or something wrong in it. Puts it together at the end of the
+/// pool, where it can stay.
+@inline(never)
+priv fn XmlParser.odd_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
+    let d: [u8] = src
+    let start = p.build.soup.pool.len()
     let at = i
     while at < d.len() && d[at] != '<' {
         if d[at] == '&' {
-            let text = ""
-            let (after, _) = p.xml_reference(src, at, mut text)?
+            let (after, _) = xml_reference(p.repair, src, at, mut p.build.soup.pool)?
             at = after
-            // One that stands for nothing makes no text.
-            if !text.is_empty() { add_piece(mut p.build, src, text) }
             continue
         }
         let (end, plain) = text_end(d, at)
-        if p.section_end < at { p.section_end = std.text.find_sub_in(src, at, d.len(), "]]>") ?? d.len() }
-        if p.section_end < end { p.flaw(p.section_end)? }
+        if !plain {
+            let section_end = find_section_end(d, at, end)
+            if section_end != end { p.flaw(section_end)? }
+        }
         while p.bad_from(d, at) < end {
-            if p.bad > at { add_markup(mut p.build, src, at, p.bad, plain) }
+            p.build.soup.pool.push(src[at..p.bad])
             at = p.bad + scalar_len(d[p.bad])
         }
-        if end > at { add_markup(mut p.build, src, at, end, plain) }
+        p.build.soup.pool.push(src[at..end])
         at = end
     }
+    // References and characters that stand for nothing make no text.
+    if p.build.soup.pool.len() > start { add_from_pool(mut p.build, src, start, at) }
     at
+}
+
+/// Where `]]>` is in `d[from..to]`, or `to`.
+priv fn find_section_end(d: [u8], from: u64, to: u64) -> u64 {
+    let at = from
+    while at + 3 <= to {
+        if at + SPAN + 2 > d.len() {
+            if d[at] == ']' && d[at + 1] == ']' && d[at + 2] == '>' { return at }
+            at += 1
+            continue
+        }
+        let bracket = std.simd.u8x32.splat(']')
+        let found = std.simd.boolx32.bitmask((std.simd.u8x32.load(d, at) == bracket) & (std.simd.u8x32.load(d, at + 1) == bracket) & (std.simd.u8x32.load(d, at + 2) == std.simd.u8x32.splat('>')))
+        if found != 0 {
+            let end = at + found.trailing_zeros().to_u64()
+            return if end + 3 <= to { end } else { to }
+        }
+        at += SPAN
+    }
+    to
 }
 
 /// Reads the comment, CDATA section or DOCTYPE at `i`.
 priv fn XmlParser.xml_declaration(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
+    let d: [u8] = src
     if src.matches_at(i, "<!--") { return p.xml_comment(src, i)? }
     if src.matches_at(i, "<![CDATA[") && !p.open.is_empty() {
         let bad = p.bad_from(src, i)
-        let .Some(end) = std.text.find_sub_in(src, i + 9, std.num.max(bad, i + 9), "]]>") else {
+        let end = find_section_end(d, i + 9, bad)
+        if end == bad {
             p.flaw(i)?
             return bad
         }
@@ -572,6 +639,135 @@ priv fn XmlParser.list_place(p: XmlParser, tag: str) -> u32 {
 
 // Tags
 
+/// `Seen.word` of the name from `from` on. Eight bytes have to be there to read.
+@inline(always)
+priv fn seen_word(d: [u8], from: u64, len: u64) -> u64 {
+    if len < 8 { std.bytes.load_u64_le(d, from) & (0xffffffffffffffff >> (64 - len * 8)) } else { long_word(d, from, from + len) }
+}
+
+/// Whether the `len` bytes at `a` and at `b` are the same. There has to be at least one, and eight to read.
+@inline(always)
+priv fn same_name(d: [u8], a: u64, b: u64, len: u64) -> bool {
+    if len < 8 { return (std.bytes.load_u64_le(d, a) ^ std.bytes.load_u64_le(d, b)) << (64 - len * 8) == 0 }
+    let k: u64 = 0
+    while k + 8 < len {
+        if std.bytes.load_u64_le(d, a + k) != std.bytes.load_u64_le(d, b + k) { return false }
+        k += 8
+    }
+    std.bytes.load_u64_le(d, a + len - 8) == std.bytes.load_u64_le(d, b + len - 8)
+}
+
+/// What the name at `from` came to before, with `Seen.name` as `NIL` if that isn't known or may have changed.
+@inline(always)
+priv fn find_seen(seen: [Seen; 256], d: [u8], from: u64, len: u64, epoch: u32) -> Seen {
+    let word = seen_word(d, from, len)
+    let at = word_place(word)
+    let s = seen[at]
+    if s.word != word || s.epoch != epoch { s = seen[at ^ 1] }
+    let same = s.word == word && s.epoch == epoch && s.len.to_u64() == len && (len < 8 || same_name(d, from, s.from.to_u64(), len))
+    if same { s } else { Seen {} }
+}
+
+priv fn remember_seen(mut seen: [Seen; 256], d: [u8], from: u64, to: u64, name: u32, space: u32, epoch: u32) {
+    if from + 8 > d.len() { return }
+    let word = seen_word(d, from, to - from)
+    let at = word_place(word)
+    // Two names can share a place.
+    if seen[at].epoch == epoch && seen[at].word != word { at = at ^ 1 }
+    seen[at] = Seen { word, from: from.to_u32(), len: (to - from).to_u32(), name, space, epoch }
+}
+
+/// Reads the start tag at `i` if there is nothing unusual about it, and all its names came up before. If not,
+/// returns `i`, and then `xml_start_tag` has to read it. Nearly every tag of a large file is read here.
+priv fn XmlParser.quick_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
+    let d: [u8] = src
+    if i + SPAN * 2 > d.len() || p.open.is_empty() || !p.lists.is_empty() { return i }
+    let v = std.simd.u8x32.load(d, i + 1)
+    let ends = std.simd.boolx32.bitmask((v <= std.simd.u8x32.splat(' ')) | (v == std.simd.u8x32.splat('>')) | (v == std.simd.u8x32.splat('/')))
+    if ends & 0xfffffffe == 0 || ends & 1 == 1 { return i }
+    let len = ends.trailing_zeros().to_u64()
+    let tag = find_seen(p.seen_tags, d, i + 1, len, p.epoch)
+    if tag.name == NIL { return i }
+    let to = i + 1 + len
+    let k = to
+    let from = p.build.soup.attrs.len()
+    if d[k] == ' ' {
+        k += 1
+        if d[k] != '/' && d[k] != '>' {
+            k = p.quick_attrs(src, k)?
+            if k == NOWHERE {
+                p.build.soup.attrs.truncate(from)
+                return i
+            }
+        }
+    }
+    let closed = d[k] == '/'
+    if closed { k += 1 }
+    if d[k] != '>' {
+        p.build.soup.attrs.truncate(from)
+        return i
+    }
+    let cell = add_xml_tag(mut p.build, src, tag.name, from, PREFIXED + tag.space, !closed)
+    if !closed { p.open.push(OpenTag { from: i.to_u32() + 1, to: to.to_u32(), bindings: p.bindings.len().to_u32(), scope: p.scope, cell }) }
+    k + 1
+}
+
+/// Reads the attributes from `at` on for `quick_tag`, up to the `>` or `/>`. Returns `NOWHERE` at the first that is
+/// unusual.
+priv fn XmlParser.quick_attrs(mut p: XmlParser, src: str, at: u64) -> u64 fails { ParseError } {
+    let d: [u8] = src
+    let k = at
+    p.tag += 2
+    loop {
+        if k + SPAN * 2 > d.len() { return NOWHERE }
+        let equals = std.simd.boolx32.bitmask(std.simd.u8x32.load(d, k) == std.simd.u8x32.splat('='))
+        if equals & 0xfffffffe == 0 || equals & 1 == 1 { return NOWHERE }
+        let len = equals.trailing_zeros().to_u64()
+        let a = find_seen(p.seen_attrs, d, k, len, p.epoch)
+        if a.name == NIL || p.build.soup.attr_info[a.name.to_u64()].tag == p.tag + 1 { return NOWHERE }
+        let quote = d[k + len + 1]
+        if quote != '"' && quote != '\'' { return NOWHERE }
+        let from = k + len + 2
+        // Up to the closing quote, or to what needs a closer look.
+        let close = from
+        let plain = true
+        loop {
+            if close + SPAN + 2 > d.len() { return NOWHERE }
+            let v = std.simd.u8x32.load(d, close)
+            let marks = std.simd.boolx32.bitmask((v == std.simd.u8x32.splat(quote)) | (v == std.simd.u8x32.splat('&')) | (v == std.simd.u8x32.splat('<')) | (v < std.simd.u8x32.splat(' ')))
+            let greater = std.simd.boolx32.bitmask(v == std.simd.u8x32.splat('>'))
+            // Those before the first mark.
+            if greater & (marks ^ marks.wrapping_sub(1)) != 0 { plain = false }
+            if marks != 0 {
+                close += marks.trailing_zeros().to_u64()
+                break
+            }
+            close += SPAN
+            continue
+        }
+        let text = Span { at: from.to_u32(), len: (close - from).to_u32() }
+        if d[close] != quote {
+            plain = false
+            close = std.bytes.find_byte2(d, close, d.len(), quote, '<')
+            if close + 2 > d.len() || d[close] == '<' { return NOWHERE }
+            let (value, _) = p.keep_value(src, from, close, false)?
+            let .Some(kept) = value else { return NOWHERE }
+            text = kept
+        }
+        let written = if plain && quote == '"' && a.space < RENAMED { (from - k + 1).to_u8() } else { 0 }
+        p.build.soup.attr_info[a.name.to_u64()].tag = p.tag + 1
+        p.build.soup.attr_info[a.name.to_u64()].at = p.build.soup.attrs.len()
+        p.build.soup.attrs.push(AttrCell { name: a.name, uri: (a.space & 0xffff).to_u16(), form: ONE, written, text })
+        k = close + 1
+        if d[k] == ' ' {
+            k += 1
+            if d[k] != '>' && d[k] != '/' { continue }
+        }
+        // `quick_tag` looks at what comes after a `/`.
+        return if d[k] == '>' || d[k] == '/' { k } else { NOWHERE }
+    }
+}
+
 priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { ParseError } {
     let d: [u8] = src
     let (to, colon) = xml_name(src, i + 1)
@@ -607,6 +803,8 @@ priv fn XmlParser.xml_start_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails
     }
     // A prefix that nothing declares is dropped.
     let name = tag_name_id(mut p.build.soup, src[((if colon == 0 { i } else { colon }) + 1)..to])
+    // With declarations of its own, what its names stand for ends with it.
+    if p.bindings.len() == p.before { remember_seen(mut p.seen_tags, d, i + 1, to, name, space, p.epoch) }
     let closed = peek(src, k) == '/' && peek(src, k + 1) == '>'
     let cell = add_xml_tag(mut p.build, src, name, from, PREFIXED + space, !closed)
     let tag = OpenTag { from: i.to_u32() + 1, to: to.to_u32(), bindings: p.before.to_u32(), scope, cell }
@@ -634,7 +832,12 @@ priv fn XmlParser.xml_end_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails {
         }
     }
     let from = tag.from.to_u64()
-    let to = i + 2 + tag.to.to_u64() - from
+    let len = tag.to.to_u64() - from
+    let to = i + 2 + len
+    if to + 8 <= d.len() && d[to] == '>' && same_name(d, i + 2, from, len) {
+        p.close_xml(src, tag)
+        return to + 1
+    }
     if to > d.len() || d[(i + 2)..to] != d[from..tag.to.to_u64()] || peek(src, skip_xml_space(d, to)) != '>' {
         p.flaw(i)?
         let (other, _) = xml_name(src, i + 2)
@@ -668,10 +871,12 @@ priv fn XmlParser.close_unfinished(mut p: XmlParser, src: str, tag: OpenTag) {
     }
 }
 
+@inline
 priv fn XmlParser.forget(mut p: XmlParser, tag: OpenTag) {
     let left = tag.bindings.to_u64()
     if p.bindings.len() == left { return }
     p.usual = NIL
+    p.epoch += 1
     while p.bindings.len() > left {
         let b = p.bindings[p.bindings.len() - 1]
         p.by_prefix[b.prefix.to_u64()] = b.same_prefix
@@ -763,7 +968,7 @@ priv fn XmlParser.keep_value(mut p: XmlParser, src: str, from: u64, to: u64, wor
         out.push(src[i..stop])
         if stop == to { break }
         if d[stop] == '&' {
-            let (after, known) = p.xml_reference(src, stop, mut out)?
+            let (after, known) = xml_reference(p.repair, src, stop, mut out)?
             if !known { return (.None, after) }
             i = after
         } else {
@@ -789,7 +994,7 @@ priv fn XmlParser.keep_value(mut p: XmlParser, src: str, from: u64, to: u64, wor
 /// Gives the tag being read the attribute `a`, now that all its prefixes are known.
 priv fn XmlParser.settle_attr(mut p: XmlParser, src: str, a: XmlAttr) {
     if a.colon == 0 {
-        p.put_xml_attr(a.cell)
+        p.settled(src, a, a.cell)
         return
     }
     let colon = a.colon.to_u64()
@@ -799,12 +1004,19 @@ priv fn XmlParser.settle_attr(mut p: XmlParser, src: str, a: XmlAttr) {
     let uri = attr_uri(binding.uri)
     let prefix: view str = p.build.soup.tag_names.texts[binding.prefix.to_u64()]
     if prefix == written {
-        p.put_xml_attr(AttrCell { uri, ..a.cell })
+        p.settled(src, a, AttrCell { uri, ..a.cell })
         return
     }
     let local = src[(colon + 1)..a.to.to_u64()]
     let name = if prefix.is_empty() { local.clone() } else { "$prefix:$local" }
-    p.put_xml_attr(AttrCell { name: attr_name_id(mut p.build.soup, name), uri, form: ONE, text: a.cell.text })
+    let id = attr_name_id(mut p.build.soup, name)
+    p.settled(src, a, AttrCell { name: id, uri, form: ONE, text: a.cell.text })
+}
+
+/// Adds the attribute `a` as `cell`, and remembers what its name came to.
+priv fn XmlParser.settled(mut p: XmlParser, src: str, a: XmlAttr, cell: AttrCell) {
+    p.put_xml_attr(cell)
+    if p.bindings.len() == p.before { remember_seen(mut p.seen_attrs, src, a.from.to_u64(), a.to.to_u64(), cell.name, cell.uri.to_u32() | (if cell.name == a.cell.name { 0 } else { RENAMED }), p.epoch) }
 }
 
 /// Adds an attribute to the tag being read. Two that come to the same name, which only two prefixes for one
@@ -850,6 +1062,7 @@ priv fn XmlParser.declare_listed(mut p: XmlParser, list: u64) {
 /// being read closes.
 priv fn XmlParser.bind(mut p: XmlParser, name: u32, uri: u32) {
     p.usual = NIL
+    p.epoch += 1
     while p.by_prefix.len() <= name.to_u64() { p.by_prefix.push(NIL) }
     while p.by_uri.len() <= uri.to_u64() { p.by_uri.push(NIL) }
     let at = p.bindings.len().to_u32()

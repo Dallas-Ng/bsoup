@@ -48,7 +48,15 @@ priv fn prepare(mut s: Soup, markup: str) {
     // Most text is used as it stands in the markup. The rest goes after it.
     s.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
     // A tag or its end usually brings one node, so this is about how many there will be.
-    let nodes = std.num.min(take_in(mut s, markup), markup.len() / 8)
+    let tags: u64 = 0
+    if s.xml {
+        // Nothing asks where in the markup a tag of XML was.
+        s.pool.push(markup)
+        tags = std.bytes.count_byte(markup, '<')
+    } else {
+        tags = take_in(mut s, markup)
+    }
+    let nodes = std.num.min(tags, markup.len() / 8)
     // The names that every document starts with were ready to print in the old pool.
     s.tags[NO_NAME.to_u64()].mark = add_mark(mut s, "")
     s.tags[DOCUMENT_NAME.to_u64()].mark = add_mark(mut s, "[document]")
@@ -418,8 +426,29 @@ priv fn add_markup(mut b: Builder, page: str, from: u64, to: u64, plain: bool) {
     b.plain = first && plain
 }
 
+/// Adds the line break at `at` in the markup as a string of its own, unless something else comes before it or
+/// `ParseOptions.only` may leave it out.
 @inline
-priv fn add_piece(mut b: Builder, page: str, text: str) { b.push_text(page, text) }
+priv fn add_line_break(mut b: Builder, at: u64) -> bool {
+    if b.pending || b.stack.len() == 1 { return false }
+    let _ = b.add_node(Cell { kind: .Text, state: PLAIN, at: at.to_u32(), rest: 1 })
+    b.joint = NOWHERE
+    true
+}
+
+/// Adds the text that the pool has from `start` on. In the markup it is before `end`.
+priv fn add_from_pool(mut b: Builder, page: str, start: u64, end: u64) {
+    let d: [u8] = b.soup.pool
+    let next = peek(page, end + 1)
+    if b.pending || d[start] <= ' ' || b.stack.len() == 1 || next == '!' || next == '?' {
+        // It may be only a part of a string, or blank.
+        let text = b.soup.pool[start..b.soup.pool.len()].clone()
+        b.push_text(page, text)
+        return
+    }
+    let _ = b.add_node(Cell { kind: .Text, at: start.to_u32(), rest: (b.soup.pool.len() - start).to_u32() })
+    b.joint = NOWHERE
+}
 
 /// Adds `text` as a node of its own.
 priv fn add_alone(mut b: Builder, page: str, kind: Kind, text: str) {

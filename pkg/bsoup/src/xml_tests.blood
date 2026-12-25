@@ -289,3 +289,25 @@ test "blocks and tables of XHTML" {
     let .Some(oak) = other.find_tag(other.root(), "table") else { assert false; return }
     assert other.table_rows(oak).is_empty()
 }
+
+test "names that come up again are read the same way" {
+    let rows = "<n:a n:k=\"1\" k2='2' b:j=\"3\" d=\"x > y\" e=\"&lt;\"/><b:q><c/></b:q>".repeat(3)
+    let plain = "<a b:j=\"3\" d=\"x &gt; y\" e=\"&lt;\" k=\"1\" k2=\"2\"/><b:q><c/></b:q>".repeat(3)
+    let prefixed = "<n:a b:j=\"3\" d=\"x &gt; y\" e=\"&lt;\" k2=\"2\" n:k=\"1\"/><b:q><c/></b:q>".repeat(3)
+    assert xml_text("<r xmlns:b='u'>$rows<x xmlns:n='v'>$rows</x>$rows${" ".repeat(99)}</r>")? == "<r xmlns:b=\"u\">$plain<x xmlns:n=\"v\">$prefixed</x>$plain </r>"
+    // Inside `<x>` the prefix stands for something, and after it no longer.
+    let s = Soup.parse_xml("<r xmlns:b='u'>$rows<x xmlns:n='v'>$rows</x>$rows${" ".repeat(99)}</r>")?
+    assert [s.namespace(n).to_owned() for n in s.find_all_tags(s.root(), "a")] == ["", "", "", "v", "v", "v", "", "", ""]
+    assert [s.has_attr(n, "n:k") for n in s.find_all_tags(s.root(), "a")] == [false, false, false, true, true, true, false, false, false]
+    // What isn't well-formed still fails there.
+    for wrong in ["<c k='1' k='2'/>", "<c k='<'/>", "<c k='&x;'/>", "<c k='1'k2='2'/>", "<c/ >", "<c k2='1' k2/>", "</c>"] {
+        assert stops_at("<r><c k='0' k2='0'/>$wrong${" ".repeat(99)}</r>") != NOWHERE
+    }
+}
+
+test "the first tag by name, with a prefix or without" {
+    let s = Soup.parse_xml("<r xmlns:p='u' xmlns:q='v'><q:a>1</q:a><p:a>2</p:a><a>3</a></r>")?
+    for (name, text) in [("a", "1"), ("p:a", "2"), ("q:a", "1"), ("x:a", ""), (":a", ""), ("a:", ""), ("", ""), ("p:q:a", ""), ("p:b", "")] {
+        assert (if s.find_tag(s.root(), name) is .Some(n) { s.text(n) } else { "" }) == text
+    }
+}

@@ -3,11 +3,12 @@ namespace bench
 /// Runs every step on a page and prints, for each, its answer and then every time in nanoseconds:
 /// what tools/bench.py reads. The second page is only for warming up. With a folder as well, writes
 /// what the page prints into it, untimed. With only the page, parses it once and says nothing, for
-/// measuring memory.
+/// measuring memory. A page of XML goes to `time_xml`.
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails {
     std.sys.IoError, std.Malformed, bsoup.ParseError, bsoup.SelectorError, regex.Refused,
 } {
     let args = std.os.args()
+    if args[0].ends_with(".xml") { return time_xml(args)? }
     let page = std.sys.Fs.read_text(args[0])?
     if args.len() == 1 {
         let _ = bsoup.Soup.parse(page)?

@@ -691,20 +691,17 @@ priv fn XmlParser.quick_tag(mut p: XmlParser, src: str, i: u64) -> u64 fails { P
     let to = i + 1 + len
     let k = to
     let from = p.build.soup.attrs.len()
+    let bad = p.bad
     if d[k] == ' ' {
         k += 1
-        if d[k] != '/' && d[k] != '>' {
-            k = p.quick_attrs(src, k)?
-            if k == NOWHERE {
-                p.build.soup.attrs.truncate(from)
-                return i
-            }
-        }
+        if d[k] != '/' && d[k] != '>' { k = p.quick_attrs(src, k)? }
     }
-    let closed = d[k] == '/'
+    let closed = k != NOWHERE && d[k] == '/'
     if closed { k += 1 }
-    if d[k] != '>' {
+    if k == NOWHERE || d[k] != '>' {
+        // As if nothing had been read.
         p.build.soup.attrs.truncate(from)
+        p.bad = bad
         return i
     }
     let cell = add_xml_tag(mut p.build, src, tag.name, from, PREFIXED + tag.space, !closed)

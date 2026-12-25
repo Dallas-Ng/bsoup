@@ -14,6 +14,8 @@ priv struct NameTable {
     mixed_case: bool = false
     // For tags, whether any name is `template` in any case.
     has_template: bool = false
+    // Whether a name has a `:`. That before the first one in a name of XML is its prefix, which isn't part of it.
+    has_colon: bool = false
 }
 
 /// What a tag name says about the tags that have it.
@@ -135,6 +137,7 @@ priv fn add_name(mut t: NameTable, name: view str) -> u32 {
 priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
     let id = recall_name(mut s.tag_names, name)
     if id != NIL { return id }
+    if find_byte(name, 0, ':') is .Some(_) { s.tag_names.has_colon = true }
     let mark = add_mark(mut s, name)
     if s.xml {
         s.tags.push(TagInfo { mark, texts: .Text, is_void: true, keeps_space: false, is_template: name == "template", role: role_of(name), lists: 0 })

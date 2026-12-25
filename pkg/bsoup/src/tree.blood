@@ -891,8 +891,7 @@ priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool
         return if stripped { strip(text_at(s, string_of(c))).to_owned() } else { text_at(s, string_of(c)).to_owned() }
     }
     if s.cells[at].first == NIL { return "" }
-    let d: [u8] = s.pool
-    let out = if at == 0 { std.text.with_capacity(d.len() / 2) } else { "" }
+    let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
     // Text is put together here first, and checked while it is in the cache.
     let batch: [u8; 1024] = [0; 1024]
     let held: u64 = 0
@@ -915,7 +914,7 @@ priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool
                 }
                 first = false
             }
-            held = gather(mut out, mut batch, held, d, from, to)
+            held = gather(mut out, mut batch, held, s.pool, from, to)
         }
     }
     flush(mut out, batch[0..held])
@@ -929,6 +928,9 @@ priv fn edges(pool: str, span: Span, stripped: bool) -> (u64, u64) {
     if stripped { strip_ends(pool, from, to) } else { (from, to) }
 }
 
+/// From this length on, `joined` adds a piece by itself.
+priv const LONG_PIECE: u64 = 128
+
 /// Adds a piece of text to `out`. Only whole ones come here, so they are always valid.
 @inline
 priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? () }
@@ -937,29 +939,33 @@ priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? (
 /// room. Returns how many bytes `batch` has then.
 @inline(always)
 @overflow(wrap)
-priv fn gather(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+priv fn gather(mut out: str, mut batch: [u8], held: u64, text: str, from: u64, to: u64) -> u64 {
+    let d: [u8] = text
     // Most are short enough for two steps.
     if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
         std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
         std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut batch, held + STEP)
         return held + (to - from)
     }
-    put_other(mut out, mut batch, held, d, from, to)
+    put_other(mut out, mut batch, held, text, from, to)
 }
 
 @inline(never)
 @overflow(wrap)
-priv fn put_other(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+priv fn put_other(mut out: str, mut batch: [u8], held: u64, text: str, from: u64, to: u64) -> u64 {
+    let d: [u8] = text
     let n = to - from
     let at = held
+    // A long piece needs no second check, so it doesn't go by way of the batch.
+    if n >= LONG_PIECE {
+        flush(mut out, batch[0..at])
+        out.push(text[from..to])
+        return 0
+    }
     // Leaves room for another two steps.
     if at + std.num.max(n, STEP) + STEP > batch.len() {
         flush(mut out, batch[0..at])
         at = 0
-        if n + STEP > batch.len() {
-            flush(mut out, d[from..to])
-            return 0
-        }
     }
     let i: u64 = 0
     while i < n && from + i + STEP <= d.len() {

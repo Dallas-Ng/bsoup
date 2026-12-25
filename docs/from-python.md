@@ -219,6 +219,8 @@ tested](testing.md) says how the two are compared.
   declaration ends with the tag.
 - Beautiful Soup hands lxml 512 characters at a time, and what is made of a broken tag can depend on where they end. In
   bsoup it doesn't.
+- With `ParseOptions.only` in a repair, the end of a tag that was left out can close a broken tag of the same name in
+  Beautiful Soup. In bsoup it doesn't.
 - When three attributes of a tag get the same name because their prefixes go, bsoup may keep the value of another one.
 - A number for half a surrogate pair becomes U+FFFD in a repair. Beautiful Soup rejects the markup.
 - XML in bytes that aren't valid in its encoding is read with the next guess, as HTML is. Beautiful Soup

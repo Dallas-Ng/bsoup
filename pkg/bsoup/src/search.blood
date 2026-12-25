@@ -347,20 +347,22 @@ pub fn Soup.find_all(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n,
 /// The first tag called `name` inside `n`: Beautiful Soup's `soup.title`.
 pub fn Soup.find_tag(s: Soup, n: Node, name: str) -> Option<Node> {
     // Making a filter would take longer than most of these searches.
-    let colon = find_byte(name, 0, ':') ?? NOWHERE
-    let local: view str = if colon == NOWHERE { name } else { name[(colon + 1)..name.len()] }
+    let colon: u64 = 0
+    while colon < name.len() && name.byte(colon) != ':' { colon += 1 }
+    let prefixed = colon < name.len()
+    let local: view str = if prefixed { name[(colon + 1)..name.len()] } else { name }
+    // A name can have a colon in it, too.
+    if local.is_empty() || prefixed && (colon == 0 || s.tag_names.has_colon) { return s.find(n, Filter.tag(name)) }
     let id = known_name(s.tag_names, local)
-    // A name or a prefix can have a colon in it, too.
-    let odd = colon == 0 || local.is_empty() || colon != NOWHERE && (known_name(s.tag_names, name) != NIL || find_byte(local, 0, ':') is .Some(_))
+    if id == NIL { return .None }
     let w = TagWalk {}
-    if odd || id != NIL && !start_walk(mut w, s, n.at, id, true) { return s.find(n, Filter.tag(name)) }
-    while id != NIL {
+    if !start_walk(mut w, s, n.at, id, true) { return s.find(n, Filter.tag(name)) }
+    loop {
         let i = next_named(mut w, s)
-        if i == NIL { break }
-        if colon == NOWHERE || s.tag_names.texts[prefix_of(s, s.cells[i]).to_u64()] == name[0..colon] { return some_node(i) }
+        if i == NIL { return .None }
+        if !prefixed || s.tag_names.texts[prefix_of(s, s.cells[i]).to_u64()] == name[0..colon] { return some_node(i) }
         continue
     }
-    .None
 }
 
 /// Every tag called `name` inside `n`.

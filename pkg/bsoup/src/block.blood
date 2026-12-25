@@ -1,0 +1,275 @@
+namespace bsoup
+
+/// What the tags of a name do to the lines that `block_text` writes, and to the rows of `table_rows`.
+@derive(Copy)
+priv enum Role {
+    Inline
+    // Starts and ends a line. `<br>` does no more than that either.
+    Block
+    Table
+    Row
+    RowGroup
+    // Has a tab between it and the next one.
+    Cell
+    // A block that keeps its whitespace.
+    Pre
+    // Keeps its whitespace, but is part of the line.
+    TextArea
+}
+
+/// The role of the tags called `name`: what the HTML standard's style sheet has as a block, a list item or a
+/// part of a table.
+priv fn role_of(name: str) -> Role {
+    match name {
+        "td" | "th" => .Cell
+        "tr" => .Row
+        "thead" | "tbody" | "tfoot" => .RowGroup
+        "table" => .Table
+        "pre" => .Pre
+        "textarea" => .TextArea
+        "br" | "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "section"
+            | "article" | "header" | "footer" | "nav" | "main" | "aside" | "html" | "body" | "title" | "form" | "hr"
+            | "option" | "dl" | "dt" | "dd" | "figure" | "figcaption" | "blockquote" | "caption" | "fieldset"
+            | "legend" | "details" | "summary" | "address" | "center" | "dialog" | "dir" | "hgroup" | "listing"
+            | "menu" | "optgroup" | "plaintext" | "search" | "xmp" => .Block
+        _ => .Inline
+    }
+}
+
+// What goes before the next text. A higher one replaces a lower one.
+priv const NO_GAP: u8 = 0
+priv const SPACE: u8 = 1
+priv const TAB: u8 = 2
+priv const LINE: u8 = 3
+/// A new line for a row, which its first cell doesn't turn into a tab.
+priv const ROW: u8 = 4
+
+/// The lines that `block_text` is writing.
+priv struct BlockText {
+    out: Sink
+    begun: bool = false
+    gap: u8 = NO_GAP
+    // Whitespace after `gap` that is kept if text follows it on the same line.
+    kept: str = ""
+    // How many `<pre>` and `<textarea>` this is inside.
+    keeps: u64 = 0
+    // The outermost open cell that has no text yet, or `NIL`, and how many tables were open around it. What is
+    // in such a cell doesn't end the line, so that its first block stays on the row's line.
+    shut: u32 = NIL
+    shut_in: u64 = 0
+    // How many tables, and how many rows, row groups and cells, this is inside.
+    tables: u64 = 0
+    parts: u64 = 0
+}
+
+/// How far up `block_text` looks for a `<pre>` around the node it starts at, so that asking for each node of a
+/// very deep page stays fast.
+priv const MAX_AROUND: u64 = 1000
+
+/// The text inside `n` as a reader sees it: a line for each block, and words as they are, whatever inline
+/// tags are in them.
+///
+/// - A tag such as `<p>`, `<div>`, `<li>`, `<h1>` or `<tr>` starts and ends a line, and `<br>` ends one. There
+///   are no blank lines between them.
+/// - Cells of a row have a tab between them. A row with empty cells has fewer tabs.
+/// - Each run of whitespace becomes one space, and none is left at the ends of a line. A no-break space is
+///   not whitespace here.
+/// - In `<pre>` and `<textarea>` whitespace stays as it is, also if `n` is up to 1,000 tags inside one. Only
+///   blank lines at the start of a block in it, and all whitespace at the end of one, are left out.
+///
+/// It leaves out comments, and scripts, styles and templates unless `n` is one. It doesn't know what a style
+/// sheet hides.
+pub fn Soup.block_text(s: Soup, n: Node) -> str {
+    let c = s.cells[n.at]
+    let l = BlockText { out: if n.at == 0 { new_long_sink(s.pool.len() / 2) } else { new_sink(STEP * 4) } }
+    if keeps_around(s, n.at) { l.keeps = 1 }
+    let at = if c.kind.is_tag() { c.first } else { n.at }
+    while at != NIL {
+        let here = s.cells[at]
+        if here.kind.is_tag() {
+            let role = role_at(s, at)
+            if !(role is .Inline) { start_block(mut l, at, role) }
+            if here.first != NIL && !s.tags[here.name.to_u64()].is_template {
+                at = here.first
+                continue
+            }
+            if !(role is .Inline) { end_block(mut l, at, role) }
+        } else if collects(c.texts, here.kind) {
+            let (from, to) = bounds(string_of(here))
+            if l.keeps > 0 { add_kept(mut l, s.pool, from, to) } else { add_text(mut l, s.pool, from, to) }
+        }
+        while at != n.at && s.cells[at].next == NIL {
+            at = s.cells[at].parent
+            if at == n.at { break }
+            let role = role_at(s, at)
+            if !(role is .Inline) { end_block(mut l, at, role) }
+        }
+        if at == n.at { break }
+        at = s.cells[at].next
+    }
+    finish(move l.out)
+}
+
+priv fn role_at(s: Soup, at: u32) -> Role { s.tags[s.cells[at].name.to_u64()].role }
+
+/// Whether the node at `at` is a `<pre>` or `<textarea>`, or inside one.
+priv fn keeps_around(s: Soup, at: u32) -> bool {
+    if known_name(s.tag_names, "pre") == NIL && known_name(s.tag_names, "textarea") == NIL { return false }
+    let i = at
+    for _ in 0..MAX_AROUND {
+        if i == NIL { break }
+        if role_at(s, i) is .Pre | .TextArea { return true }
+        i = s.cells[i].parent
+    }
+    false
+}
+
+/// The start of the tag at `at`.
+priv fn start_block(mut l: BlockText, at: u32, role: Role) {
+    match role {
+        .Inline => {}
+        .Block => end_line(mut l, LINE)
+        .Pre => {
+            end_line(mut l, LINE)
+            l.keeps += 1
+        }
+        .TextArea => { l.keeps += 1 }
+        .Table => {
+            end_line(mut l, ROW)
+            l.tables += 1
+        }
+        .Row | .RowGroup => {
+            // In a cell of the same table, it is the next row, and the page left out `</td>`.
+            if l.shut != NIL && l.shut_in == l.tables { l.gap = ROW }
+            end_line(mut l, ROW)
+            l.parts += 1
+        }
+        .Cell => {
+            l.parts += 1
+            l.kept.clear()
+            if l.shut != NIL { return }
+            // In a row, `LINE` is from a block in the cell before.
+            if l.gap < LINE || l.gap == LINE && l.parts > 1 { l.gap = TAB }
+            l.shut = at
+            l.shut_in = l.tables
+        }
+    }
+}
+
+/// The end of the tag at `at`.
+priv fn end_block(mut l: BlockText, at: u32, role: Role) {
+    match role {
+        .Inline => {}
+        .Block => end_line(mut l, LINE)
+        .Pre => {
+            end_line(mut l, LINE)
+            l.keeps -= 1
+        }
+        .TextArea => { l.keeps -= 1 }
+        .Table => {
+            l.tables -= 1
+            end_line(mut l, LINE)
+            // Its last row is over, but the one around it may go on.
+            if l.shut == NIL { l.gap = LINE }
+        }
+        .Row | .RowGroup => {
+            l.parts -= 1
+            end_line(mut l, ROW)
+        }
+        .Cell => {
+            l.parts -= 1
+            l.kept.clear()
+            // Whatever the cell ended with, the next one is on the same line.
+            if l.shut == at { l.shut = NIL } else if l.shut == NIL { l.gap = TAB }
+        }
+    }
+}
+
+/// Ends the line, for the reason `gap`.
+priv fn end_line(mut l: BlockText, gap: u8) {
+    l.kept.clear()
+    if l.shut == NIL { l.gap = std.num.max(l.gap, gap) }
+}
+
+/// Adds `d[from..to]` with each run of whitespace as one space.
+@overflow(wrap)
+priv fn add_text(mut l: BlockText, d: [u8], from: u64, to: u64) {
+    let (start, end) = inner_part(d, from, to)
+    if start > from && l.gap == NO_GAP && l.kept.is_empty() { l.gap = SPACE }
+    if start == end { return }
+    begin_run(mut l)
+    put_spaced(mut l.out, d, start, end)
+    settle(mut l.out)
+    if end < to { l.gap = SPACE }
+}
+
+/// `d[from..to]` without the whitespace at its ends, and at `to` if nothing else is there.
+@overflow(wrap)
+priv fn inner_part(d: [u8], from: u64, to: u64) -> (u64, u64) {
+    let start = from
+    while start < to && is_css_space(d[start]) { start += 1 }
+    let end = to
+    while end > start && is_css_space(d[end - 1]) { end -= 1 }
+    (start, end)
+}
+
+/// Adds `d[from..to]`, which has no whitespace at its ends, with each run of whitespace as one space.
+@overflow(wrap)
+priv fn put_spaced(mut o: Sink, d: [u8], from: u64, to: u64) {
+    let at = from
+    while at < to {
+        make_room(mut o, STEP)
+        let n = std.num.min(to - at, STEP)
+        if at + STEP < d.len() {
+            let v = std.simd.u8x32.load(d, at)
+            // Whitespace that isn't one ordinary space. The control characters count here, as it takes less to
+            // tell and nearly no page has any.
+            let space = std.simd.u8x32.splat(' ')
+            let runs = (v <= space) & ((v != space) | (std.simd.u8x32.load(d, at + 1) <= space)) & first_places(n)
+            if std.simd.boolx32.any(runs) { n = std.simd.boolx32.bitmask(runs).trailing_zeros().to_u64() }
+            put_step(mut o, d, at, n)
+            at += n
+            if n == STEP || at == to { continue }
+        }
+        let b = d[at]
+        put_byte(mut o, if is_css_space(b) { ' ' } else { b })
+        at += 1
+        if is_css_space(b) {
+            while is_css_space(d[at]) { at += 1 }
+        }
+    }
+}
+
+/// Adds `text[from..to]` with its whitespace.
+priv fn add_kept(mut l: BlockText, text: str, from: u64, to: u64) {
+    let (start, end) = inner_part(text, from, to)
+    l.kept.push(text[from..start])
+    if start == end { return }
+    begin_run(mut l)
+    put_text(mut l.out, text, start, end)
+    settle(mut l.out)
+    l.kept.push(text[end..to])
+}
+
+/// Writes what goes before the next text, which doesn't start with whitespace.
+priv fn begin_run(mut l: BlockText) {
+    let same_line = l.begun && l.gap <= SPACE
+    if l.begun && l.gap != NO_GAP {
+        put_byte(mut l.out, if l.gap == SPACE { ' ' } else if l.gap == TAB { '\t' } else { '\n' })
+    }
+    if !l.kept.is_empty() {
+        // On a new line, only what comes after its blank lines.
+        put_long(mut l.out, l.kept, if same_line { 0 } else { last_line(l.kept) }, l.kept.len())
+        l.kept.clear()
+    }
+    l.begun = true
+    l.gap = NO_GAP
+    l.shut = NIL
+}
+
+/// Where the last line of `text` starts.
+priv fn last_line(text: str) -> u64 {
+    let at = text.len()
+    while at > 0 && text.byte(at - 1) != '\n' && text.byte(at - 1) != '\r' { at -= 1 }
+    at
+}

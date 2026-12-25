@@ -60,6 +60,232 @@ test "filters" {
     assert ids(s, s.find_where(root, .Descendants) { d, n => d.has_attr(n, "id") && !d.has_attr(n, "class") }) == "3"
 }
 
+/// The rows of the first table in `html`.
+priv fn rows_of(html: str) -> Vec<Vec<str>> fails { ParseError, NotFound } {
+    let s = Soup.parse(html)?
+    s.table_rows(got(s.find_tag(s.root(), "table"))?)
+}
+
+test "tables as rows" {
+    let s = Soup.parse("""
+        <table><caption>no</caption><colgroup><col><col></colgroup>
+        <thead><tr> <th> City </th> <th>Pop<br>ulation</th></tr></thead>
+        <tbody><tr></tr><tr><td><b>Lon</b>don<!--no--><script>no</script></td><td></td><td> </td></tr></tbody>
+        <tfoot><tr><td>&amp;&nbsp;</td>no</tr></tfoot></table>
+        """)?
+    let table = got(s.find_tag(s.root(), "table"))?
+    let head = got(s.find_tag(table, "thead"))?
+    let rows: Vec<Vec<str>> = [["City", "Pop ulation"], [], ["Lon don", "", ""], ["&"]]
+    assert s.table_rows(table) == rows
+    assert s.table_rows(head) == [["City", "Pop ulation"]]
+    assert s.table_rows(got(s.find_tag(head, "tr"))?) == [["City", "Pop ulation"]]
+    assert s.table_rows(got(s.find_tag(head, "th"))?).is_empty() && s.table_rows(got(s.first_child(table))?).is_empty()
+    // The table is a nested one here, and text holds nothing.
+    assert s.table_rows(s.root()).is_empty()
+    assert s.table_rows(got(s.string_node(got(s.find_tag(table, "caption"))?))?).is_empty()
+    // The same after edits.
+    let twin = s.copy_tree(table)
+    assert s.table_rows(twin) == rows
+    s.append(table, head)?
+    s.set_name(got(s.find_tag(table, "td"))?, "p")
+    let tr = s.new_tag("tr", [])
+    let td = s.new_tag("td", [("colspan", "2")])
+    s.append(td, s.new_string("new"))?
+    s.append(tr, td)?
+    s.append(got(s.find_tag(table, "tbody"))?, tr)?
+    assert s.table_rows(table) == [[], ["", ""], ["new", "new"], ["&"], ["City", "Pop ulation"]]
+    s.extract(tr)
+    s.decompose(head)
+    assert s.table_rows(table) == [[], ["", ""], ["&"]] && s.table_rows(head).is_empty() && s.table_rows(twin) == rows
+}
+
+test "tables without end tags, or rows" {
+    // Each cell and row holds the next one here.
+    assert rows_of("<table><tr><td>a<td>b<tr><td>c")? == [["a", "b"], ["c"]]
+    assert rows_of("<table><tr><td>a<td>b</td>c<tr>no<td>d</tr>e</table>")? == [["a c e", "b"], ["d"]]
+    assert rows_of("<table><thead><tr><th>a<tbody><tr><td>b<td>c<tfoot><tr><td>d")? == [["a"], ["b", "c"], ["d"]]
+    assert rows_of("<table><td>a<td>b<tr><td>c</tr><td>d</td><td>e</table>")? == [["a", "b"], ["c"], ["d", "e"]]
+    assert rows_of("<table><tbody><td>a</td></tbody><td>b</table>")? == [["a"], ["b"]]
+    // A cell goes to the row it is in, even if another one has begun.
+    assert rows_of("<table><tr><td>a<tr><td>b</tr><td colspan=2>c</table>")? == [["a", "c", "c"], ["b"]]
+    assert rows_of("<table><tr><td>a<table><tr><td>b<td>c<tr><td>d</table>e<td>f</table>")? == [["a b c d e", "f"]]
+    assert rows_of("<table><tr><table><tr><td>no</table><td>a</table>")? == [["a"]]
+    let hidden = "<template><tr><td>no</td></tr></template>"
+    assert rows_of("<table>$hidden<tr><td>a</td><template><td>no</td></template><td>b $hidden</td></table>")? == [["a", "b"]]
+    assert rows_of("<table><td>a<![CDATA[b]]><i>c</i></table>")? == [["a b c"]]
+}
+
+test "tables with spans" {
+    let spans = "<table><tr><th rowspan=2>a<th colspan=2>b<tr><td>c<td>d<tr><td>e</table>"
+    assert rows_of(spans)? == [["a", "b", "b"], ["a", "c", "d"], ["e"]]
+    // Past the end of a row, the places before one that is covered are empty.
+    assert rows_of("<table><tr><td>a<td>b<td rowspan=9>c<tr><td>d<tr></table>")?
+        == [["a", "b", "c"], ["d", "", "c"], ["", "", "c"]]
+    // A row group ends them, also one that has no tag.
+    let groups = "<tbody><tr><td rowspan=0>a<td>b</tr><tr><td>c</tr></tbody><tr><td rowspan=5>d</tr><tbody><tr><td>e"
+    assert rows_of("<table>$groups</table>")?
+        == [["a", "b"], ["a", "c"], ["d"], ["e"]]
+    assert rows_of("<table><tr><td rowspan=3>a</tr><tbody></tbody><tr><td>b</table>")? == [["a"], ["b"]]
+    // Where two cells meet, the first one has the column, also when it is over before the other one.
+    assert rows_of("<table><tr><td>a<td rowspan=2>b<tr><td colspan=3 rowspan=2>c<td>d<tr><td>e</table>")?
+        == [["a", "b"], ["c", "b", "c", "d"], ["c", "e", "c"]]
+    let widths: Vec<(str, u64)> = [
+        ("2", 2), (" 2", 2), ("\t\r\n+2", 2), ("2px", 2), ("2.9", 2), ("100%", 100), ("1000", 1000), ("1001", 1000),
+        ("99999999999999999999999", 1000), ("0", 1), ("-0", 1), ("-2", 1), ("", 1), ("x2", 1), ("+ 2", 1),
+        ("\u{a0}2", 1),
+    ]
+    for (value, width) in widths { assert rows_of("<table><td colspan='$value'>a")?[0].len() == width }
+    let heights: Vec<(str, u64)> = [("2", 2), ("0", 3), ("-0", 3), ("9", 3), ("", 1), ("-1", 1), ("x", 1)]
+    for (value, rows) in heights {
+        let covered = rows_of("<table><tr><td rowspan='$value'>a</tr><tr></tr><tr></tr></table>")?
+        assert covered.len() == 3 && [1u64 for r in covered if !r.is_empty()].len() == rows
+    }
+    let long = rows_of("<table><tr><td rowspan=99999>a</tr>${"<tr></tr>".repeat(70000)}")?
+    assert long[65533].len() == 1 && long[65534].is_empty()
+}
+
+/// Whether the nearest table around `x` is `top`, or there is none before `top`.
+priv fn in_table(s: Soup, x: Node, top: Node) -> bool {
+    for up in s.parents(x) {
+        if up == top { return true }
+        if s.name(up) == "table" { return false }
+    }
+    false
+}
+
+/// The nearest tag around `x`, inside `top`, whose name is in `names`, or `top` itself.
+priv fn nearest(s: Soup, x: Node, top: Node, names: Vec<str>) -> Node {
+    for up in s.parents(x) {
+        if up == top || names.contains(s.name(up).to_owned()) && in_table(s, up, top) { return up }
+    }
+    top
+}
+
+/// What `table_rows` gives, the slow way.
+priv fn rows_slowly(s: Soup, top: Node) -> Vec<Vec<str>> {
+    // For each row what it is, which group it is in, and its cells.
+    let rows: Vec<((Node, u64, u64), (Node, u64), Vec<Node>)> = []
+    let trs: u64 = 0
+    let groups: u64 = 0
+    for x in s.descendants(top) {
+        if !s.is_tag(x) || !in_table(s, x, top) { continue }
+        let group = nearest(s, x, top, ["thead", "tbody", "tfoot"])
+        match s.name(x) {
+            "tr" => {
+                trs += 1
+                rows.push(((x, 0, 0), (group, groups), []))
+            }
+            "thead" | "tbody" | "tfoot" => groups += 1
+            "td" | "th" => {
+                let near = nearest(s, x, top, ["tr", "thead", "tbody", "tfoot"])
+                let row = if near != top && s.name(near) == "tr" { (near, 0u64, 0u64) } else { (near, groups + 1, trs) }
+                if !rows.any({ r => r.0 == row }) { rows.push((row, (group, groups), [])) }
+                for i in 0..rows.len() {
+                    if rows[i].0 == row { rows[i].2.push(x) }
+                }
+            }
+            _ => {}
+        }
+    }
+    let grid: Vec<Vec<Option<str>>> = [[] for _ in rows]
+    for r in 0..rows.len() {
+        for x in rows[r].2 {
+            let texts: Vec<str> = []
+            for t in s.descendants(x) {
+                if !collects(s.cells[x.at].texts, s.kind(t)) || strip(s.data(t)).is_empty() { continue }
+                let owner = nearest(s, t, top, ["td", "th", "tr", "thead", "tbody", "tfoot"])
+                if owner == x { texts.push(strip(s.data(t)).to_owned()) }
+            }
+            let across = std.num.max(std.num.parse_u64(s.attr(x, "colspan") ?? "1") ?? 1, 1)
+            let down = std.num.parse_u64(s.attr(x, "rowspan") ?? "1") ?? 1
+            let at: u64 = 0
+            while at < grid[r].len() && grid[r][at] is .Some(_) { at += 1 }
+            let free = [k for k in at..(at + across) if k >= grid[r].len() || grid[r][k] is .None]
+            for i in r..rows.len() {
+                if down > 0 && i >= r + down || rows[i].1 != rows[r].1 { break }
+                for k in free {
+                    while grid[i].len() <= k { grid[i].push(.None) }
+                    if grid[i][k] is .None { grid[i][k] = .Some(std.text.join(texts, " ")) }
+                }
+            }
+        }
+    }
+    [[text.clone() ?? "" for text in row] for row in grid]
+}
+
+test "tables agree with the slow way, after any edits" {
+    let seed: u64 = 11
+    let bits = [
+        "<tr>", "<tr>", "<tr>", "<td>a", "<td>b ", "<th> c", "<td colspan=2>d", "<td rowspan=2>e", "<td rowspan=0>f",
+        "g", "<td rowspan=4 colspan=3>h", "<td rowspan=3 colspan=2>i", "</tr>", "</tr>", "</td>", "</td>", "<tbody>",
+        "</tbody>", "<thead>", "</thead>", "<tfoot>", "<table>", "</table>", "<b>j", "</b>", "<!--k-->",
+        "<script>l</script>",
+    ]
+    let cells: u64 = 0
+    for _ in 0..400u64 {
+        let page = "<table>"
+        for _ in 0..roll(mut seed, 50) { page.push(bits[roll(mut seed, bits.len())]) }
+        let s = Soup.parse(page)?
+        let nodes = s.descendants(s.root())
+        for _ in 0..5u64 {
+            for top in [nodes[0], nodes[roll(mut seed, nodes.len())], s.root()] {
+                let rows = s.table_rows(top)
+                for row in rows { cells += row.len() }
+                assert rows == rows_slowly(s, top)
+            }
+            let _ = change(mut s, mut nodes, mut seed) catch {
+                EditError.NoParent | EditError.NotATag | EditError.Cycle | EditError.Decomposed => 0
+            }
+            s.set_name(nodes[roll(mut seed, nodes.len())], ["td", "tr", "tbody", "table", "b"][roll(mut seed, 5)])
+        }
+    }
+    assert cells > 10000
+}
+
+test "tables made to be slow or large" {
+    let many = 100000u64
+    for bit in ["<td>a", "<tr><td>a", "<tbody><tr><td>a", "<tr>", "<td><b>", "<td><i>a</i>", "<td>a</td>"] {
+        let s = Soup.parse("<table>${bit.repeat(many)}")?
+        let rows = s.table_rows(Node { at: 1 })
+        let cells: u64 = 0
+        for row in rows { cells += row.len() }
+        assert cells == (if bit == "<tr>" { 0 } else { many })
+    }
+    assert rows_of("<table><tr><td>${"<table><tr><td>a".repeat(many)}")?[0][0].len() == many * 2 - 1
+    let wide = [
+        // Many columns, many rows, both, and empty places before one that goes on.
+        "<tr><td colspan=1000>a".repeat(many)
+        "<tr>${"<td rowspan=0>a".repeat(many)}${"<tr>".repeat(many)}"
+        "<tr><td colspan=1000 rowspan=0>a".repeat(many)
+        "<tr><td colspan=1000>${"<td colspan=1000>".repeat(900)}<td rowspan=0>a${"<tr><td>".repeat(many)}"
+        // Every cell waits for the one above.
+        "<tr>${"<td>a".repeat(2000)}<td rowspan=2000>a${"<tr><td colspan=3000 rowspan=2000>a".repeat(2000)}"
+        // Long texts.
+        "<tr><td colspan=1000 rowspan=0>${"a".repeat(1000000)}</td></tr>${"<tr></tr>".repeat(many)}"
+        "<tr><td rowspan=0>${"a".repeat(1000)}</td></tr>${"<tr></tr>".repeat(many)}"
+        "<tr><td colspan=9>${"a".repeat(1000)}</td></tr>".repeat(10000)
+    ]
+    for html in wide {
+        let s = Soup.parse("<table>$html")?
+        let table = Node { at: 1 }
+        let own_cells = s.find_all_tags(table, "td").len()
+        let cells: u64 = 0
+        let bytes: u64 = 0
+        for row in s.table_rows(table) {
+            cells += row.len()
+            for text in row { bytes += text.len() }
+        }
+        assert cells >= own_cells && cells <= SPARE_CELLS + own_cells * 5
+        assert bytes >= s.clean_text(table).len() / 2 && bytes <= SPARE_BYTES + s.text(table).len() * 5
+    }
+    // The spans that fit are filled in. The others count as 1.
+    let rows = rows_of("<table>${"<tr><td colspan=1000>a".repeat(10000)}")?
+    assert rows[0].len() == 1000 && rows[2000].len() == 1000 && rows[9999] == ["a"]
+    // One that doesn't fit ends it for the ones after it too, even if they would.
+    let tall = "<table><tr><td colspan=1000 rowspan=0>a<tr><td colspan=2>b${"<tr>".repeat(5000)}</table>"
+    assert rows_of(tall)?[..2] == [["a"], ["b"]]
+}
+
 test "edits" {
     let s = Soup.parse("<p>one <b>two</b> three</p>")?
     let p = got(s.find_tag(s.root(), "p"))?
@@ -1218,4 +1444,206 @@ test "putting a tree in and taking it out doesn't walk it each time" {
         s.append(top, s.new_tag("b", []))?
         s.append(top, late)?
     }
+}
+
+/// The `block_text` of a page, with `|` for a new line and `>` for a tab.
+priv fn block_lines(page: str) -> str fails { ParseError } {
+    let s = Soup.parse(page)?
+    s.block_text(s.root()).replace("\n", "|").replace("\t", ">")
+}
+
+test "block text has a line for each block and leaves words whole" {
+    for (page, want) in [
+        ("<p>Leek</p><p>Pe<b>a</b></p>", "Leek|Pea"),
+        ("bak<b>ing</b>", "baking"),
+        ("a <b> b</b>", "a b"),
+        ("<p> a\r\n\t\x0c <i> </i> b </p> <p>\n</p><div><div></div></div>c ", "a b|c"),
+        ("<h1>A</h1>b<div>c<p>d</p>e</div>f", "A|b|c|d|e|f"),
+        ("a<br>b<br/><br> c<br>", "a|b|c"),
+        ("a<hr>b", "a|b"),
+        ("<ul><li>a<li>b <ul><li>c</ul></ul>d", "a|b|c|d"),
+        ("<dl><dt>a</dt><dd>b</dd></dl>", "a|b"),
+        ("<title>T</title><body>x</body>", "T|x"),
+        ("a <select><option>b</option><option>c</option></select> d", "a|b|c|d"),
+        ("<p>a&nbsp; b</p><p>&nbsp;</p>", "a\u{a0} b|\u{a0}"),
+        ("<span>a</span><span>b</span> <button>c</button>", "ab c"),
+        ("", ""),
+        (" \n ", ""),
+        ("<p></p>", ""),
+        ("a<!-- b --><script>c</script><style>d</style>e<![CDATA[f]]>", "aef"),
+        ("a<template><p>b</p> <table><tr><td>c</td></tr></table></template>d", "ad"),
+        ("<ruby>a<rp>(</rp><rt>b</rt><rp>)</rp></ruby>c", "ac"),
+    ] {
+        assert block_lines(page)? == want
+    }
+}
+
+test "block text has a tab between the cells of a row" {
+    for (page, want) in [
+        ("<table><caption>T</caption><tr> <th>a</th>\n<td>b</td> </tr>\n<tr><td>c</td><td>d</td></tr></table>e", "T|a>b|c>d|e"),
+        ("<table><thead><tr><th>a</thead><tbody><tr><td>b</tbody></table>", "a|b"),
+        ("<tr><td></td><td>a</td><td> </td><td>b</td><td></td></tr><tr><td></td></tr><tr><td></td><td>c</td></tr>", "a>b|c"),
+        // Blocks in cells.
+        ("<tr><td><p>a</p></td><td><p>b</p><p>c</p></td><td><div><br>d</div></td></tr>", "a>b|c>d"),
+        ("<tr><td>a<br>b</td><td>c</td></tr>", "a|b>c"),
+        // Tables in cells.
+        ("<tr><td>a</td><td><table><tr><td>b</td><td>c</td></tr><tr><td>d</td></tr></table></td><td>e</td></tr><tr><td>f</td></tr>",
+            "a>b>c|d>e|f"),
+        ("<tr><td>a</td><td><table><tr><td></td></tr></table></td><td>b</td></tr>", "a>b"),
+        ("<tr><td>a</td><td><table><tr><td></td></tr></table>b</td></tr>", "a>b"),
+        ("<tr><td>a</td></tr><tr><td><table><tr><td></td></tr></table></td><td>b</td></tr>", "a|b"),
+        // Without the end tags, each is inside the one before.
+        ("<table><tr><td>a<td>b<tr><td>c<td>d</table>", "a>b|c>d"),
+        ("<table><tr><td>a<td><tr><td>b</table>", "a|b"),
+        ("<table><tr><td>a<td><tr><td><td>b</table>", "a|b"),
+        ("<table><tr><td><p>a</p><td><p>b</p></table>", "a>b"),
+        ("<p>a</p><td>b</td><td>c</td>", "a|b>c"),
+        ("<table><tr><td><table><tr><td>a</td></tr></table><td>b</table>", "a>b"),
+        ("<table><tr><td>a</td><td><table><tr><td><tr><td>b</table></td></tr></table>", "a>b"),
+        ("<table><tr><td>a<p><td>b</table>", "a>b"),
+        ("<table><tr><td>a<td><p><tr><td>c</table>", "a|c"),
+        ("<table><tr><td>a</td><form><td>b</td></form></tr></table>", "a>b"),
+        ("<tr><td>a</td></tr><tr><p>b</p><td>c</td></tr>", "a|b>c"),
+        ("<tr><td>a<table><td>b</td><td>c</td></table></td><td>d</td></tr>", "a|b>c>d"),
+        ("<tr><td>a</td><template><td>x</td></template><td>b</td></tr>", "a>b"),
+        // Whitespace that is kept, but not from one cell to the next.
+        ("<tr><td><textarea>  </textarea></td><td>b</td></tr>", "b"),
+        ("<tr><td><textarea>  </textarea><td>b", "b"),
+        ("<tr><td>a</td><td><pre> </pre><p>x</p></td></tr>", "a>x"),
+        ("<tr><td>a<textarea> </textarea></td><td>b</td></tr>", "a>b"),
+    ] {
+        assert block_lines(page)? == want
+    }
+}
+
+test "block text keeps the whitespace of preformatted text" {
+    for (page, want) in [
+        ("<p>a</p><pre>\n  b\n\n    c  d \n e  \n\n</pre> <p>f</p>", "a|  b||    c  d | e|f"),
+        ("<pre> \n </pre><pre></pre>a", "a"),
+        ("<pre><b>\n</b>  <i>x</i> <i>\n</i>\ty</pre>", "  x |>y"),
+        ("<pre>a\n<div>\n  b\n</div><div>\n</div>c<br> d</pre>", "a|  b|c| d"),
+        ("<pre>a <template><p>x</p></template> b</pre>", "a  b"),
+        ("a <textarea>b\n  c</textarea> d", "a b|  c d"),
+        ("a<textarea> b </textarea>c", "a b c"),
+        ("a<textarea> b </textarea> c", "a b c"),
+        ("<p>a <textarea>\n</textarea></p>b", "a|b"),
+        ("<tr><td>a</td><td><pre>\n b\n</pre></td><td>c</td></tr>", "a> b>c"),
+        ("<pre>a<pre> b</pre>  c</pre>  d  e", "a| b|  c|d e"),
+        ("<pre>a\r\r  b</pre><pre>\r  c</pre>", "a\r\r  b|  c"),
+    ] {
+        assert block_lines(page)? == want
+    }
+    let s = Soup.parse("<pre> <code> a\n\n  b </code></pre><p>  c  d</p>")?
+    let code = got(s.query_one("code")?)?
+    assert s.block_text(code) == " a\n\n  b"
+    assert s.block_text(got(s.first_child(code))?) == " a\n\n  b"
+    assert s.block_text(got(s.query_one("p")?)?) == "c d"
+    for name in ["pre", "textarea"] {
+        for (depth, want) in [(998u64, "a  b"), (999u64, "a b")] {
+            let far = Soup.new()
+            let around = far.new_tag(name, [])
+            for _ in 0..depth {
+                let inner = far.new_tag("b", [])
+                far.append(around, inner)?
+                around = inner
+            }
+            let i = far.new_tag("i", [])
+            far.append(i, far.new_string("a  b"))?
+            far.append(around, i)?
+            assert far.block_text(i) == want
+        }
+    }
+}
+
+test "block text of one node has the strings that its text has" {
+    let s = Soup.parse("<div> a <p>b</p> c<!-- d --></div><script> x = 1 </script><template><p>e</p></template><table><tr><td>f<td>g")?
+    for (css, want) in [
+        ("div", "a\nb\nc"), ("p", "b"), ("script", "x = 1"), ("template", "e"), ("tr", "f\tg"), ("td", "f\tg"),
+    ] {
+        assert s.block_text(got(s.query_one(css)?)?) == want
+    }
+    let strings = s.children(got(s.query_one("div")?)?)
+    assert s.block_text(strings[0]) == "a"
+    assert s.block_text(strings[3]) == ""
+}
+
+test "block text goes by the tree as it is now" {
+    let s = Soup.parse("<div><p>a</p><p>b</p><span>c</span></div>")?
+    let div = got(s.query_one("div")?)?
+    let kids = s.children(div)
+    s.set_name(kids[0], "b")
+    assert s.block_text(s.root()) == "a\nb\nc"
+    s.set_name(kids[1], "td")
+    s.set_name(kids[2], "td")
+    assert s.block_text(div) == "a\tb\tc"
+    s.append(div, kids[0])?
+    assert s.block_text(div) == "b\tc\ta"
+    s.extract(kids[1])
+    assert s.block_text(div) == "c\ta" && s.block_text(kids[1]) == "b"
+    let made = s.new_tag("li", [])
+    s.append(made, s.new_string(" d  e "))?
+    s.append(div, made)?
+    let pre = s.new_tag("pre", [])
+    s.append(pre, s.new_string(" d  e "))?
+    s.append(div, pre)?
+    assert s.block_text(div) == "c\ta\nd e\n d  e"
+    let again = s.copy_tree(div)
+    assert s.block_text(again) == s.block_text(div)
+    s.decompose(div)
+    assert s.block_text(div) == "" && s.block_text(s.root()) == ""
+}
+
+/// `text` with each run of whitespace as one space, the slow way.
+priv fn spaced(text: str) -> str {
+    let plain = text.replace("\n", " ").replace("\t", " ").replace("\r", " ").replace("\x0c", " ")
+    std.text.join([w.clone() for w in plain.split(" ") if !w.is_empty()], " ")
+}
+
+test "block text of random inline text is its words, wherever strings begin and end" {
+    let seed: u64 = 9
+    for round in 0..3000u64 {
+        let page = ""
+        // Some have few spaces, so that they get past what is looked at in one go.
+        let few = if round % 2 == 0 { 14 } else { 100 }
+        for _ in 0..roll(mut seed, 300) {
+            page.push(match roll(mut seed, few) {
+                0 => " ", 1 => "\n", 2 => "  ", 3 => "<b>", 4 => "</b>", 5 => "\t\r", 6 => "é", 7 => "\u{a0}", 8 => " \x0c", 9 => "\x0b", 10 => " \x01", _ => "a"
+            })
+        }
+        let s = Soup.parse(page)?
+        assert s.block_text(s.root()) == spaced(s.text(s.root()))
+    }
+}
+
+test "block text of random trees has tidy lines and every word" {
+    let seed: u64 = 11
+    for _ in 0..2000u64 {
+        let page = ""
+        for _ in 0..roll(mut seed, 60) {
+            let name = ["p", "b", "td", "tr", "table", "br", "div", "template"][roll(mut seed, 8)]
+            page.push(match roll(mut seed, 5) { 0 | 1 => "<$name>", 2 => "</$name>", 3 => " ", _ => "a" })
+        }
+        let s = Soup.parse(page)?
+        let text = s.block_text(s.root())
+        assert text.replace("\n", "").replace("\t", "").replace(" ", "") == s.text(s.root()).replace(" ", "")
+        for bad in ["\n\n", "\t\t", "\n\t", "\t\n", "\n ", " \n", "\t ", " \t", "  "] { assert !text.contains(bad) }
+        assert text == text.trim()
+        // The same nodes, out of order in memory.
+        assert s.block_text(s.copy_tree(s.root())) == text
+    }
+}
+
+test "block text of a hostile page takes no longer than its size" {
+    let n = 100000u64
+    let deep = Soup.parse("${"<div>".repeat(n)}a${"</div>b".repeat(n)}")?
+    assert deep.block_text(deep.root()).len() == n * 2 + 1
+    let cells = Soup.parse("${"<td>".repeat(n)}a")?
+    assert cells.block_text(cells.root()) == "a"
+    let empty = Soup.parse("a${"<p> </p>".repeat(n)}b")?
+    assert empty.block_text(empty.root()) == "a\nb"
+    let spaces = Soup.parse("a${" <b>\n</b>".repeat(n)}b<pre>${"<b> </b>\n".repeat(n)}c")?
+    assert spaces.block_text(spaces.root()) == "a b\nc"
+    // Each of many nodes far below a `<pre>` that isn't around them.
+    let low = Soup.parse("<pre></pre>${"<i>".repeat(n)}${"<b>a</b>".repeat(n)}")?
+    for b in low.find_all_tags(low.root(), "b") { assert low.block_text(b) == "a" }
 }

@@ -53,7 +53,7 @@ assert s.name(main) == "main"
 
 ## Keep a list of links
 
-Do this before changing the text. Each entry holds the words and the address.
+Each entry holds the words and the address.
 
 ```blood
 let links: Vec<(str, str)> = []
@@ -76,44 +76,34 @@ assert outline == ["h1: Bread", "h2: Baking"]
 
 ## Text block by block
 
-`text` runs paragraphs together, and `clean_text` splits words such as `bak<b>ing</b>`. Instead, put a
-marker around each block, take the text, and cut it at the markers. The marker for a heading is another
-one, which the next step uses.
+`text` runs paragraphs together, and `clean_text` splits words such as `bak<b>ing</b>`. `block_text` does
+neither: it gives each block a line of its own.
 
 ```blood
-let blocks = "p, li, div, section, ul, ol, table, tr, td, th, pre, blockquote, br"
-for n in s.select(main, blocks)? {
-    s.insert_before(n, [s.new_string("\u{2028}")])?
-    s.insert_after(n, [s.new_string("\u{2028}")])?
-}
-for n in s.select(main, "h1, h2, h3, h4, h5, h6")? {
-    s.insert_before(n, [s.new_string("\u{2029}")])?
-    s.insert_after(n, [s.new_string("\u{2028}")])?
-}
-
-let sections: Vec<str> = []
-for part in s.text(main).split("\u{2029}") {
-    let lines: Vec<str> = []
-    for line in part.split("\u{2028}") {
-        let spaced = line.replace("\n", " ").replace("\t", " ").replace("\r", " ")
-        let words = [w.clone() for w in spaced.split(" ") if !w.is_empty()]
-        if !words.is_empty() { lines.push(std.text.join(words, " ")) }
-    }
-    if !lines.is_empty() { sections.push(std.text.join(lines, "\n")) }
-}
-assert sections[0] == "Bread\nMix flour and water.\nWait, then see the oven guide."
+let text = s.block_text(main)
+assert text.starts_with("Bread\nMix flour and water.\nWait, then see the oven guide.\nBaking\nHeat the oven\n")
 ```
 
-The markers go into the tree, so parse the page again if you need it as it was.
+Cells of a table row have a tab between them. Text in `<pre>` keeps its line breaks and spaces.
 
 ## Split by heading
 
-`sections` already has one chunk for each heading, with the heading as its first line.
+Put a marker before each heading, and cut the text at the markers. They go into a copy, so the page stays
+as it is.
 
 ```blood
-assert sections.len() == 2
-assert sections[1] == "Baking\nHeat the oven\nBake for an hour"
+let copy = s.copy_tree(main)
+for h in s.select(copy, "h1, h2, h3, h4, h5, h6")? { s.insert_before(h, [s.new_string("\u{2029}")])? }
+
+let sections: Vec<str> = []
+for part in s.block_text(copy).split("\u{2029}") {
+    let section = part.trim()
+    if !section.is_empty() { sections.push(section) }
+}
+assert sections == ["Bread\nMix flour and water.\nWait, then see the oven guide.", "Baking\nHeat the oven\nBake for an hour"]
 ```
+
+Each chunk has its heading as the first line. Text before the first heading is a chunk too.
 
 A very long section is still one chunk. Split it on its lines if you have a limit.
 

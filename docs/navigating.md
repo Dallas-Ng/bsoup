@@ -111,6 +111,7 @@ disabled>` has `disabled` with the value `""`.
 ```blood
 assert s.text(p) == "Boil water."
 assert s.clean_text(p) == "Boil water ."
+assert s.block_text(article) == "Soup\nBoil water."
 assert s.text_with(p, bsoup.TextOptions { separator: "|", strip: true }) == "Boil|water|."
 assert s.stripped_strings(p) == ["Boil", "water", "."]
 ```
@@ -119,6 +120,7 @@ assert s.stripped_strings(p) == ["Boil", "water", "."]
 | --- | --- |
 | `text` | All the text inside a node, run together |
 | `clean_text` | The strings with the whitespace around each removed, and one space between them |
+| `block_text` | The text as a reader sees it: a line for each block, and words left whole |
 | `text_with` | The text with your own separator |
 | `string` | The one string inside a tag, or `None` if there are several |
 | `string_node` | The node that holds that string |
@@ -126,7 +128,11 @@ assert s.stripped_strings(p) == ["Boil", "water", "."]
 | `text_of` | Only the kinds you name, such as comments |
 
 `clean_text` puts a space wherever two strings meet, as above before the full stop. It leaves the
-whitespace inside a string as it is, line breaks included. Use `text` where words mustn't be split.
+whitespace inside a string as it is, line breaks included. Use `text` or `block_text` where words mustn't be split.
+
+`block_text` starts a line at tags such as `<p>`, `<li>`, `<h1>` and `<tr>`, and at `<br>`. It puts a tab between the
+cells of a table row, makes every other run of whitespace one space, and keeps the whitespace in `<pre>` and
+`<textarea>`. To get the cells themselves, use [`table_rows`](recipes.md#read-a-table-into-rows).
 
 `string` looks through single children, so a `<p><b>x</b></p>` has the string `x`.
 

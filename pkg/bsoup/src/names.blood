@@ -24,6 +24,8 @@ priv struct TagInfo {
     keeps_space: bool
     // Whether it is `template` in any case, whose contents CSS leaves out.
     is_template: bool
+    // What it does to lines of text: see `block_text`.
+    role: Role
     // Which attributes it splits: see `attr_lists`.
     lists: u16
     // Where `<name></name>` is in `Soup.pool`.
@@ -138,6 +140,7 @@ priv fn tag_name_id(mut s: Soup, name: view str) -> u32 {
         is_void: is_void(name),
         keeps_space: name == "pre" || name == "textarea",
         is_template: std.text.eq_ignore_ascii_case(name, "template"),
+        role: role_of(name),
         lists: tag_lists(lower(name)),
     })
     add_name(mut s.tag_names, name)

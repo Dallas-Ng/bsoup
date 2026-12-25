@@ -5,7 +5,7 @@ namespace bsoup
 
 /// Text being written. The bytes after `len` are scratch.
 priv struct Sink {
-    data: std.bytes.Bytes
+    data: Vec<u8>
     len: u64 = 0
     // What was written before that: see `settle`.
     done: std.text.Builder = std.text.Builder.new()
@@ -22,7 +22,7 @@ priv const LANES: [u8; 32] = [
 ]
 
 /// A sink with room for about `room` bytes before it has to grow.
-priv fn new_sink(room: u64) -> Sink { Sink { data: std.bytes.Bytes.zeroed(room + STEP) } }
+priv fn new_sink(room: u64) -> Sink { Sink { data: Vec.zeroed_u8(room + STEP) } }
 
 /// How much text `settle` leaves in `Sink.data`. This and what one more node adds should fit in the
 /// fastest cache.
@@ -31,7 +31,7 @@ priv const CHUNK: u64 = 16384
 /// A sink for about `room` bytes, whose writer calls `settle`.
 priv fn new_long_sink(room: u64) -> Sink {
     if room <= CHUNK { return new_sink(room) }
-    Sink { data: std.bytes.Bytes.zeroed(CHUNK + CHUNK / 2), done: std.text.Builder.with_capacity(room) }
+    Sink { data: Vec.zeroed_u8(CHUNK + CHUNK / 2), done: std.text.Builder.with_capacity(room) }
 }
 
 /// Moves the text on, if there is enough of it. It has to be whole at this point. Checking that text is
@@ -44,6 +44,7 @@ priv fn settle(mut o: Sink) {
 
 @inline(never)
 priv fn move_on(mut o: Sink) {
+    if o.len == 0 { return }
     o.done.push_utf8(o.data.view_range(0, o.len)) ?? ()
     o.len = 0
 }
@@ -60,13 +61,15 @@ priv fn put_text(mut o: Sink, text: str, from: u64, to: u64) {
 }
 
 @inline(never)
+@overflow(wrap)
 priv fn put_long_text(mut o: Sink, text: str, from: u64, to: u64) {
-    if to - from <= CHUNK {
+    let n = to - from
+    if n < 256 || o.done.capacity() == 0 {
         put(mut o, text, from, to)
         return
     }
     move_on(mut o)
-    o.done.push_str_range(text, from, to - from)
+    o.done.push_str_range(text, from, n)
 }
 
 /// Whether whole steps can copy `n` bytes from `from` without leaving `d` or `o`. No length here comes near
@@ -97,13 +100,14 @@ priv fn put_steps(mut o: Sink, d: [u8], from: u64, to: u64) {
         put_long(mut o, d, from, to)
         return
     }
-    let room: [u8] = o.data.slice_mut(o.len, o.len + n + STEP)
+    let room: [u8] = o.data.view_of_mut()
+    let base = o.len
     let i: u64 = 0
     while i < n {
-        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut room, i)
+        std.simd.u8x32.store(std.simd.u8x32.load(d, from + i), mut room, base + i)
         i += STEP
     }
-    o.len += n
+    o.len = base + n
 }
 
 @inline(never)
@@ -116,17 +120,19 @@ priv fn put_long(mut o: Sink, d: [u8], from: u64, to: u64) {
 
 /// Makes sure of room for `more` bytes and a step after them.
 @inline
+@overflow(wrap)
 priv fn make_room(mut o: Sink, more: u64) {
     if o.len + more + STEP > o.data.len() { grow(mut o, o.len + more + STEP) }
 }
 
 @inline(never)
-priv fn grow(mut o: Sink, need: u64) { o.data.resize(std.num.max(need, o.data.len() * 2), 0) }
+priv fn grow(mut o: Sink, need: u64) { o.data.resize_u8(std.num.max(need, o.data.len() * 2), 0) }
 
 @inline
+@overflow(wrap)
 priv fn put_byte(mut o: Sink, b: u8) {
     if o.len == o.data.len() { make_room(mut o, 1) }
-    o.data.set(o.len, b)
+    o.data[o.len] = b
     o.len += 1
 }
 
@@ -141,20 +147,21 @@ priv fn put_escaped(mut o: Sink, d: [u8], from: u64, to: u64) {
         put_escaped_long(mut o, d, from, to)
         return
     }
+    let base = o.len
+    let room: [u8] = o.data.view_of_mut()
     let i: u64 = 0
     while i < n {
         let v = std.simd.u8x32.load(d, from + i)
-        let room: [u8] = o.data.slice_mut(o.len + i, o.len + i + STEP)
-        std.simd.u8x32.store(v, mut room, 0)
+        std.simd.u8x32.store(v, mut room, base + i)
         if std.simd.boolx32.any(to_escape(v, n - i)) {
             // Up to here it is written already.
-            o.len += i
+            o.len = base + i
             put_escaped_rest(mut o, d, from + i, to, false)
             return
         }
         i += STEP
     }
-    o.len += n
+    o.len = base + n
 }
 
 /// Adds `n` bytes of `d` and a double quote, if they are few and have nothing to escape in a value.
@@ -163,10 +170,10 @@ priv fn put_escaped(mut o: Sink, d: [u8], from: u64, to: u64) {
 priv fn put_quoted(mut o: Sink, d: [u8], from: u64, n: u64) -> bool {
     if n > STEP || !steps_fit(o, d, from, n) { return false }
     let v = std.simd.u8x32.load(d, from)
-    let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
-    std.simd.u8x32.store(v, mut room, 0)
+    let room: [u8] = o.data.view_of_mut()
+    std.simd.u8x32.store(v, mut room, o.len)
     if std.simd.boolx32.any(to_escape(v, n) | (v == std.simd.u8x32.splat('"')) & first_places(n)) { return false }
-    o.data.set(o.len + n, '"')
+    o.data[o.len + n] = '"'
     o.len += n + 1
     true
 }
@@ -220,19 +227,23 @@ priv fn put_escaped_rest(mut o: Sink, d: [u8], from: u64, to: u64, quotes: bool)
 
 /// Adds `n` bytes of `d`, at most `STEP`, where there is room for a whole step.
 @inline(always)
+@overflow(wrap)
 priv fn put_step(mut o: Sink, d: [u8], from: u64, n: u64) {
     let v = std.simd.u8x32.load(d, from)
-    let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
-    std.simd.u8x32.store(v, mut room, 0)
+    let room: [u8] = o.data.view_of_mut()
+    std.simd.u8x32.store(v, mut room, o.len)
     o.len += n
 }
 
 /// Adds `n` bytes of `d`, at most two steps, where both have room for that much.
 @inline(always)
+@overflow(wrap)
 priv fn put_pair(mut o: Sink, d: [u8], from: u64, n: u64) {
-    let room: [u8] = o.data.slice_mut(o.len, o.len + STEP * 2)
-    std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut room, 0)
-    std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut room, STEP)
+    let v0 = std.simd.u8x32.load(d, from)
+    let v1 = std.simd.u8x32.load(d, from + STEP)
+    let room: [u8] = o.data.view_of_mut()
+    std.simd.u8x32.store(v0, mut room, o.len)
+    std.simd.u8x32.store(v1, mut room, o.len + STEP)
     o.len += n
 }
 
@@ -261,13 +272,14 @@ priv fn put_escaped_long(mut o: Sink, d: [u8], from: u64, to: u64) {
 /// Copies `d[from..to]` up to the first `&`, `<`, `>` or byte that isn't ASCII, and returns where that
 /// is.
 @inline
+@overflow(wrap)
 priv fn put_until(mut o: Sink, d: [u8], from: u64, to: u64) -> u64 {
     let at = from
     while at < to && at + STEP <= d.len() {
         make_room(mut o, STEP)
         let v = std.simd.u8x32.load(d, at)
-        let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
-        std.simd.u8x32.store(v, mut room, 0)
+        let room: [u8] = o.data.view_of_mut()
+        std.simd.u8x32.store(v, mut room, o.len)
         let stop = to_escape(v, to - at) | (v >= std.simd.u8x32.splat(0x80)) & first_places(to - at)
         if std.simd.boolx32.any(stop) {
             let k = std.simd.boolx32.bitmask(stop).trailing_zeros().to_u64()
@@ -289,13 +301,14 @@ priv fn put_until(mut o: Sink, d: [u8], from: u64, to: u64) -> u64 {
 
 /// Copies ASCII from `d[from..to]`, and returns where it stops: at the first byte that isn't, or at `to`.
 @inline
+@overflow(wrap)
 priv fn put_ascii(mut o: Sink, d: [u8], from: u64, to: u64) -> u64 {
     let at = from
     while at + STEP <= to {
         make_room(mut o, STEP)
         let v = std.simd.u8x32.load(d, at)
-        let room: [u8] = o.data.slice_mut(o.len, o.len + STEP)
-        std.simd.u8x32.store(v, mut room, 0)
+        let room: [u8] = o.data.view_of_mut()
+        std.simd.u8x32.store(v, mut room, o.len)
         let stop = v >= std.simd.u8x32.splat(0x80)
         if std.simd.boolx32.any(stop) {
             let k = std.simd.boolx32.bitmask(stop).trailing_zeros().to_u64()
@@ -369,7 +382,7 @@ priv fn finish_bytes(move o: Sink) -> Vec<u8> {
     let Sink { data, len, done } = move o
     if !done.is_empty() { return (move done).into_bytes().into_vec() }
     data.truncate(len)
-    (move data).into_vec()
+    data
 }
 
 /// What was written. Only whole pieces of text go in, so it is always valid.

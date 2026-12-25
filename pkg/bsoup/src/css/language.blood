@@ -66,7 +66,9 @@ priv fn find_lang(mut m: Matcher, s: Soup, at: u32) -> u64 {
         let found: Option<str> = .None
         if s.xml { found = xml_lang(s, i) }
         for a in attrs_at(s, i) {
-            if !s.xml && std.text.eq_ignore_ascii_case(s.attr_names.texts[a.name.to_u64()], "lang") { found = .Some(text_at(s, a.text).to_owned()) }
+            if !s.xml && std.text.eq_ignore_ascii_case(s.attr_names.texts[attr_name(s, a).to_u64()], "lang") {
+                found = .Some(text_at(s, attr_span(s, a)).to_owned())
+            }
         }
         let up = parent_tag(s, i)
         if found is .None && up == NIL { found = .Some(if s.xml && !named(s, i, "html") { "" } else { meta_lang(s, i) }) }
@@ -92,9 +94,10 @@ priv fn xml_lang(s: Soup, at: u32) -> Option<str> {
     let uri = uri_of(s, at)
     let found: Option<str> = .None
     for a in attrs_at(s, at) {
-        let name: view str = s.attr_names.texts[a.name.to_u64()]
-        if a.uri.to_u32() == XML_URI && local_name(name) == "lang" { return .Some(text_at(s, a.text).to_owned()) }
-        if a.uri == 0 && name == "lang" && (uri == XHTML_URI || uri == SVG_URI) { found = .Some(text_at(s, a.text).to_owned()) }
+        let name: view str = s.attr_names.texts[attr_name(s, a).to_u64()]
+        let auri = attr_uri_of(s, a).to_u32()
+        if auri == XML_URI && local_name(name) == "lang" { return .Some(text_at(s, attr_span(s, a)).to_owned()) }
+        if auri == 0 && name == "lang" && (uri == XHTML_URI || uri == SVG_URI) { found = .Some(text_at(s, attr_span(s, a)).to_owned()) }
     }
     found
 }
@@ -136,7 +139,7 @@ priv fn meta_lang(s: Soup, top: u32) -> str {
 /// Attribute `name`, whose case doesn't matter in XHTML either, or empty when it is missing.
 priv fn any_case_text(s: Soup, at: u32, name: str) -> str {
     let i = attr_in_any_case(s, at, name)
-    if i == NOWHERE { "" } else { text_at(s, s.attrs[i].text).to_owned() }
+    if i == NOWHERE { "" } else { text_at(s, attr_span(s, s.attrs[i])).to_owned() }
 }
 
 priv const LTR: u32 = 1

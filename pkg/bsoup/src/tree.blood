@@ -94,6 +94,8 @@ priv const PLAIN: u8 = 8
 priv const JOINED: u8 = 16
 /// A processing instruction that ends in `?>`, as those of XML do.
 priv const XML_END: u8 = 32
+/// A tag that has a namespace prefix (`prefix_of` is not `NO_NAME`).
+priv const HAS_PREFIX: u8 = 64
 
 /// One node. A page has a great many, so this holds only numbers, and exactly 32 bytes of them: two
 /// fit in a cache line. Strings and tags use `at` and `rest` for different things.
@@ -156,21 +158,36 @@ priv const USUAL_URIS: [str; 5] = [
     "", "http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2000/xmlns/", "http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg",
 ]
 
-/// One attribute of a tag, in 16 bytes.
+/// One attribute of a tag, in 8 bytes. When bit 63 is 0:
+/// - bits 0..30:  `text.at` (< 1 GB)
+/// - bits 30..44: `text.len` (< 16,384)
+/// - bits 44..56: `name` (< 4,095)
+/// - bit 56:      `form` (`0 = ONE`, `1 = LIST`)
+/// - bits 57..63: `written` (0..63)
+/// When bit 63 is 1: bits 0..32 index into `Soup.wide_attrs`, and bits 44..56 still hold `name` if
+/// it is `< 0xfff` (else `0xfff`) so `attr_numbered` needs no wide-bit check for common names.
 @derive(Copy)
 priv struct AttrCell {
-    // A place in `Soup.attr_names`.
+    raw: u64
+}
+
+/// Full attribute record for attributes that don't fit inline in `AttrCell` (long values, >4094 names,
+/// `<meta charset>`/`content-type`, `ODD_LIST`, or XML attribute namespaces).
+@derive(Copy)
+priv struct WideAttr {
     name: u32
-    // One of the five below.
     form: u8
-    // If the markup around the value is ` name="value"`, or that with single quotes, the way it would print,
-    // and has nothing that `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
-    // The namespace, as a place in `Soup.uris`. Only XML has any.
     uri: u16 = 0
-    // The value. A list has one space between its items.
     text: Span
 }
+
+priv const WIDE_ATTR: u64 = 0x8000000000000000
+priv const MAX_INLINE_AT: u32 = 0x3fffffff
+priv const MAX_INLINE_LEN: u32 = 0x3fff
+priv const MAX_INLINE_NAME: u32 = 0xffe
+priv const WIDE_NAME_TAG: u64 = 0xfff
+priv const MAX_INLINE_WRITTEN: u8 = 63
 
 priv const ONE: u8 = 0
 priv const LIST: u8 = 1
@@ -184,6 +201,7 @@ priv const ODD_LIST: u8 = 4
 pub struct Soup {
     priv cells: Vec<Cell>
     priv attrs: Vec<AttrCell>
+    priv wide_attrs: Vec<WideAttr>
     // The markup, and after it any text that isn't in the markup as it reads. It only grows.
     priv pool: str
     // The items of each `ODD_LIST`, by where its text is in the pool, in order.
@@ -221,6 +239,7 @@ pub fn Soup.new() -> Soup {
     let s = Soup {
         cells: [Cell { kind: .Document, name: DOCUMENT_NAME }],
         attrs: [],
+        wide_attrs: [],
         pool: "",
         odd_lists: [],
         crowds: Map.new(),
@@ -353,10 +372,67 @@ pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s
 /// The namespace of a tag in XML, such as `http://www.w3.org/2005/Atom`, or empty when it has none.
 pub fn Soup.namespace(s: Soup, n: Node) -> view str { uri_text(s, uri_of(s, n.at)) }
 
+/// Packs an attribute into 8 bytes, or stores it in `Soup.wide_attrs` when it doesn't fit inline.
+@inline
+@overflow(wrap)
+priv fn make_attr(mut s: Soup, name: u32, form: u8, written: u8, uri: u16, text: Span) -> AttrCell {
+    if uri == 0 && form <= LIST && name <= MAX_INLINE_NAME && text.at <= MAX_INLINE_AT && text.len <= MAX_INLINE_LEN {
+        let w: u64 = if written <= MAX_INLINE_WRITTEN { written.to_u64() } else { 0 }
+        return AttrCell {
+            raw: text.at.to_u64() | (text.len.to_u64() << 30) | (name.to_u64() << 44) | (form.to_u64() << 56) | (w << 57)
+        }
+    }
+    make_wide_attr(mut s, name, form, written, uri, text)
+}
+
+@cold
+@overflow(wrap)
+priv fn make_wide_attr(mut s: Soup, name: u32, form: u8, written: u8, uri: u16, text: Span) -> AttrCell {
+    let idx = s.wide_attrs.len()
+    s.wide_attrs.push(WideAttr { name, form, written, uri, text })
+    let tag: u64 = if name <= MAX_INLINE_NAME { name.to_u64() } else { WIDE_NAME_TAG }
+    AttrCell { raw: WIDE_ATTR | (tag << 44) | idx }
+}
+
+@inline
+@overflow(wrap)
+priv fn attr_name(s: Soup, a: AttrCell) -> u32 {
+    let tag = (a.raw >> 44) & WIDE_NAME_TAG
+    if tag < WIDE_NAME_TAG { tag.to_u32() } else { s.wide_attrs[a.raw & 0xffffffff].name }
+}
+
+@inline
+@overflow(wrap)
+priv fn attr_span(s: Soup, a: AttrCell) -> Span {
+    if a.raw < WIDE_ATTR {
+        Span { at: (a.raw & 0x3fffffff).to_u32(), len: ((a.raw >> 30) & 0x3fff).to_u32() }
+    } else {
+        s.wide_attrs[a.raw & 0xffffffff].text
+    }
+}
+
+@inline
+@overflow(wrap)
+priv fn attr_form(s: Soup, a: AttrCell) -> u8 {
+    if a.raw < WIDE_ATTR { ((a.raw >> 56) & 1).to_u8() } else { s.wide_attrs[a.raw & 0xffffffff].form }
+}
+
+@inline
+@overflow(wrap)
+priv fn attr_written(s: Soup, a: AttrCell) -> u8 {
+    if a.raw < WIDE_ATTR { ((a.raw >> 57) & 0x3f).to_u8() } else { s.wide_attrs[a.raw & 0xffffffff].written }
+}
+
+@inline
+@overflow(wrap)
+priv fn attr_uri_of(s: Soup, a: AttrCell) -> u16 {
+    if a.raw < WIDE_ATTR { 0 } else { s.wide_attrs[a.raw & 0xffffffff].uri }
+}
+
 /// The namespace of attribute `name` in XML, or empty when it has none.
 pub fn Soup.attr_namespace(s: Soup, n: Node, name: str) -> view str {
     let i = find_attr(s, n.at, name)
-    uri_text(s, if i == NOWHERE { NO_URI } else { s.attrs[i].uri.to_u32() })
+    uri_text(s, if i == NOWHERE { NO_URI } else { attr_uri_of(s, s.attrs[i]).to_u32() })
 }
 
 @inline
@@ -393,7 +469,9 @@ priv fn space_of(s: Soup, c: Cell) -> Space {
 
 /// The place of a node's prefix in `Soup.tag_names`.
 @inline
-priv fn prefix_of(s: Soup, c: Cell) -> u32 { space_of(s, c).prefix }
+priv fn prefix_of(s: Soup, c: Cell) -> u32 {
+    if c.state & HAS_PREFIX != 0 { s.spaces[(c.rest - PREFIXED).to_u64()].prefix } else { NO_NAME }
+}
 
 @inline
 priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].name.to_u64()] }
@@ -587,7 +665,7 @@ pub fn Soup.index(s: Soup, child: Node) -> Option<u64> {
 
 /// A tag's attributes, in source order.
 pub fn Soup.attrs(s: Soup, n: Node) -> Vec<Attr> {
-    [Attr { name: s.attr_names.texts[a.name.to_u64()].clone(), value: value_of(s, a) } for a in attrs_at(s, n.at)]
+    [Attr { name: s.attr_names.texts[attr_name(s, a).to_u64()].clone(), value: value_of(s, a) } for a in attrs_at(s, n.at)]
 }
 
 /// The value of attribute `name`.
@@ -597,8 +675,8 @@ pub fn Soup.attr_value(s: Soup, n: Node, name: str) -> Option<AttrValue> {
 }
 
 priv fn value_of(s: Soup, a: AttrCell) -> AttrValue {
-    let text = text_at(s, a.text)
-    match a.form {
+    let text = text_at(s, attr_span(s, a))
+    match attr_form(s, a) {
         ONE => .One(text.to_owned())
         CHARSET => .Charset(text.to_owned())
         CONTENT_TYPE => .ContentType(text.to_owned())
@@ -608,9 +686,10 @@ priv fn value_of(s: Soup, a: AttrCell) -> AttrValue {
 
 /// The items of an attribute, which is the whole value unless it is a list.
 priv fn items_of(s: Soup, a: AttrCell) -> Vec<str> {
-    if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.clone() }
-    let text = text_at(s, a.text)
-    if a.form != LIST { return [text.to_owned()] }
+    let form = attr_form(s, a)
+    if form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.clone() }
+    let text = text_at(s, attr_span(s, a))
+    if form != LIST { return [text.to_owned()] }
     let out: Vec<str> = []
     if text.is_empty() { return out }
     let from: u64 = 0
@@ -623,7 +702,7 @@ priv fn items_of(s: Soup, a: AttrCell) -> Vec<str> {
 }
 
 /// Where the items of the `ODD_LIST` `a` are in `Soup.odd_lists`.
-priv fn odd_place(s: Soup, a: AttrCell) -> u64 { first_from(s.odd_lists.len(), a.text.at) { i => s.odd_lists[i].0 } }
+priv fn odd_place(s: Soup, a: AttrCell) -> u64 { first_from(s.odd_lists.len(), attr_span(s, a).at) { i => s.odd_lists[i].0 } }
 
 /// Keeps a list as an `ODD_LIST`, and returns where its text is.
 priv fn keep_odd(mut s: Soup, items: Vec<str>) -> Span {
@@ -636,26 +715,35 @@ priv fn keep_odd(mut s: Soup, items: Vec<str>) -> Span {
 
 /// Whether an attribute is a list.
 @inline
-priv fn is_list(a: AttrCell) -> bool { a.form == LIST || a.form == ODD_LIST }
+priv fn is_list(s: Soup, a: AttrCell) -> bool {
+    if a.raw < WIDE_ATTR { return (a.raw >> 56) & 1 != 0 }
+    let f = s.wide_attrs[a.raw & 0xffffffff].form
+    f == LIST || f == ODD_LIST
+}
 
 /// Whether the list `a` has `item`.
+@overflow(wrap)
 priv fn has_item(s: Soup, a: AttrCell, item: str) -> bool {
-    if a.form == ODD_LIST { return s.odd_lists[odd_place(s, a)].1.contains(item) }
+    if a.raw >= WIDE_ATTR && s.wide_attrs[a.raw & 0xffffffff].form == ODD_LIST {
+        return s.odd_lists[odd_place(s, a)].1.contains(item)
+    }
     let pool: [u8] = s.pool
-    let (from, end) = bounds(a.text)
-    let b = pool[from..end]
+    let (from, end) = bounds(attr_span(s, a))
     let want: [u8] = item
-    if want.len() == 0 { return false }
-    let i: u64 = 0
-    while i + want.len() <= b.len() {
-        let to = i + want.len()
-        if to == b.len() || b[to] == ' ' {
-            // Most items are short, so going byte by byte is quicker than calls that compare and search.
-            let same: u64 = 0
-            while same < want.len() && b[i + same] == want[same] && want[same] != ' ' { same += 1 }
-            if same == want.len() { return true }
+    let wlen = want.len()
+    if wlen == 0 || end - from < wlen { return false }
+    let w0 = want[0]
+    if w0 == ' ' { return false }
+    let i = from
+    let limit = end - wlen
+    while i <= limit {
+        let to = i + wlen
+        if pool[i] == w0 && (to == end || pool[to] == ' ') {
+            let same: u64 = 1
+            while same < wlen && pool[i + same] == want[same] && want[same] != ' ' { same += 1 }
+            if same == wlen { return true }
         }
-        while i < b.len() && b[i] != ' ' { i += 1 }
+        while i < end && pool[i] != ' ' { i += 1 }
         i += 1
     }
     false
@@ -666,11 +754,22 @@ priv fn find_attr(s: Soup, at: u32, name: str) -> u64 { attr_numbered(s, at, kno
 
 /// The same for the attribute whose name has the number `id`. `NIL` finds nothing.
 @inline
+@overflow(wrap)
 priv fn attr_numbered(s: Soup, at: u32, id: u32) -> u64 {
-    if id == NIL || !(s.cells[at].kind is .Tag) { return NOWHERE }
-    let (i, to) = bounds(attrs_of(s, s.cells[at]))
+    if id == NIL { return NOWHERE }
+    let c = s.cells[at]
+    if c.many == 0 || !(c.kind is .Tag) { return NOWHERE }
+    let (i, to) = bounds(attrs_of(s, c))
+    if id <= MAX_INLINE_NAME {
+        let want = id.to_u64()
+        while i < to {
+            if ((s.attrs[i].raw >> 44) & WIDE_NAME_TAG) == want { return i }
+            i += 1
+        }
+        return NOWHERE
+    }
     while i < to {
-        if s.attrs[i].name == id { return i }
+        if attr_name(s, s.attrs[i]) == id { return i }
         i += 1
     }
     NOWHERE
@@ -679,7 +778,7 @@ priv fn attr_numbered(s: Soup, at: u32, id: u32) -> u64 {
 /// Attribute `name` as one string. A list such as `class` has one space between its items.
 pub fn Soup.attr(s: Soup, n: Node, name: str) -> Option<view str> {
     let i = find_attr(s, n.at, name)
-    if i == NOWHERE { .None } else { .Some(text_at(s, s.attrs[i].text)) }
+    if i == NOWHERE { .None } else { .Some(text_at(s, attr_span(s, s.attrs[i]))) }
 }
 
 /// Attribute `name` as a list: its items when it holds several, one item otherwise, and nothing
@@ -706,7 +805,11 @@ pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
 pub fn Soup.set_attr_in_namespace(mut s: Soup, n: Node, uri: str, name: str, value: str) {
     s.set_attr(n, name, value)
     let i = find_attr(s, n.at, name)
-    if i != NOWHERE { s.attrs[i].uri = attr_uri(uri_id(mut s, uri)) }
+    if i != NOWHERE {
+        let a = s.attrs[i]
+        let u = attr_uri(uri_id(mut s, uri))
+        s.attrs[i] = make_attr(mut s, attr_name(s, a), attr_form(s, a), 0, u, attr_span(s, a))
+    }
 }
 
 /// Sets attribute `name` to a list, which prints joined with spaces.
@@ -741,14 +844,16 @@ priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
     print_anew(mut s, at, PLAIN)
     let i = find_attr(s, at, name)
     if i != NOWHERE {
-        s.attrs[i] = AttrCell { name: s.attrs[i].name, uri: s.attrs[i].uri, form, text }
+        let old = s.attrs[i]
+        s.attrs[i] = make_attr(mut s, attr_name(s, old), form, 0, attr_uri_of(s, old), text)
         return
     }
     let id = attr_name_id(mut s, name)
     let held = attrs_of(s, s.cells[at])
     // A tag's attributes are side by side, so they move to the end to make room for one more.
     if held.at.to_u64() + held.len.to_u64() != s.attrs.len() { held.at = copy_attrs(mut s, held) }
-    s.attrs.push(AttrCell { name: id, form, text })
+    let cell = make_attr(mut s, id, form, 0, 0, text)
+    s.attrs.push(cell)
     hold_attrs(mut s, at, Span { at: held.at, len: held.len + 1 })
 }
 
@@ -862,7 +967,21 @@ priv fn inside(s: Soup, at: u32) -> Option<(u32, u32)> {
 }
 
 /// All the text inside `n`, run together.
-pub fn Soup.text(s: Soup, n: Node) -> str { joined(s, n.at, "", false, false) }
+pub fn Soup.text(s: Soup, n: Node) -> str {
+    let c = s.cells[n.at]
+    if !c.kind.is_tag() { return if collects(c.texts, c.kind) { text_at(s, string_of(c)).to_owned() } else { "" } }
+    let first = c.first
+    if first == NIL { return "" }
+    let f = s.cells[first]
+    if f.next == NIL && !f.kind.is_tag() {
+        return if collects(c.texts, f.kind) { text_at(s, string_of(f)).to_owned() } else { "" }
+    }
+    if s.string_node(n) is .Some(only) {
+        let o = s.cells[only.at]
+        return if collects(c.texts, o.kind) { text_at(s, string_of(o)).to_owned() } else { "" }
+    }
+    joined_plain(s, n.at)
+}
 
 /// How `text_with` joins the strings inside a node: the arguments of Python's `get_text`.
 pub struct TextOptions {
@@ -874,26 +993,126 @@ pub struct TextOptions {
 
 /// The text inside `n`, joined as `options` says.
 pub fn Soup.text_with(s: Soup, n: Node, options: TextOptions) -> str {
-    joined(s, n.at, options.separator, !options.separator.is_empty(), options.strip)
+    let c = s.cells[n.at]
+    if !c.kind.is_tag() {
+        if !collects(c.texts, c.kind) { return "" }
+        let t = text_at(s, string_of(c))
+        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
+    }
+    let first = c.first
+    if first == NIL { return "" }
+    let f = s.cells[first]
+    if f.next == NIL && !f.kind.is_tag() {
+        if !collects(c.texts, f.kind) { return "" }
+        let t = text_at(s, string_of(f))
+        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
+    }
+    if s.string_node(n) is .Some(only) {
+        let o = s.cells[only.at]
+        if !collects(c.texts, o.kind) { return "" }
+        let t = text_at(s, string_of(o))
+        return if options.strip { strip(t).to_owned() } else { t.to_owned() }
+    }
+    joined_many(s, n.at, options.separator, !options.separator.is_empty(), options.strip)
+}
+
+/// `Soup.text` for a tag with several descendants.
+@inline(never)
+@overflow(wrap)
+priv fn joined_plain(s: Soup, at: u32) -> str {
+    let texts = s.cells[at].texts
+    let other = if texts is .Text { Kind.CData } else { texts }
+    if at == 0 {
+        return joined_plain_big(s, texts, other)
+    }
+    let out = ""
+    let batch: [u8; 512] = [0; 512]
+    let held: u64 = 0
+    let runs = runs_inside(s, at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if c.kind != texts && c.kind != other { continue }
+            let from = c.at.to_u64()
+            held = gather(mut out, mut batch, held, s.pool, from, from + c.rest.to_u64())
+        }
+    }
+    if out.is_empty() { return std.text.from_utf8_slice(batch[0..held]) ?? "" }
+    flush(mut out, batch[0..held])
+    out
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn joined_plain_big(s: Soup, texts: Kind, other: Kind) -> str {
+    let out = std.text.with_capacity(s.pool.len() / 2)
+    let batch: [u8; 4096] = [0; 4096]
+    let held: u64 = 0
+    let d: [u8] = s.pool
+    let dlen = d.len()
+    let runs = runs_inside(s, 0)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if c.kind != texts && c.kind != other { continue }
+            let from = c.at.to_u64()
+            let n = c.rest.to_u64()
+            if n <= 16 && from + 16 <= dlen && held + 16 <= 4096 {
+                std.simd.u8x16.store(std.simd.u8x16.load(d, from), mut batch, held)
+                held += n
+            } else if n <= STEP && from + STEP <= dlen && held + STEP <= 4096 {
+                std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
+                held += n
+            } else {
+                held = put_other(mut out, mut batch, held, s.pool, from, from + n)
+            }
+        }
+    }
+    flush(mut out, batch[0..held])
+    out
+}
+
+/// `Soup.clean_text` for a tag with several descendants: strips each piece and joins with `" "`.
+@inline(never)
+@overflow(wrap)
+priv fn joined_clean(s: Soup, at: u32) -> str {
+    let texts = s.cells[at].texts
+    let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
+    let batch: [u8; 1024] = [0; 1024]
+    let held: u64 = 0
+    let other = if texts is .Text { Kind.CData } else { texts }
+    let first = true
+    let runs = runs_inside(s, at)
+    while next_run(mut runs, s) {
+        for c in cells_of(s, runs) {
+            if c.kind != texts && c.kind != other { continue }
+            let (from, to) = strip_ends(s.pool, c.at.to_u64(), c.at.to_u64() + c.rest.to_u64())
+            if from == to { continue }
+            if !first {
+                if held < 1024 {
+                    batch[held] = ' '
+                    held += 1
+                } else {
+                    flush(mut out, batch[0..held])
+                    batch[0] = ' '
+                    held = 1
+                }
+            }
+            first = false
+            held = gather(mut out, mut batch, held, s.pool, from, to)
+        }
+    }
+    if out.is_empty() { return std.text.from_utf8_slice(batch[0..held]) ?? "" }
+    flush(mut out, batch[0..held])
+    out
 }
 
 /// The strings inside the node at `at`, with `separator` between them if `separated` is set. With `stripped`
-/// set, without the whitespace around each, and without the blank ones. The flags are apart so that `text`
-/// gets a loop without the tests for them.
-@inline(always)
+/// set, without the whitespace around each, and without the blank ones.
+@inline(never)
 @overflow(wrap)
-priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool) -> str {
+priv fn joined_many(s: Soup, at: u32, separator: str, separated: bool, stripped: bool) -> str {
     let texts = s.cells[at].texts
-    // Most tags hold one string, or a tag that does.
-    if s.string_node(Node { at }) is .Some(only) {
-        let c = s.cells[only.at]
-        if !collects(texts, c.kind) { return "" }
-        return if stripped { strip(text_at(s, string_of(c))).to_owned() } else { text_at(s, string_of(c)).to_owned() }
-    }
-    if s.cells[at].first == NIL { return "" }
     let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
-    // Text is put together here first, and checked while it is in the cache.
-    let batch: [u8; 1024] = [0; 1024]
+    let batch: [u8; 512] = [0; 512]
     let held: u64 = 0
     let other = if texts is .Text { Kind.CData } else { texts }
     let first = true
@@ -941,11 +1160,14 @@ priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? (
 @overflow(wrap)
 priv fn gather(mut out: str, mut batch: [u8], held: u64, text: str, from: u64, to: u64) -> u64 {
     let d: [u8] = text
-    // Most are short enough for two steps.
-    if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
+    let n = to - from
+    if n <= 16 && from + 16 <= d.len() && held + 16 <= batch.len() {
+        std.simd.u8x16.store(std.simd.u8x16.load(d, from), mut batch, held)
+        return held + n
+    }
+    if n <= STEP && from + STEP <= d.len() && held + STEP <= batch.len() {
         std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
-        std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut batch, held + STEP)
-        return held + (to - from)
+        return held + n
     }
     put_other(mut out, mut batch, held, text, from, to)
 }
@@ -1039,16 +1261,16 @@ priv fn same_cell(s: Soup, i: u32, j: u32) -> bool {
     let mine = attrs_at(s, i)
     if mine.len() != attrs_at(s, j).len() { return false }
     for a in mine {
-        let k = attr_numbered(s, j, a.name)
+        let k = attr_numbered(s, j, attr_name(s, a))
         if k == NOWHERE || !same_value(s, a, s.attrs[k]) { return false }
     }
     true
 }
 
 priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
-    if is_list(a) != is_list(b) { return false }
-    if a.form == ODD_LIST || b.form == ODD_LIST { return items_of(s, a) == items_of(s, b) }
-    text_at(s, a.text) == text_at(s, b.text)
+    if is_list(s, a) != is_list(s, b) { return false }
+    if attr_form(s, a) == ODD_LIST || attr_form(s, b) == ODD_LIST { return items_of(s, a) == items_of(s, b) }
+    text_at(s, attr_span(s, a)) == text_at(s, attr_span(s, b))
 }
 
 // Making nodes
@@ -1068,34 +1290,42 @@ priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64, at: u64, end: u6
     let is_meta = s.tag_names.texts[tag.to_u64()] == "meta"
     for i in from..s.attrs.len() {
         let a = s.attrs[i]
-        let AttrInfo { lists, key, .. } = s.attr_info[a.name.to_u64()]
+        let aname = attr_name(s, a)
+        let aspan = attr_span(s, a)
+        let awritten = attr_written(s, a)
+        let AttrInfo { lists, key, .. } = s.attr_info[aname.to_u64()]
         // They print in the order of their names. For some long ones the key can't tell, which is no harm.
-        off = off | (a.text.at.to_u64() ^ (to + a.written.to_u64())) | (if key > last { 0 } else { 1 })
+        off = off | (aspan.at.to_u64() ^ (to + awritten.to_u64())) | (if key > last { 0 } else { 1 })
         last = key
-        to = bounds(a.text).1 + 1
+        to = bounds(aspan).1 + 1
         if is_meta {
-            let name: view str = s.attr_names.texts[a.name.to_u64()]
+            let name: view str = s.attr_names.texts[aname.to_u64()]
             if name == "charset" { charset = true }
-            if name == "http-equiv" && lower(text_at(s, a.text)) == "content-type" { content_type = true }
+            if name == "http-equiv" && lower(text_at(s, aspan)) == "content-type" { content_type = true }
         }
         if lists & s.tags[tag.to_u64()].lists == 0 { continue }
-        s.attrs[i].form = LIST
-        let (first, past) = bounds(a.text)
-        if !(if past <= page.len() { is_tidy(page[first..past]) } else { is_tidy(text_at(s, a.text)) }) {
-            let tidy = std.text.join(words(text_at(s, a.text)), " ")
-            s.attrs[i].text = keep(mut s, tidy)
-            s.attrs[i].written = 0
+        let (first, past) = bounds(aspan)
+        if !(if past <= page.len() { is_tidy(page[first..past]) } else { is_tidy(text_at(s, aspan)) }) {
+            let tidy = std.text.join(words(text_at(s, aspan)), " ")
+            let kept = keep(mut s, tidy)
+            s.attrs[i] = make_attr(mut s, aname, LIST, 0, attr_uri_of(s, a), kept)
             off = 1
+        } else if a.raw < WIDE_ATTR {
+            s.attrs[i] = AttrCell { raw: a.raw | (1u64 << 56) }
+        } else {
+            s.wide_attrs[a.raw & 0xffffffff].form = LIST
         }
     }
     if !is_meta { return off | (to ^ end) == 0 }
     for i in from..s.attrs.len() {
-        if s.attrs[i].form != ONE { continue }
-        let name: view str = s.attr_names.texts[s.attrs[i].name.to_u64()]
+        let a = s.attrs[i]
+        if attr_form(s, a) != ONE { continue }
+        let aname = attr_name(s, a)
+        let name: view str = s.attr_names.texts[aname.to_u64()]
         if name == "charset" {
-            s.attrs[i].form = CHARSET
+            s.attrs[i] = make_attr(mut s, aname, CHARSET, attr_written(s, a), attr_uri_of(s, a), attr_span(s, a))
         } else if name == "content" && content_type && !charset {
-            s.attrs[i].form = CONTENT_TYPE
+            s.attrs[i] = make_attr(mut s, aname, CONTENT_TYPE, attr_written(s, a), attr_uri_of(s, a), attr_span(s, a))
         }
     }
     false

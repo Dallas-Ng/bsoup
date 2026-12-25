@@ -29,6 +29,7 @@ pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<
     let n = s.new_tag(name, attrs)
     let id = tag_name_id(mut s, prefix)
     s.cells[n.at].rest = add_space(mut s, Space { prefix: id })
+    if id != NO_NAME { s.cells[n.at].state = s.cells[n.at].state | HAS_PREFIX }
     n
 }
 
@@ -458,10 +459,13 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
             let held = attrs_of(other, c)
             for i in held.at..(held.at + held.len) {
                 let a = other.attrs[i]
-                let k = a.name.to_u64()
+                let k = attr_name(other, a).to_u64()
                 if names[k] == NIL { names[k] = attr_name_id(mut s, other.attr_names.texts[k]) }
-                let text = if a.form == ODD_LIST { keep_odd(mut s, items_of(other, a)) } else { keep(mut s, text_at(other, a.text)) }
-                s.attrs.push(AttrCell { name: names[k], uri: attr_uri(adopt_uri(mut s, mut known, other, a.uri.to_u32())), form: a.form, text })
+                let form = attr_form(other, a)
+                let text = if form == ODD_LIST { keep_odd(mut s, items_of(other, a)) } else { keep(mut s, text_at(other, attr_span(other, a))) }
+                let u = attr_uri(adopt_uri(mut s, mut known, other, attr_uri_of(other, a).to_u32()))
+                let acell = make_attr(mut s, names[k], form, 0, u, text)
+                s.attrs.push(acell)
             }
             hold_attrs(mut s, at, Span { at: from, len: held.len })
         } else if !c.kind.is_tag() {

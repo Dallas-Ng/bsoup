@@ -152,7 +152,7 @@ priv fn add_words(mut cell: str, text: str) {
 /// or 1 if it doesn't say.
 priv fn span_of(s: Soup, at: u32, id: u32, least: u64, most: u64) -> u64 {
     let i = attr_numbered(s, at, id)
-    let n = if i == NOWHERE { NOWHERE } else { leading_number(text_at(s, s.attrs[i].text)) }
+    let n = if i == NOWHERE { NOWHERE } else { leading_number(text_at(s, attr_span(s, s.attrs[i]))) }
     if n == NOWHERE || n < least { 1 } else { std.num.min(n, most) }
 }
 

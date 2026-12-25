@@ -6,7 +6,7 @@ on the one before.
 <!-- versions: written by tools/blood_versions.py -->
 | Blood | Result | bsoup | Tested |
 | --- | --- | --- | --- |
-| 0.0.23 | Pending | | |
+| 0.0.23 | Works | [`e5698db`](https://github.com/dallas-ng/bsoup/commit/e5698dbd8393c18fc0d3d158bd35ee75a5fb3843) | [2026-12-25](https://github.com/dallas-ng/bsoup/actions/runs/51794027733) |
 | 0.0.22 | Works | [`3ed2ac4`](https://github.com/dallas-ng/bsoup/commit/3ed2ac45e0a18c93729f4dbcccd3db2be57acef7) | 2026-12-24, by hand |
 | 0.0.21 | Works | [`3ed2ac4`](https://github.com/dallas-ng/bsoup/commit/3ed2ac45e0a18c93729f4dbcccd3db2be57acef7) | 2026-12-24, by hand |
 | 0.0.20 | Works | [`3ed2ac4`](https://github.com/dallas-ng/bsoup/commit/3ed2ac45e0a18c93729f4dbcccd3db2be57acef7) | 2026-12-24, by hand |

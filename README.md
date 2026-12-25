@@ -24,7 +24,8 @@ build the tree a browser would, which is more work.
 <!-- /figures -->
 
 [Benchmarks](docs/benchmarks.md) has searching, printing and memory too, how it is kept fair and what it
-doesn't show.
+doesn't show. It also has [how XML compares](docs/benchmarks.md#xml): bsoup reads a 10 MB feed in 15 ms, and Beautiful
+Soup in 4.1 seconds.
 
 ## Install
 

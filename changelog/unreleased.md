@@ -11,6 +11,7 @@
 - Selectors on XML mind the case, and take namespaces: `query("dc|creator")` and `query("[xlink|href]")`.
 - `ParseError.position` says on which line and in which column the markup can't be read.
 - `new_tag_in_namespace` and `set_attr_in_namespace` make tags and attributes in a namespace of XML.
+- [Benchmarks for XML](https://bsoup.dallasng.me/docs/benchmarks/#xml), against Beautiful Soup and ten other libraries.
 - A [playground](https://bsoup.dallasng.me/#playground) on the landing page. It searches a web page, a file or your own HTML
   with a CSS selector, times bsoup against your browser, and writes the same thing as a program in Blood
   and in Python.

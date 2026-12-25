@@ -417,7 +417,32 @@ Soup have to give the same number of nodes and matches, and exactly the same tex
 <!-- xml figures: written by tools/bench_xml.py -->
 Every time is in milliseconds, the median of 10 runs. Lower is better.
 
-### RSS feed: 10.0 MB, 414,946 nodes
+### RSS feed: bsoup and Beautiful Soup
+
+10.0 MB and 414,946 nodes.
+
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-feed-steps.svg)
+
+<details>
+<summary>The same figures as a table</summary>
+
+| Step | bsoup | Beautiful Soup, `xml` | bsoup against Beautiful Soup |
+| --- | ---: | ---: | ---: |
+| `parse` | 15.4 | 4,139 | 269x faster |
+| `find_all` | 0.016 | 64.2 | 3,964x faster |
+| `items` | 3.3 | 806 | 247x faster |
+| `text` | 2.4 | 124 | 52x faster |
+| `print` | 12.5 | 2,055 | 165x faster |
+| Memory to parse it, MB | 52 | 306 | 5.9x less |
+
+</details>
+
+### RSS feed: every library
+
+![A panel for each step and one for memory, with each library's fastest, median and slowest. The tables below have the first two.](images/benchmark-feed.svg)
+
+<details>
+<summary>The medians as a table</summary>
 
 | Library | Written in | `parse` | `find_all` | `items` | `text` | `print` | Memory, MB | `parse` against bsoup's |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -433,6 +458,8 @@ Every time is in milliseconds, the median of 10 runs. Lower is better.
 | fast-xml-parser | JavaScript | 548* | 28.0 | 37.1 | 30.4* | 365* | 167 | 35.5x |
 | xmldom | JavaScript | 1,106* | 71.1 | 267 | 104* | 295* | 320 | 71.8x |
 | Beautiful Soup, `xml` | Python and C | 4,139 | 64.2 | 806 | 124 | 2,055 | 306 | 268.6x |
+
+</details>
 
 <details>
 <summary>The fastest of all the attempts</summary>
@@ -454,7 +481,30 @@ Every time is in milliseconds, the median of 10 runs. Lower is better.
 
 </details>
 
-### CLDR file: 0.4 MB, 25,294 nodes
+### CLDR file: bsoup and Beautiful Soup
+
+0.4 MB and 25,294 nodes.
+
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-cldr-steps.svg)
+
+<details>
+<summary>The same figures as a table</summary>
+
+| Step | bsoup | Beautiful Soup, `xml` | bsoup against Beautiful Soup |
+| --- | ---: | ---: | ---: |
+| `parse` | 0.73 | 183 | 251x faster |
+| `find_all` | 0.001 | 3.0 | 3,252x faster |
+| `text` | 0.083 | 6.5 | 78x faster |
+| `print` | 0.49 | 153 | 310x faster |
+
+</details>
+
+### CLDR file: every library
+
+![A panel for each step, with each library's fastest, median and slowest. The tables below have the first two.](images/benchmark-cldr.svg)
+
+<details>
+<summary>The medians as a table</summary>
 
 | Library | Written in | `parse` | `find_all` | `text` | `print` | `parse` against bsoup's |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -470,6 +520,8 @@ Every time is in milliseconds, the median of 10 runs. Lower is better.
 | fast-xml-parser | JavaScript | 35.0* | 1.1 | 0.97* | 23.4* | 48.0x |
 | xmldom | JavaScript | 81.4* | 2.2 | 3.3* | 12.8* | 111.8x |
 | Beautiful Soup, `xml` | Python and C | 183 | 3.0 | 6.5 | 153 | 251.1x |
+
+</details>
 
 <details>
 <summary>The fastest of all the attempts</summary>

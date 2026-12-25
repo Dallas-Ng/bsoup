@@ -4,7 +4,7 @@
 usage: python tools/bench_xml.py [--runs N] [--size MB] [--only NAME,NAME] [--save FILE.json] [--publish FILE.json]
 
 Needs `blood`, beautifulsoup4 and lxml. The libraries in bench/xml are timed too, if there is node, go, cargo, java
-or g++. --publish puts what --save wrote in docs/benchmarks.md, and does nothing else.
+or g++. --publish puts what --save wrote in docs/benchmarks.md, draws the plots in docs/images, and does nothing else.
 What it measures and why: docs/benchmarks.md
 """
 import argparse
@@ -25,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 import bench
+import publish_bench
 from bench import ENOUGH, JSOUP, MOST, WARM, cell, machine, peak_of, run, size, summary, table
 from build import ROOT, build
 
@@ -219,16 +220,40 @@ def figures(result, times, peak=None):
                    "" if e == "bsoup" else f"{times[e]['parse'] / ours:,.1f}x"] for e in order], words=2)
 
 
+def against(result, middle, peak):
+    """Every step, for bsoup and Beautiful Soup."""
+    rows = [[f"`{s}`", *(cell(result, middle, e, s) for e in ("bsoup", "bs4")), f"{middle['bs4'][s] / middle['bsoup'][s]:,.0f}x faster"]
+            for s in STEPS if result["answers"]["bsoup"][s]]
+    if peak:
+        rows.append(["Memory to parse it, MB", *(f"{peak[e]:,.0f}" for e in ("bsoup", "bs4")), f"{peak['bs4'] / peak['bsoup']:.1f}x less"])
+    return table(["Step", "bsoup", NAMES["bs4"][0], "bsoup against Beautiful Soup"], rows)
+
+
+def plots(data):
+    """The plots of each page, by what comes after `benchmark-` in their names."""
+    names = {e: name.replace("`", "") for e, (name, _) in NAMES.items()}
+    out = {}
+    for r, name, last in (data["results"][0], "feed", ["memory"]), (data["results"][1], "cldr", []):
+        out[f"{name}-steps"] = publish_bench.steps_plot(r, STEPS, "bs4", names["bs4"])
+        out[name] = publish_bench.plot(r, STEPS + last, names)
+    return out
+
+
 def report(data):
     feed, real = data["results"]
     runs = len(feed["ns"]["bsoup"])
     out = f"Every time is in milliseconds, the median of {runs} runs. Lower is better.\n"
-    for r, name in (feed, "RSS feed"), (real, "CLDR file"):
+    folded = publish_bench.folded
+    for r, name, image in (feed, "RSS feed", "feed"), (real, "CLDR file", "cldr"):
         middle, peak = summary(r)
-        fastest = {e: {s: min(min(run[s]) for run in runs) for s in runs[0]} for e, runs in r["ns"].items()}
         # Python alone takes more than any library needs for the small file.
-        out += (f"\n### {name}: {r['bytes'] / 1e6:.1f} MB, {r['answers']['bsoup']['parse']:,} nodes\n\n{figures(r, middle, peak if r is feed else None)}"
-                f"\n<details>\n<summary>The fastest of all the attempts</summary>\n\n{figures(r, fastest)}\n</details>\n")
+        peak, also = (peak, " and one for memory") if r is feed else (None, "")
+        fastest = {e: {s: min(min(run[s]) for run in runs) for s in runs[0]} for e, runs in r["ns"].items()}
+        out += (f"\n### {name}: bsoup and Beautiful Soup\n\n{r['bytes'] / 1e6:.1f} MB and {r['answers']['bsoup']['parse']:,} nodes.\n\n"
+                f"![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-{image}-steps.svg)\n\n"
+                f"{folded('The same figures as a table', against(r, middle, peak))}\n### {name}: every library\n\n"
+                f"![A panel for each step{also}, with each library's fastest, median and slowest. The tables below have the first two.](images/benchmark-{image}.svg)\n\n"
+                f"{folded('The medians as a table', figures(r, middle, peak))}\n{folded('The fastest of all the attempts', figures(r, fastest))}")
     facts = {**data["machine"], "Runs of each library": runs}
     return out + "\n<details>\n<summary>What it ran on</summary>\n\n| | |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in facts.items()) + "\n</details>\n"
 
@@ -264,6 +289,8 @@ def main():
         new, count = re.subn(r"(<!-- xml figures:.*? -->\n).*?(<!-- /xml figures -->)", lambda m: m[1] + report(data) + m[2], page.read_text(), flags=re.S)
         assert count == 1, "docs/benchmarks.md needs one pair of marks"
         page.write_text(new)
+        for name, svg in plots(data).items():
+            (ROOT / f"docs/images/benchmark-{name}.svg").write_text(svg)
         (ROOT / "tools/bench/xml/results.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
         return
     found = commands()

@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1048 780" font-family="system-ui, sans-serif" font-size="13" role="img">
+<title>The CLDR file, 0.4 MB and 25,294 nodes: the fastest, median and slowest attempt of each library</title>
+<style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}.us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>
+<rect class="ground" width="100%" height="100%"/>
+<text class="soft" x="36" y="30">Milliseconds. A line runs from the fastest attempt to the slowest, and the dot and the figure are the median. Each gridline is ten times the last.</text>
+<text class="step" x="36" y="92">parse</text>
+<path class="rule" d="M194.0 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="194.0" y="396">0.1</text>
+<path class="rule" d="M256.5 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="256.5" y="396">1</text>
+<path class="rule" d="M319.0 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="319.0" y="396">10</text>
+<path class="rule" d="M381.5 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="381.5" y="396">100</text>
+<path class="rule" d="M444.0 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="444.0" y="396">1,000</text>
+<g class="us"><text x="36" y="131">bsoup</text><path class="line" d="M244.7 127H274.3"/><circle class="dot" cx="247.9" cy="127" r="4.5"/><text text-anchor="end" x="506" y="131">0.73</text></g>
+<g><text x="36" y="153">RapidXML</text><path class="line" d="M251.5 149H269.2"/><circle class="dot" cx="260.8" cy="149" r="4.5"/><text text-anchor="end" x="506" y="153">1.2*</text></g>
+<g><text x="36" y="175">pugixml</text><path class="line" d="M250.9 171H289.7"/><circle class="dot" cx="260.9" cy="171" r="4.5"/><text text-anchor="end" x="506" y="175">1.2*</text></g>
+<g><text x="36" y="197">roxmltree</text><path class="line" d="M281.0 193H302.1"/><circle class="dot" cx="294.1" cy="193" r="4.5"/><text text-anchor="end" x="506" y="197">4.0*</text></g>
+<g><text x="36" y="219">lxml</text><path class="line" d="M294.7 215H317.2"/><circle class="dot" cx="303.4" cy="215" r="4.5"/><text text-anchor="end" x="506" y="219">5.6*</text></g>
+<g><text x="36" y="241">The JDK's DOM</text><path class="line" d="M299.5 237H363.5"/><circle class="dot" cx="319.3" cy="237" r="4.5"/><text text-anchor="end" x="506" y="241">10.1</text></g>
+<g><text x="36" y="263">jsoup, XML parser</text><path class="line" d="M303.0 259H361.7"/><circle class="dot" cx="323.2" cy="259" r="4.5"/><text text-anchor="end" x="506" y="263">11.7*</text></g>
+<g><text x="36" y="285">etree</text><path class="line" d="M330.1 281H345.8"/><circle class="dot" cx="339.2" cy="281" r="4.5"/><text text-anchor="end" x="506" y="285">21.1*</text></g>
+<g><text x="36" y="307">ElementTree</text><path class="line" d="M325.3 303H347.7"/><circle class="dot" cx="340.0" cy="303" r="4.5"/><text text-anchor="end" x="506" y="307">21.7*</text></g>
+<g><text x="36" y="329">fast-xml-parser</text><path class="line" d="M344.1 325H364.6"/><circle class="dot" cx="353.0" cy="325" r="4.5"/><text text-anchor="end" x="506" y="329">35.0*</text></g>
+<g><text x="36" y="351">xmldom</text><path class="line" d="M368.7 347H383.8"/><circle class="dot" cx="375.9" cy="347" r="4.5"/><text text-anchor="end" x="506" y="351">81.4*</text></g>
+<g><text x="36" y="373">Beautiful Soup, xml</text><path class="line" d="M389.9 369H408.0"/><circle class="dot" cx="397.9" cy="369" r="4.5"/><text text-anchor="end" x="506" y="373">183</text></g>
+<text class="step" x="542" y="92">find_all</text>
+<path class="rule" d="M700.0 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="700.0" y="396">0.0001</text>
+<path class="rule" d="M741.7 112V380"/>
+<path class="rule" d="M783.3 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="783.3" y="396">0.01</text>
+<path class="rule" d="M825.0 112V380"/>
+<path class="rule" d="M866.7 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="866.7" y="396">1</text>
+<path class="rule" d="M908.3 112V380"/>
+<path class="rule" d="M950.0 112V380"/>
+<text class="soft" font-size="11" text-anchor="middle" x="950.0" y="396">100</text>
+<g class="us"><text x="542" y="131">bsoup</text><path class="line" d="M729.8 127H773.0"/><circle class="dot" cx="740.5" cy="127" r="4.5"/><text text-anchor="end" x="1012" y="131">0.001</text></g>
+<g><text x="542" y="153">roxmltree</text><path class="line" d="M808.6 149H831.8"/><circle class="dot" cx="818.2" cy="149" r="4.5"/><text text-anchor="end" x="1012" y="153">0.069</text></g>
+<g><text x="542" y="175">RapidXML</text><path class="line" d="M822.6 171H850.6"/><circle class="dot" cx="826.3" cy="171" r="4.5"/><text text-anchor="end" x="1012" y="175">0.11</text></g>
+<g><text x="542" y="197">pugixml</text><path class="line" d="M832.0 193H843.7"/><circle class="dot" cx="834.6" cy="193" r="4.5"/><text text-anchor="end" x="1012" y="197">0.17</text></g>
+<g><text x="542" y="219">ElementTree</text><path class="line" d="M837.1 215H855.6"/><circle class="dot" cx="847.0" cy="215" r="4.5"/><text text-anchor="end" x="1012" y="219">0.34</text></g>
+<g><text x="542" y="241">lxml</text><path class="line" d="M844.9 237H862.5"/><circle class="dot" cx="849.1" cy="237" r="4.5"/><text text-anchor="end" x="1012" y="241">0.38</text></g>
+<g><text x="542" y="263">jsoup, XML parser</text><path class="line" d="M853.2 259H877.5"/><circle class="dot" cx="859.2" cy="259" r="4.5"/><text text-anchor="end" x="1012" y="263">0.66</text></g>
+<g><text x="542" y="285">fast-xml-parser</text><path class="line" d="M860.2 281H892.8"/><circle class="dot" cx="869.0" cy="281" r="4.5"/><text text-anchor="end" x="1012" y="285">1.1</text></g>
+<g><text x="542" y="307">etree</text><path class="line" d="M849.1 303H898.1"/><circle class="dot" cx="874.3" cy="303" r="4.5"/><text text-anchor="end" x="1012" y="307">1.5</text></g>
+<g><text x="542" y="329">The JDK's DOM</text><path class="line" d="M845.7 325H914.5"/><circle class="dot" cx="875.7" cy="325" r="4.5"/><text text-anchor="end" x="1012" y="329">1.6</text></g>
+<g><text x="542" y="351">xmldom</text><path class="line" d="M875.5 347H907.2"/><circle class="dot" cx="881.3" cy="347" r="4.5"/><text text-anchor="end" x="1012" y="351">2.2</text></g>
+<g><text x="542" y="373">Beautiful Soup, xml</text><path class="line" d="M882.0 369H900.0"/><circle class="dot" cx="886.8" cy="369" r="4.5"/><text text-anchor="end" x="1012" y="373">3.0</text></g>
+<text class="step" x="36" y="466">text</text>
+<path class="rule" d="M194.0 486V754"/>
+<text class="soft" font-size="11" text-anchor="middle" x="194.0" y="770">0.01</text>
+<path class="rule" d="M256.5 486V754"/>
+<text class="soft" font-size="11" text-anchor="middle" x="256.5" y="770">0.1</text>
+<path class="rule" d="M319.0 486V754"/>
+<text class="soft" font-size="11" text-anchor="middle" x="319.0" y="770">1</text>
+<path class="rule" d="M381.5 486V754"/>
+<text class="soft" font-size="11" text-anchor="middle" x="381.5" y="770">10</text>
+<path class="rule" d="M444.0 486V754"/>
+<text class="soft" font-size="11" text-anchor="middle" x="444.0" y="770">100</text>
+<g class="us"><text x="36" y="505">bsoup</text><path class="line" d="M241.8 501H268.3"/><circle class="dot" cx="251.4" cy="501" r="4.5"/><text text-anchor="end" x="506" y="505">0.083</text></g>
+<g><text x="36" y="527">roxmltree</text><path class="line" d="M254.8 523H290.7"/><circle class="dot" cx="265.7" cy="523" r="4.5"/><text text-anchor="end" x="506" y="527">0.14*</text></g>
+<g><text x="36" y="549">RapidXML</text><path class="line" d="M260.9 545H297.7"/><circle class="dot" cx="267.5" cy="545" r="4.5"/><text text-anchor="end" x="506" y="549">0.15*</text></g>
+<g><text x="36" y="571">pugixml</text><path class="line" d="M278.8 567H307.4"/><circle class="dot" cx="285.2" cy="567" r="4.5"/><text text-anchor="end" x="506" y="571">0.29*</text></g>
+<g><text x="36" y="593">etree</text><path class="line" d="M276.6 589H330.7"/><circle class="dot" cx="290.6" cy="589" r="4.5"/><text text-anchor="end" x="506" y="593">0.35*</text></g>
+<g><text x="36" y="615">ElementTree</text><path class="line" d="M299.7 611H342.0"/><circle class="dot" cx="312.9" cy="611" r="4.5"/><text text-anchor="end" x="506" y="615">0.80*</text></g>
+<g><text x="36" y="637">fast-xml-parser</text><path class="line" d="M309.3 633H367.5"/><circle class="dot" cx="318.1" cy="633" r="4.5"/><text text-anchor="end" x="506" y="637">0.97*</text></g>
+<g><text x="36" y="659">jsoup, XML parser</text><path class="line" d="M320.1 655H385.7"/><circle class="dot" cx="333.0" cy="655" r="4.5"/><text text-anchor="end" x="506" y="659">1.7*</text></g>
+<g><text x="36" y="681">The JDK's DOM</text><path class="line" d="M311.6 677H372.7"/><circle class="dot" cx="340.2" cy="677" r="4.5"/><text text-anchor="end" x="506" y="681">2.2*</text></g>
+<g><text x="36" y="703">xmldom</text><path class="line" d="M344.8 699H383.5"/><circle class="dot" cx="351.8" cy="699" r="4.5"/><text text-anchor="end" x="506" y="703">3.3*</text></g>
+<g><text x="36" y="725">lxml</text><path class="line" d="M358.9 721H385.6"/><circle class="dot" cx="366.2" cy="721" r="4.5"/><text text-anchor="end" x="506" y="725">5.7*</text></g>
+<g><text x="36" y="747">Beautiful Soup, xml</text><path class="line" d="M354.6 743H380.3"/><circle class="dot" cx="369.7" cy="743" r="4.5"/><text text-anchor="end" x="506" y="747">6.5</text></g>
+<text class="step" x="542" y="466">print</text>
+<path class="rule" d="M700.0 486V732"/>
+<text class="soft" font-size="11" text-anchor="middle" x="700.0" y="748">0.1</text>
+<path class="rule" d="M762.5 486V732"/>
+<text class="soft" font-size="11" text-anchor="middle" x="762.5" y="748">1</text>
+<path class="rule" d="M825.0 486V732"/>
+<text class="soft" font-size="11" text-anchor="middle" x="825.0" y="748">10</text>
+<path class="rule" d="M887.5 486V732"/>
+<text class="soft" font-size="11" text-anchor="middle" x="887.5" y="748">100</text>
+<path class="rule" d="M950.0 486V732"/>
+<text class="soft" font-size="11" text-anchor="middle" x="950.0" y="748">1,000</text>
+<g class="us"><text x="542" y="505">bsoup</text><path class="line" d="M739.4 501H772.9"/><circle class="dot" cx="743.3" cy="501" r="4.5"/><text text-anchor="end" x="1012" y="505">0.49</text></g>
+<g><text x="542" y="527">pugixml</text><path class="line" d="M753.9 523H802.9"/><circle class="dot" cx="765.4" cy="523" r="4.5"/><text text-anchor="end" x="1012" y="527">1.1*</text></g>
+<g><text x="542" y="549">RapidXML</text><path class="line" d="M757.6 545H785.4"/><circle class="dot" cx="773.4" cy="545" r="4.5"/><text text-anchor="end" x="1012" y="549">1.5*</text></g>
+<g><text x="542" y="571">etree</text><path class="line" d="M771.6 567H805.9"/><circle class="dot" cx="785.4" cy="567" r="4.5"/><text text-anchor="end" x="1012" y="571">2.3*</text></g>
+<g><text x="542" y="593">lxml</text><path class="line" d="M780.5 589H810.9"/><circle class="dot" cx="787.1" cy="589" r="4.5"/><text text-anchor="end" x="1012" y="593">2.5*</text></g>
+<g><text x="542" y="615">jsoup, XML parser</text><path class="line" d="M789.8 611H871.4"/><circle class="dot" cx="811.2" cy="611" r="4.5"/><text text-anchor="end" x="1012" y="615">6.0*</text></g>
+<g><text x="542" y="637">xmldom</text><path class="line" d="M823.3 633H851.0"/><circle class="dot" cx="831.7" cy="633" r="4.5"/><text text-anchor="end" x="1012" y="637">12.8*</text></g>
+<g><text x="542" y="659">fast-xml-parser</text><path class="line" d="M840.8 655H863.0"/><circle class="dot" cx="848.0" cy="655" r="4.5"/><text text-anchor="end" x="1012" y="659">23.4*</text></g>
+<g><text x="542" y="681">The JDK's DOM</text><path class="line" d="M818.7 677H879.1"/><circle class="dot" cx="850.9" cy="677" r="4.5"/><text text-anchor="end" x="1012" y="681">26.0*</text></g>
+<g><text x="542" y="703">ElementTree</text><path class="line" d="M832.5 699H858.7"/><circle class="dot" cx="851.8" cy="699" r="4.5"/><text text-anchor="end" x="1012" y="703">26.8*</text></g>
+<g><text x="542" y="725">Beautiful Soup, xml</text><path class="line" d="M883.7 721H903.9"/><circle class="dot" cx="899.1" cy="721" r="4.5"/><text text-anchor="end" x="1012" y="725">153</text></g>
+</svg>

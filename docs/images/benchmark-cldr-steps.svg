@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 270" font-family="system-ui, sans-serif" font-size="14" role="img">
+<title>The CLDR file, 0.4 MB and 25,294 nodes: how long bsoup and Beautiful Soup take for each step</title>
+<style>.ground{fill:#fff}text{fill:#24272d}.soft{fill:#5d6470}.rule{stroke:#e3e5e9}.line{stroke:#8a919d;stroke-width:3;stroke-linecap:round}.dot{fill:#5d6470}.us .line{stroke:#d3203a}.us .dot{fill:#d3203a}.us text,.step{font-weight:700}.step{font-size:16px}@media(prefers-color-scheme:dark){.ground{fill:#0e0f11}text{fill:#eceef1}.soft{fill:#a3a9b3}.rule{stroke:#2b2e34}.line{stroke:#7d8490}.dot{fill:#c3c8d0}.us .line{stroke:#f23b53}.us .dot{fill:#f23b53}}</style>
+<rect class="ground" width="100%" height="100%"/>
+<text class="soft" x="20" y="30">Milliseconds, the median. Further left is faster. Each gridline is ten times the last.</text>
+<g class="us"><circle class="dot" cx="26" cy="55" r="6"/><text x="40" y="60">bsoup</text></g>
+<circle class="dot" cx="116" cy="55" r="6"/><text x="130" y="60">Beautiful Soup, xml</text>
+<path class="rule" d="M180.0 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="180.0" y="254">0.0001</text>
+<path class="rule" d="M268.6 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="268.6" y="254">0.001</text>
+<path class="rule" d="M357.1 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="357.1" y="254">0.01</text>
+<path class="rule" d="M445.7 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="445.7" y="254">0.1</text>
+<path class="rule" d="M534.3 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="534.3" y="254">1</text>
+<path class="rule" d="M622.9 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="622.9" y="254">10</text>
+<path class="rule" d="M711.4 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="711.4" y="254">100</text>
+<path class="rule" d="M800.0 92V236"/><text class="soft" font-size="12" text-anchor="middle" x="800.0" y="254">1,000</text>
+<text x="20" y="115">parse</text><path class="line" d="M522.1 110H734.6"/><circle class="dot" cx="734.6" cy="110" r="6"/><text x="746.6" y="115">183</text><g class="us"><circle class="dot" cx="522.1" cy="110" r="6"/><text text-anchor="end" x="510.1" y="115">0.73</text></g><text text-anchor="end" x="980" y="115">251x faster</text>
+<text x="20" y="149">find_all</text><path class="line" d="M266.0 144H577.1"/><circle class="dot" cx="577.1" cy="144" r="6"/><text x="589.1" y="149">3.0</text><g class="us"><circle class="dot" cx="266.0" cy="144" r="6"/><text text-anchor="end" x="254.0" y="149">0.001</text></g><text text-anchor="end" x="980" y="149">3,252x faster</text>
+<text x="20" y="183">text</text><path class="line" d="M438.5 178H606.1"/><circle class="dot" cx="606.1" cy="178" r="6"/><text x="618.1" y="183">6.5</text><g class="us"><circle class="dot" cx="438.5" cy="178" r="6"/><text text-anchor="end" x="426.5" y="183">0.083</text></g><text text-anchor="end" x="980" y="183">78x faster</text>
+<text x="20" y="217">print</text><path class="line" d="M507.1 212H727.8"/><circle class="dot" cx="727.8" cy="212" r="6"/><text x="739.8" y="217">153</text><g class="us"><circle class="dot" cx="507.1" cy="212" r="6"/><text text-anchor="end" x="495.1" y="217">0.49</text></g><text text-anchor="end" x="980" y="217">310x faster</text>
+</svg>

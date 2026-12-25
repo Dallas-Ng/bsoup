@@ -8,7 +8,7 @@ You need Blood 0.0.21. In a terminal, or by asking your [coding agent](agents.md
 
 ```sh title="Terminal"
 blood new app && cd app
-blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup
+blood pkg add github:dallas-ng/bsoup@v0.3.0 --path pkg/bsoup
 ```
 
 ```text title="Agent"

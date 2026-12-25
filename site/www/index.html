@@ -409,7 +409,7 @@ blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup</code></pre></div>
   <div class="wrap row">
 <!-- figures: written by tools/publish_bench.py -->
     <div class="about stay">
-      <h2>135 times faster than Beautiful Soup in Python</h2>
+      <h2>154 times faster than Beautiful Soup in Python</h2>
       <p>Every library gets the same 2.1 MB page, Wikipedia’s article on World War II. Shorter bars are better.</p>
       <p>bsoup and Beautiful Soup give exactly the same output. Most of the others build the tree a browser would, which is more work.</p>
       <p>Each bar is the median of 10 runs.</p>
@@ -424,58 +424,58 @@ blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup</code></pre></div>
       </div>
       <div role="tabpanel" id="p-parse" aria-labelledby="t-parse">
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0074"><b>1.4 ms</b></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0328"><b>6 ms</b></span><span class="than">4.4x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0448"><b>8.2 ms</b></span><span class="than">6.0x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0817"><b>15 ms</b></span><span class="than">11x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0869"><b>16 ms</b></span><span class="than">12x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0958"><b>17.6 ms</b></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1160"><b>21.4 ms</b></span><span class="than">16x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.3013"><b>55.5 ms</b></span><span class="than">41x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.7295"><b>134 ms</b></span><span class="than">98x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>184 ms</b></span><span class="than">135x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0065"><b>1.2 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0333"><b>6.1 ms</b></span><span class="than">5.1x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0446"><b>8.2 ms</b></span><span class="than">6.8x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0837"><b>15.4 ms</b></span><span class="than">13x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0957"><b>17.6 ms</b></span><span class="than">15x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1012"><b>18.6 ms</b></span><span class="than">16x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1162"><b>21.4 ms</b></span><span class="than">18x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.3009"><b>55.5 ms</b></span><span class="than">46x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.7410"><b>137 ms</b></span><span class="than">114x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>184 ms</b></span><span class="than">154x slower</span></li>
         </ol>
       </div>
       <div role="tabpanel" id="p-select" aria-labelledby="t-select" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0009"><b>0.020 ms</b></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0103"><b>0.23 ms</b></span><span class="than">12x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0195"><b>0.44 ms</b></span><span class="than">22x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0252"><b>0.57 ms</b></span><span class="than">29x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0408"><b>0.93 ms</b></span><span class="than">46x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0771"><b>1.8 ms</b></span><span class="than">88x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0821"><b>1.9 ms</b></span><span class="than">93x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1112"><b>2.5 ms</b></span><span class="than">126x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9916"><b>22.6 ms</b></span><span class="than">1,128x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>22.7 ms</b></span><span class="than">1,137x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0008"><b>0.018 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0102"><b>0.24 ms</b></span><span class="than">13x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0195"><b>0.45 ms</b></span><span class="than">25x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0250"><b>0.58 ms</b></span><span class="than">32x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0399"><b>0.92 ms</b></span><span class="than">51x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0763"><b>1.8 ms</b></span><span class="than">98x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0821"><b>1.9 ms</b></span><span class="than">106x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1311"><b>3 ms</b></span><span class="than">169x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9950"><b>22.9 ms</b></span><span class="than">1,279x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>23 ms</b></span><span class="than">1,285x slower</span></li>
         </ol>
       </div>
       <div role="tabpanel" id="p-print" aria-labelledby="t-print" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0092"><b>0.87 ms</b></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0240"><b>2.3 ms</b></span><span class="than">2.6x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0389"><b>3.7 ms</b></span><span class="than">4.2x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0528"><b>5 ms</b></span><span class="than">5.8x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0807"><b>7.7 ms</b></span><span class="than">8.8x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0981"><b>9.3 ms</b></span><span class="than">11x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1175"><b>11.2 ms</b></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1198"><b>11.4 ms</b></span><span class="than">13x slower</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9926"><b>94.3 ms</b></span><span class="than">108x slower</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>95 ms</b></span><span class="than">109x slower</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0058"><b>0.55 ms</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0239"><b>2.3 ms</b></span><span class="than">4.1x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.0387"><b>3.7 ms</b></span><span class="than">6.7x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.0530"><b>5 ms</b></span><span class="than">9.1x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.0806"><b>7.7 ms</b></span><span class="than">14x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:0.0985"><b>9.4 ms</b></span><span class="than">17x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.1207"><b>11.5 ms</b></span><span class="than">21x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.1431"><b>13.6 ms</b></span><span class="than">25x slower</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.9920"><b>94.5 ms</b></span><span class="than">170x slower</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:1.0000"><b>95.3 ms</b></span><span class="than">172x slower</span></li>
         </ol>
       </div>
       <div role="tabpanel" id="p-memory" aria-labelledby="t-memory" hidden>
         <ol class="chart">
-          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0464"><b>9.2 MB</b></span><span class="than"></span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0913"><b>18.1 MB</b></span><span class="than">2.0x more</span></li>
+          <li class="lib us"><span class="who">bsoup <i><a href="https://github.com/anomalyco/blood">Blood</a></i></span><span class="bar-of" style="--of:0.0469"><b>9.3 MB</b></span><span class="than"></span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rust-scraper/scraper">scraper</a> <i>Rust</i></span><span class="bar-of" style="--of:0.0912"><b>18.1 MB</b></span><span class="than">1.9x more</span></li>
           <li class="lib"><span class="who"><a href="https://github.com/PuerkitoBio/goquery">goquery</a> <i>Go</i></span><span class="bar-of" style="--of:0.1272"><b>25.2 MB</b></span><span class="than">2.7x more</span></li>
-          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2545"><b>50.4 MB</b></span><span class="than">5.5x more</span></li>
-          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2559"><b>50.7 MB</b></span><span class="than">5.5x more</span></li>
-          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:0.3347"><b>66.3 MB</b></span><span class="than">7.2x more</span></li>
-          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.3472"><b>68.7 MB</b></span><span class="than">7.5x more</span></li>
-          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.4345"><b>86 MB</b></span><span class="than">9.4x more</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.5648"><b>112 MB</b></span><span class="than">12x more</span></li>
-          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:1.0000"><b>198 MB</b></span><span class="than">22x more</span></li>
+          <li class="lib"><span class="who"><a href="https://github.com/rushter/selectolax">selectolax</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2514"><b>49.8 MB</b></span><span class="than">5.4x more</span></li>
+          <li class="lib"><span class="who"><a href="https://lxml.de/">lxml</a> <i>C, for Python</i></span><span class="bar-of" style="--of:0.2546"><b>50.4 MB</b></span><span class="than">5.4x more</span></li>
+          <li class="lib them"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> <i>Python</i></span><span class="bar-of" style="--of:0.3313"><b>65.6 MB</b></span><span class="than">7.1x more</span></li>
+          <li class="lib"><span class="who"><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a> + lxml <i>Python and C</i></span><span class="bar-of" style="--of:0.3442"><b>68.1 MB</b></span><span class="than">7.3x more</span></li>
+          <li class="lib"><span class="who"><a href="https://jsoup.org/">jsoup</a> <i>Java</i></span><span class="bar-of" style="--of:0.4375"><b>86.6 MB</b></span><span class="than">9.3x more</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + htmlparser2 <i>JavaScript</i></span><span class="bar-of" style="--of:0.5649"><b>112 MB</b></span><span class="than">12x more</span></li>
+          <li class="lib"><span class="who"><a href="https://cheerio.js.org/">cheerio</a> + parse5 <i>JavaScript</i></span><span class="bar-of" style="--of:1.0000"><b>198 MB</b></span><span class="than">21x more</span></li>
         </ol>
       </div>
     </div>

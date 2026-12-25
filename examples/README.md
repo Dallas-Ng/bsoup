@@ -45,4 +45,5 @@ blood run examples.links.main
 | [table](table.blood) | Reading a table into rows |
 | [search](search.blood) | Filters, regular expressions, and going sideways or up |
 | [clean](clean.blood) | Removing, rewriting and adding tags |
+| [feed](feed.blood) | Reading an RSS feed, which is XML |
 | [bytes](bytes.blood) | Pages that aren't in UTF-8 |

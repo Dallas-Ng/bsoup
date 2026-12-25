@@ -40,13 +40,19 @@ pub struct DecodedText {
     pub replaced: bool
 }
 
-/// Parses bytes: `BeautifulSoup(data, "html.parser")`.
+/// The options for bytes that are XML, such as a feed that you downloaded.
+pub fn ByteOptions.xml() -> ByteOptions { ByteOptions { parse: ParseOptions { format: .Xml } } }
+
+/// Parses bytes: `BeautifulSoup(data, "html.parser")`, or `BeautifulSoup(data, "xml")` with
+/// `ByteOptions.xml()`.
 pub fn Soup.from_bytes(data: [u8], move options: ByteOptions) -> Soup fails { ParseError, UnsupportedEncoding } {
     let ByteOptions { from_encoding, exclude, smart_quotes_to, parse } = move options
-    let d = decode_bytes(data, from_encoding, exclude, smart_quotes_to)?
+    let xml = !(parse.format is .Html)
+    let d = decode_bytes(data, from_encoding, exclude, smart_quotes_to, xml)?
     let s = Soup.parse_with(d.text, move parse)?
     s.encoding = .Some(d.encoding.clone())
-    s.declared = d.declared.clone()
+    // Beautiful Soup doesn't tell what XML declared.
+    if !xml { s.declared = d.declared.clone() }
     if d.replaced { s.replaced = true }
     s
 }
@@ -55,18 +61,18 @@ pub fn Soup.from_bytes(data: [u8], move options: ByteOptions) -> Soup fails { Pa
 /// order mark, the encoding the document declares, UTF-8 and then Windows-1252, and takes the
 /// first that reads every byte. When none does, it takes the first and replaces what it can't read.
 pub fn decode_markup(data: [u8], from_encoding: Option<str>, exclude: Vec<str>) -> DecodedText fails { UnsupportedEncoding } {
-    decode_bytes(data, from_encoding, exclude, .None)?
+    decode_bytes(data, from_encoding, exclude, .None, false)?
 }
 
-/// The same with every option but `parse`: `UnicodeDammit` with `smart_quotes_to`.
+/// The same with every option but those in `parse`, of which only `format` counts: `UnicodeDammit` with `smart_quotes_to`.
 pub fn decode_markup_with(data: [u8], move options: ByteOptions) -> DecodedText fails { UnsupportedEncoding } {
-    decode_bytes(data, options.from_encoding, options.exclude, options.smart_quotes_to)?
+    decode_bytes(data, options.from_encoding, options.exclude, options.smart_quotes_to, !(options.parse.format is .Html))?
 }
 
-priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, smart: Option<SmartQuotes>) -> DecodedText fails { UnsupportedEncoding } {
+priv fn decode_bytes(data: [u8], from_encoding: Option<str>, exclude: Vec<str>, smart: Option<SmartQuotes>, xml: bool) -> DecodedText fails { UnsupportedEncoding } {
     let (skip, sniffed) = byte_order_mark(data)
     let body = data[skip..data.len()]
-    let declared = declared_encoding(body)
+    let declared = declared_encoding(body, xml)
     // An empty name is no guess.
     let guesses = [lower(from_encoding ?? ""), sniffed ?? "", lower(declared ?? ""), "utf-8", "windows-1252"]
     let reached = false
@@ -160,10 +166,10 @@ priv fn word_at(d: [u8], at: u64, end: u64, word: str) -> bool {
 }
 
 /// The encoding named by an XML declaration in the first 1024 bytes, or by a `<meta>` near the
-/// start, in lower case.
-priv fn declared_encoding(d: [u8]) -> Option<str> {
+/// start, in lower case. In XML a `<meta>` says nothing.
+priv fn declared_encoding(d: [u8], xml: bool) -> Option<str> {
     let found = xml_encoding(d, std.num.min(d.len(), 1024))
-    if found is .None { found = meta_encoding(d, std.num.min(d.len(), std.num.max(d.len() / 20, 2048))) }
+    if found is .None && !xml { found = meta_encoding(d, std.num.min(d.len(), std.num.max(d.len() / 20, 2048))) }
     let .Some(span) = found else { return .None }
     let (from, to) = span
     if from == to { return .None }

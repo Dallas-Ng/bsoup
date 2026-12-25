@@ -27,8 +27,25 @@ pub fn Soup.new_tag(mut s: Soup, name: str, attrs: Vec<(str, str)>) -> Node {
 /// `new_tag` with a namespace prefix, which prints as `prefix:name`.
 pub fn Soup.new_tag_with_prefix(mut s: Soup, prefix: str, name: str, attrs: Vec<(str, str)>) -> Node {
     let n = s.new_tag(name, attrs)
-    s.cells[n.at].rest = PREFIXED + tag_name_id(mut s, prefix)
+    let id = tag_name_id(mut s, prefix)
+    s.cells[n.at].rest = add_space(mut s, Space { prefix: id })
     n
+}
+
+/// `new_tag` in a namespace of XML: `("http://www.w3.org/2005/Atom", "atom:link", [])`. The name may have no prefix.
+/// The document has to declare the namespace as well, with an `xmlns` attribute.
+pub fn Soup.new_tag_in_namespace(mut s: Soup, uri: str, name: str, attrs: Vec<(str, str)>) -> Node {
+    let colon = find_byte(name, 0, ':') ?? NOWHERE
+    let n = if colon == NOWHERE { s.new_tag_with_prefix("", name, attrs) } else { s.new_tag_with_prefix(name[0..colon], name[(colon + 1)..name.len()], attrs) }
+    let last = s.spaces.len() - 1
+    s.spaces[last].uri = uri_id(mut s, uri)
+    n
+}
+
+/// The `Cell.rest` for a tag with this prefix and namespace.
+priv fn add_space(mut s: Soup, space: Space) -> u32 {
+    s.spaces.push(space)
+    PREFIXED + s.spaces.len().to_u32() - 1
 }
 
 /// A new piece of text, outside the tree until something inserts it.
@@ -410,6 +427,10 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
     // What the numbers of `other`'s names are here, or `NIL` until one comes up.
     let tags = Vec.filled(other.tag_names.texts.len(), NIL)
     let names = Vec.filled(other.attr_names.texts.len(), NIL)
+    // The same for namespaces. A document can have as many as tags, and few of them may be in this tree.
+    let known = Copied {}
+    // The last `Cell.rest` in `other` and here. Tags side by side nearly always share one.
+    let (last_rest, rest) = (0u32, 0u32)
     let top = plant(mut s, cells)
     let at = top.at
     for c in cells {
@@ -418,7 +439,21 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
             // Its place in the markup means nothing here.
             s.cells[at].rest = 0
             print_anew(mut s, at, NAMED | PLAIN)
-            if prefix_of(c) != NO_NAME { s.cells[at].rest = PREFIXED + adopt_tag_name(mut s, mut tags, other, prefix_of(c)) }
+            if c.rest >= PREFIXED {
+                if c.rest != last_rest {
+                    last_rest = c.rest
+                    rest = known.spaces.get_cloned(c.rest) ?? 0
+                    if rest == 0 {
+                        let from = space_of(other, c)
+                        let prefix = adopt_tag_name(mut s, mut tags, other, from.prefix)
+                        let uri = adopt_uri(mut s, mut known, other, from.uri)
+                        let scope = adopt_scope(mut s, mut tags, mut known, other, from.scope)
+                        rest = add_space(mut s, Space { prefix, uri, scope })
+                        known.spaces.insert(c.rest, rest)
+                    }
+                }
+                s.cells[at].rest = rest
+            }
             let from = s.attrs.len().to_u32()
             let held = attrs_of(other, c)
             for i in held.at..(held.at + held.len) {
@@ -426,7 +461,7 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
                 let k = a.name.to_u64()
                 if names[k] == NIL { names[k] = attr_name_id(mut s, other.attr_names.texts[k]) }
                 let text = if a.form == ODD_LIST { keep_odd(mut s, items_of(other, a)) } else { keep(mut s, text_at(other, a.text)) }
-                s.attrs.push(AttrCell { name: names[k], form: a.form, text })
+                s.attrs.push(AttrCell { name: names[k], uri: attr_uri(adopt_uri(mut s, mut known, other, a.uri.to_u32())), form: a.form, text })
             }
             hold_attrs(mut s, at, Span { at: from, len: held.len })
         } else if !c.kind.is_tag() {
@@ -435,6 +470,11 @@ pub fn Soup.adopt(mut s: Soup, other: Soup, n: Node) -> Node {
             s.cells[at].rest = held.len
         }
         at += 1
+    }
+    // The copy of a whole document knows the prefixes that the document did.
+    if empty && document {
+        for k in 0..other.declared_scopes { let _ = adopt_scope(mut s, mut tags, mut known, other, k.to_u32()) }
+        s.declared_scopes = s.scopes.len()
     }
     if empty && document { return Node { at: move_document_copy_last(mut s, top.at) } }
     top
@@ -472,6 +512,48 @@ priv fn adopt_tag_name(mut s: Soup, mut ids: Vec<u32>, other: Soup, id: u32) -> 
     let k = id.to_u64()
     if ids[k] == NIL { ids[k] = tag_name_id(mut s, other.tag_names.texts[k]) }
     ids[k]
+}
+
+/// What `adopt` has copied to do with namespaces: from what it is in the other document to what it is here.
+priv struct Copied {
+    // By `Cell.rest`.
+    spaces: std.BTreeMap<u32, u32> = std.BTreeMap.new()
+    // By the place in `Soup.scopes`, and in `Soup.uris`.
+    scopes: std.BTreeMap<u32, u32> = std.BTreeMap.new()
+    uris: std.BTreeMap<u32, u32> = std.BTreeMap.new()
+}
+
+/// The place in `s.uris` for the namespace at `uri` in `other`.
+priv fn adopt_uri(mut s: Soup, mut known: Copied, other: Soup, uri: u32) -> u32 {
+    if uri == NO_URI { return uri }
+    if known.uris.get_cloned(uri) is .Some(id) { return id }
+    let id = uri_id(mut s, other.uris.texts[uri.to_u64()])
+    known.uris.insert(uri, id)
+    id
+}
+
+/// The place in `s.scopes` for a copy of the one at `scope` in `other`, and of those it is inside.
+priv fn adopt_scope(mut s: Soup, mut tags: Vec<u32>, mut known: Copied, other: Soup, scope: u32) -> u32 {
+    let todo: Vec<u32> = []
+    let i = scope
+    let outer = NIL
+    while i != NIL && outer == NIL {
+        outer = known.scopes.get_cloned(i) ?? NIL
+        if outer == NIL {
+            todo.push(i)
+            i = other.scopes[i.to_u64()].outer
+        }
+    }
+    while !todo.is_empty() {
+        let k = todo.pop() ?? 0
+        let from = other.scopes[k.to_u64()]
+        let prefix = adopt_tag_name(mut s, mut tags, other, from.prefix)
+        let uri = adopt_uri(mut s, mut known, other, from.uri)
+        s.scopes.push(Scope { prefix, uri, outer })
+        outer = s.scopes.len().to_u32() - 1
+        known.scopes.insert(k, outer)
+    }
+    outer
 }
 
 /// Copies the nodes of the tree at `top`, linked as they will be when the first one is at `base`.

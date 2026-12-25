@@ -1647,3 +1647,21 @@ test "block text of a hostile page takes no longer than its size" {
     let low = Soup.parse("<pre></pre>${"<i>".repeat(n)}${"<b>a</b>".repeat(n)}")?
     for b in low.find_all_tags(low.root(), "b") { assert low.block_text(b) == "a" }
 }
+
+test "find_tag finds what a filter does" {
+    let markup = "<o:p>1</o:p><p>2<b>3</b></p><a:>4</a:><b>5</b><div><o:p><p>6</p></o:p></div>"
+    let html = Soup.parse(markup)?
+    let edited = Soup.parse(markup)?
+    let .Some(b) = edited.find_tag(edited.root(), "b") else { assert false; return }
+    edited.extract(b)
+    let xml = Soup.parse_xml("<r xmlns:o='u'>${markup.replace("a:", "o:a:b")}</r>")?
+    for s in [html, edited, xml] {
+        let tops = s.find_all(s.root(), Filter.any())
+        tops.push(s.root())
+        for top in tops {
+            for name in ["p", "b", "o:p", "a:", "o:a:b", "a:b", "x:p", ":p", ":", "", "div", "r", "nosuch"] {
+                assert (s.find_tag(top, name) ?? top) == (s.find(top, Filter.tag(name)) ?? top)
+            }
+        }
+    }
+}

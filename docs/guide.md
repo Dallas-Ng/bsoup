@@ -96,7 +96,7 @@ These are the rules of Python's `html.parser`. [Parsing](parsing.md#broken-marku
 
 | Page | What it covers |
 | --- | --- |
-| [Parsing](parsing.md) | Text and bytes, encodings, parsing part of a page |
+| [Parsing](parsing.md) | Text and bytes, encodings, XML, parsing part of a page |
 | [Moving around](navigating.md) | Parents and siblings, attributes, text |
 | [CSS selectors](css-selectors.md) | `query`, `select`, the syntax, compiled selectors |
 | [Filters](filters.md) | `find`, `find_all`, `Filter`, `Rule` and functions |

@@ -82,6 +82,8 @@ jobs:
             run: uv run tools/conformance.py --suite tree css --jobs 4 $CASES
           - name: compare (find, edit, bytes)
             run: uv run tools/conformance.py --suite find edit bytes --jobs 4 $CASES
+          - name: compare (xml)
+            run: uv run tools/conformance.py --suite xml --jobs 4 $CASES
           # Beautiful Soup's, Soup Sieve's and Python's own tests.
           - name: upstream (bs4)
             run: uv run tools/upstream.py --suite bs4 --jobs 4

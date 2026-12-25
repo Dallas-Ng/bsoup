@@ -6,6 +6,7 @@ namespace bsoup
 /// `rowspan` is repeated in every place it covers. Rows may differ in length. A table inside a cell is part of
 /// that cell's text. For another tag, such as a `<tbody>`, this gives the rows inside it that aren't in a table of
 /// their own, so for the whole document it gives none. Templates are left out, unless `n` is one.
+/// In XML, only tables of XHTML count.
 ///
 /// A small page could ask for more cells than fit in memory, so what spans add is limited: to 2 million cells
 /// and 32 MB of text, plus four times what the table has itself. After that, spans count as 1.
@@ -70,7 +71,7 @@ priv fn read_cells(mut t: Table, s: Soup, top: u32) {
     let at = s.cells[top].first
     while at != NIL {
         let c = s.cells[at]
-        let into = if s.tags[c.name.to_u64()].is_template { NIL } else { c.first }
+        let into = if c.kind.is_tag() && is_unseen(s, at) { NIL } else { c.first }
         let now = open[open.len() - 1]
         if !c.kind.is_tag() {
             if now.cell != NOWHERE && collects(s.cells[now.at].texts, c.kind) {

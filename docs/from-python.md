@@ -61,8 +61,12 @@ program.
 | --- | --- |
 | `BeautifulSoup(text, "html.parser")` | `Soup.parse(text)?` |
 | `BeautifulSoup(data, "html.parser")` for bytes | `Soup.from_bytes(data, ByteOptions {})?` |
+| `BeautifulSoup(text, "xml")` | `Soup.parse_xml(text)?` |
+| The same, for XML that isn't well-formed | `Soup.parse_with(text, ParseOptions { format: .RepairedXml })?` |
+| `BeautifulSoup(data, "xml")` for bytes | `Soup.from_bytes(data, ByteOptions.xml())?` |
 | `BeautifulSoup(text, "html.parser", parse_only=...)` | `Soup.parse_with(text, ParseOptions { only: .Some(filter) })?` |
 | `soup.original_encoding` | `s.original_encoding()` |
+| `soup.is_xml` | `s.is_xml()` |
 | `UnicodeDammit(data)` | `decode_markup(data, .None, [])?` |
 | `UnicodeDammit(data, smart_quotes_to="html")` | `decode_markup_with(data, ByteOptions { smart_quotes_to: .Some(.Html) })?` |
 | `UnicodeDammit.detwingle(data)` | `detwingle(data)` |
@@ -72,6 +76,7 @@ program.
 | Beautiful Soup | bsoup |
 | --- | --- |
 | `tag.name` | `s.name(n)` |
+| `tag.prefix`, `tag.namespace` | `s.prefix(n)`, `s.namespace(n)`, which are empty when there is none |
 | `tag.get("href")` | `s.attr(n, "href")` |
 | `tag["class"]` | `s.attr_list(n, "class")` |
 | `tag.attrs` | `s.attrs(n)` |
@@ -150,6 +155,7 @@ Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 | `tag.name = "p"` | `s.set_name(n, "p")` |
 | `tag.string = "x"` | `s.set_string(n, "x")?` |
 | `soup.new_tag("a", href="/x")` | `s.new_tag("a", [("href", "/x")])` |
+| `soup.new_tag("thumb", namespace="urn:m", nsprefix="m")` | `s.new_tag_in_namespace("urn:m", "m:thumb", [])` |
 | `Comment("x")` | `s.new_string_of(.Comment, "x")` |
 | `tag.append(child)`, `tag.append("text")` | `s.append(n, child)?`, `s.append_text(n, "text")?` |
 | `tag.insert_before(a, b)` | `s.insert_before(n, [a, b])?` |
@@ -168,18 +174,20 @@ Soup Sieve. Each takes the `Soup` and a node: `sel.closest(s, n)`.
 
 ## Differences
 
-The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5. [How bsoup is
+The reference is Beautiful Soup 4.15.0 with Soup Sieve 4.1.6 on Python 3.12.5, and lxml 6.2.1 for XML. [How bsoup is
 tested](testing.md) says how the two are compared.
 
 ### Left out
 
-- lxml, html5lib and XML. There is one parser, the equivalent of `html.parser`.
+- html5lib, and lxml for HTML. There is one parser for HTML, the equivalent of `html.parser`.
+- lxml's `huge_tree`: there is no limit but the 1 GB.
 - UTF-7, and the encodings of IBM mainframes, such as `cp037`, which fail with `UnsupportedEncoding`.
 - Soup Sieve's `ignore`, `max_selectors` and `NOSTRICT` options, and its limit on how many selectors a list
   may have.
 - `UnicodeDammit`'s `user_encodings`, and `EntitySubstitution`'s `substitute_xml_containing_entities`.
 - The parser options `multi_valued_attributes`, `string_containers`, `element_classes` and
-  `store_line_numbers`. Lists such as `class` are always split, and parsed tags always know their line.
+  `store_line_numbers`. In HTML, lists such as `class` are always split, and parsed tags
+  always know their line.
 - Functions as formatters, in a `Filter` or for repeated attributes, and a formatter's `attributes`. A
   search can use a function, with `find_where`.
 - `encode` with another `errors` than `xmlcharrefreplace`.
@@ -195,7 +203,30 @@ tested](testing.md) says how the two are compared.
 
 - Newer releases of Python read unclosed scripts and comments differently from 3.12.5. bsoup does as
   3.12.5 does.
-- Regular expressions use the syntax of Blood's `regex` package.
+- XML that isn't well-formed fails with `ParseError`, unless you [ask for
+  repairs](parsing.md#xml-that-isnt-well-formed) as Beautiful Soup always does.
+- So does using an entity that a DOCTYPE declares, and a repair leaves it out. lxml 6 gives an empty document if there
+  is even a declaration of one, and earlier versions leave out what it stands for.
+- bsoup reads past what `<!ELEMENT>`, `<!ENTITY>` and `<!NOTATION>` say, so a mistake inside one isn't an error.
+- When one namespace has several prefixes, the last one takes the place of the others as in Beautiful Soup, but
+  not if it is longer than 64 bytes.
+- A DOCTYPE in XML can declare 4 namespaces for a tag, and the rest don't count.
+- After its first repair, lxml loses every `&amp;`, `&lt;` and the like. Blank lines before the declaration are
+  enough. bsoup keeps them.
+- A repair by lxml also loses text before a `]]>`, everything after a comment that ends in `--->`, and nearly always
+  everything after a mistake between the brackets of a DOCTYPE. bsoup keeps these.
+- When the start tag that a repair broke off declares a namespace, Beautiful Soup may go on using its prefix. In bsoup the
+  declaration ends with the tag.
+- Beautiful Soup hands lxml 512 characters at a time, and what is made of a broken tag can depend on where they end. In
+  bsoup it doesn't.
+- With `ParseOptions.only` in a repair, the end of a tag that was left out can close a broken tag of the same name in
+  Beautiful Soup. In bsoup it doesn't.
+- When three attributes of a tag get the same name because their prefixes go, bsoup may keep the value of another one.
+- A number for half a surrogate pair becomes U+FFFD in a repair. Beautiful Soup rejects the markup.
+- XML in bytes that aren't valid in its encoding is read with the next guess, as HTML is. Beautiful Soup
+  replaces them.
+- Regular expressions use the syntax of Blood's `regex` package. There, `$` matches only at the very end, and not
+  before a last line break as well.
 - In a selector, `\*` is a tag named `*`, as CSS says. Soup Sieve reads it as any tag.
 - Writing HZ always turns `~` into `~~`. Python sometimes leaves one out, and then can't read the result.
 - The document's `next_element` is its first child. In Python it is `None`.

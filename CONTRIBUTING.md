@@ -12,7 +12,7 @@ each kind of change. They are the same for people and for agents.
 | `changelog/` | [What changed](#changelog): a file for each version, and one for what comes next |
 | `examples/` | Short programs with tests, and a scraper to copy |
 | `site/` | The landing page and the look of the documentation. [Its README](site/README.md) has how to run it |
-| `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that two of the scripts run |
+| `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that some of the scripts run |
 
 | Script in `tools/` | What it does |
 | --- | --- |
@@ -20,8 +20,10 @@ each kind of change. They are the same for people and for agents.
 | `upstream.py` | [Runs Beautiful Soup's and Soup Sieve's own tests](docs/testing.md#beautiful-soups-and-soup-sieves-own-tests) on bsoup |
 | `check_docs.py` | [Runs the samples in the documentation](docs/testing.md#the-documentation) |
 | `bench.py`, `publish_bench.py` | [Time bsoup and other libraries](docs/benchmarks.md#run-it), and write the figures into the pages |
+| `bench_xml.py` | [Times how bsoup and other libraries read XML](docs/benchmarks.md#xml), writes the figures into the page and draws the plots |
 | `release.py` | Gives the package its next version. The `release` workflow runs it |
-| `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and `bench.py` |
+| `build.py` | Compiles the Blood half of `conformance.py`, `upstream.py` and the benchmarks |
+| `well_formed.py` | Says for the first two whether XML is well-formed, by asking lxml |
 | `blood_versions.py` | Writes [which versions of Blood work](docs/blood-versions.md). The `blood` workflow runs it |
 | `gen_tables.py` | Writes `pkg/bsoup/src/**/*_data.blood` from Python's own tables |
 

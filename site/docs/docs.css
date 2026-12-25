@@ -176,7 +176,7 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 
 .menu-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 6px 22px; background: var(--ground); border-bottom: 1px solid var(--line) }
 #Menu nav { padding: 24px 12px 0 8px } #Menu li a { padding-block: 11px; font-size: 16px }
-/* Drops down from its button. On a narrow screen it is a drawer, further down. */
+/* Drops down from its button. On a narrow screen it is a drawer and on a wide one a sidebar, both further down. */
 #Contents { position: fixed; z-index: 2; inset: calc(var(--bar) + 118px) max(24px, env(safe-area-inset-right)) auto auto; width: 280px; max-height: min(60dvh, 100dvh - var(--bar) - 142px); margin: 0; border-color: var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 12px 40px #000a; overflow-y: auto; overscroll-behavior: contain; line-height: 1.4; opacity: 0; translate: 0 -6px; transition: opacity .15s, translate .15s var(--out), display .15s allow-discrete }
 #Contents[open] { opacity: 1; translate: none }
 @starting-style { #Contents[open] { opacity: 0; translate: 0 -6px } }
@@ -202,6 +202,14 @@ mark { background: none; color: var(--ink); text-decoration: underline; text-dec
 @media (hover: none) { .anchor { opacity: .55 } }
 
 @media (min-width: 961px) { #Contents .menu-head { display: none } }
+/* Room for a third column: what is on this page stays in view, without its button. */
+@media (min-width: 1340px) {
+  .layout { max-width: 1448px; padding-right: 336px }
+  .js #Contents { display: block; z-index: 1; inset: var(--bar) max(24px, 50% - 700px) auto auto; width: 264px; max-height: calc(100dvh - var(--bar)); padding: 40px 0 32px; border: 0; border-radius: 0; background: none; box-shadow: none; opacity: 1; translate: none; transition: none }
+  .js #Contents:not(:has(a)), .js .open-contents { display: none }
+  #Contents .menu-head { display: block; position: static; padding: 0 0 8px 14px; border: 0; background: none } #Contents .menu-head .group { color: var(--ink) } #Contents .close { display: none }
+  #Contents nav { padding: 0 }
+}
 @media (max-width: 960px) {
   :is(#Menu, #Contents) { position: fixed; inset: 0 auto 0 0; width: min(320px, 100% - 48px); height: 100dvh; max-height: none; margin: 0; border: 0 solid var(--edge); border-right-width: 1px; border-radius: 0; background: var(--ground); box-shadow: none; overflow-y: auto; overscroll-behavior: contain; line-height: 1.4; opacity: 1; translate: -100%; transition: translate .25s var(--out), display .25s allow-discrete, overlay .25s allow-discrete }
   #Contents { inset: 0 0 0 auto; border-width: 0 0 0 1px; translate: 100% }

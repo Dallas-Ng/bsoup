@@ -13,6 +13,7 @@ figures as a guide to scale, not as a race.
 - [Every attempt](#every-attempt)
 - [What it ran on](#what-it-ran-on)
 - [Run it](#run-it)
+- [XML](#xml)
 
 ## Results
 
@@ -406,4 +407,196 @@ you set one. Then this puts them in this page, the README and the landing page:
 
 ```sh
 python3 tools/publish_bench.py results.json
+```
+
+## XML
+
+`Soup.parse_xml` is timed against Beautiful Soup and popular XML libraries in other languages. bsoup and Beautiful
+Soup have to give the same number of nodes and matches, and exactly the same text and XML, or the script stops.
+
+<!-- xml figures: written by tools/bench_xml.py -->
+Every time is in milliseconds, the median of 10 runs. Lower is better.
+
+### RSS feed: bsoup and Beautiful Soup
+
+10.0 MB and 414,946 nodes.
+
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-feed-steps.svg)
+
+<details>
+<summary>The same figures as a table</summary>
+
+| Step | bsoup | Beautiful Soup, `xml` | bsoup against Beautiful Soup |
+| --- | ---: | ---: | ---: |
+| `parse` | 15.4 | 4,139 | 269x faster |
+| `find_all` | 0.016 | 64.2 | 3,964x faster |
+| `items` | 3.3 | 806 | 247x faster |
+| `text` | 2.4 | 124 | 52x faster |
+| `print` | 12.5 | 2,055 | 165x faster |
+| Memory to parse it, MB | 52 | 306 | 5.9x less |
+
+</details>
+
+### RSS feed: every library
+
+![A panel for each step and one for memory, with each library's fastest, median and slowest. The tables below have the first two.](images/benchmark-feed.svg)
+
+<details>
+<summary>The medians as a table</summary>
+
+| Library | Written in | `parse` | `find_all` | `items` | `text` | `print` | Memory, MB | `parse` against bsoup's |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 15.4 | 0.016 | 3.3 | 2.4 | 12.5 | 52 |  |
+| pugixml | C++ | 25.2* | 2.7 | 5.2 | 14.3* | 14.5* | 53 | 1.6x |
+| RapidXML | C++ | 26.2* | 2.2 | 3.6 | 4.1* | 32.9* | 52 | 1.7x |
+| roxmltree | Rust | 87.2 | 1.3 | 4.3 | 2.3* | - | 51 | 5.7x |
+| The JDK's DOM | Java | 92.7 | 6.0 | 21.5 | 29.4* | 142* | 153 | 6.0x |
+| jsoup, XML parser | Java | 106* | 19.1 | 91.6 | 35.9* | 113* | 149 | 6.8x |
+| lxml | C, from Python | 142* | 17.1 | 174 | 97.1* | 41.0* | 122 | 9.2x |
+| etree | Go | 352* | 21.0 | 26.4 | 15.8* | 69.3* | 78 | 22.8x |
+| ElementTree | C, from Python | 353* | 4.0 | 147 | 11.8* | 257* | 105 | 22.9x |
+| fast-xml-parser | JavaScript | 548* | 28.0 | 37.1 | 30.4* | 365* | 167 | 35.5x |
+| xmldom | JavaScript | 1,106* | 71.1 | 267 | 104* | 295* | 320 | 71.8x |
+| Beautiful Soup, `xml` | Python and C | 4,139 | 64.2 | 806 | 124 | 2,055 | 306 | 268.6x |
+
+</details>
+
+<details>
+<summary>The fastest of all the attempts</summary>
+
+| Library | Written in | `parse` | `find_all` | `items` | `text` | `print` | `parse` against bsoup's |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 13.8 | 0.008 | 2.4 | 2.1 | 11.6 |  |
+| RapidXML | C++ | 22.0* | 2.1 | 3.3 | 3.8* | 30.0* | 1.6x |
+| pugixml | C++ | 23.6* | 2.5 | 4.7 | 11.4* | 13.0* | 1.7x |
+| The JDK's DOM | Java | 67.3 | 5.1 | 14.0 | 24.3* | 119* | 4.9x |
+| roxmltree | Rust | 68.3 | 1.2 | 3.7 | 2.1* | - | 5.0x |
+| jsoup, XML parser | Java | 82.9* | 16.8 | 68.9 | 30.9* | 96.0* | 6.0x |
+| lxml | C, from Python | 99.7* | 15.2 | 157 | 92.2* | 38.3* | 7.2x |
+| ElementTree | C, from Python | 270* | 3.6 | 101 | 8.8* | 212* | 19.6x |
+| etree | Go | 292* | 10.8 | 15.2 | 8.3* | 53.5* | 21.2x |
+| fast-xml-parser | JavaScript | 505* | 25.8 | 33.8 | 24.4* | 320* | 36.7x |
+| xmldom | JavaScript | 985* | 66.4 | 238 | 92.7* | 249* | 71.6x |
+| Beautiful Soup, `xml` | Python and C | 3,061 | 56.6 | 663 | 96.3 | 1,486 | 222.5x |
+
+</details>
+
+### CLDR file: bsoup and Beautiful Soup
+
+0.4 MB and 25,294 nodes.
+
+![A row for each step, with how long bsoup and Beautiful Soup take. The table below has the same figures.](images/benchmark-cldr-steps.svg)
+
+<details>
+<summary>The same figures as a table</summary>
+
+| Step | bsoup | Beautiful Soup, `xml` | bsoup against Beautiful Soup |
+| --- | ---: | ---: | ---: |
+| `parse` | 0.73 | 183 | 251x faster |
+| `find_all` | 0.001 | 3.0 | 3,252x faster |
+| `text` | 0.083 | 6.5 | 78x faster |
+| `print` | 0.49 | 153 | 310x faster |
+
+</details>
+
+### CLDR file: every library
+
+![A panel for each step, with each library's fastest, median and slowest. The tables below have the first two.](images/benchmark-cldr.svg)
+
+<details>
+<summary>The medians as a table</summary>
+
+| Library | Written in | `parse` | `find_all` | `text` | `print` | `parse` against bsoup's |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 0.73 | 0.001 | 0.083 | 0.49 |  |
+| RapidXML | C++ | 1.2* | 0.11 | 0.15* | 1.5* | 1.6x |
+| pugixml | C++ | 1.2* | 0.17 | 0.29* | 1.1* | 1.6x |
+| roxmltree | Rust | 4.0* | 0.069 | 0.14* | - | 5.5x |
+| lxml | C, from Python | 5.6* | 0.38 | 5.7* | 2.5* | 7.7x |
+| The JDK's DOM | Java | 10.1 | 1.6 | 2.2* | 26.0* | 13.9x |
+| jsoup, XML parser | Java | 11.7* | 0.66 | 1.7* | 6.0* | 16.1x |
+| etree | Go | 21.1* | 1.5 | 0.35* | 2.3* | 28.9x |
+| ElementTree | C, from Python | 21.7* | 0.34 | 0.80* | 26.8* | 29.8x |
+| fast-xml-parser | JavaScript | 35.0* | 1.1 | 0.97* | 23.4* | 48.0x |
+| xmldom | JavaScript | 81.4* | 2.2 | 3.3* | 12.8* | 111.8x |
+| Beautiful Soup, `xml` | Python and C | 183 | 3.0 | 6.5 | 153 | 251.1x |
+
+</details>
+
+<details>
+<summary>The fastest of all the attempts</summary>
+
+| Library | Written in | `parse` | `find_all` | `text` | `print` | `parse` against bsoup's |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| bsoup | Blood | 0.65 | 0.001 | 0.058 | 0.43 |  |
+| pugixml | C++ | 0.81* | 0.15 | 0.23* | 0.73* | 1.3x |
+| RapidXML | C++ | 0.83* | 0.088 | 0.12* | 0.83* | 1.3x |
+| roxmltree | Rust | 2.5* | 0.040 | 0.094* | - | 3.8x |
+| lxml | C, from Python | 4.1* | 0.30 | 4.3* | 1.9* | 6.3x |
+| The JDK's DOM | Java | 4.9 | 0.31 | 0.76* | 7.9* | 7.5x |
+| jsoup, XML parser | Java | 5.5* | 0.48 | 1.0* | 2.7* | 8.6x |
+| ElementTree | C, from Python | 12.6* | 0.19 | 0.49* | 13.2* | 19.5x |
+| etree | Go | 15.0* | 0.38 | 0.21* | 1.4* | 23.2x |
+| fast-xml-parser | JavaScript | 25.2* | 0.70 | 0.70* | 17.9* | 39.0x |
+| xmldom | JavaScript | 62.3* | 1.6 | 2.6* | 9.4* | 96.3x |
+| Beautiful Soup, `xml` | Python and C | 136 | 2.3 | 3.7 | 86.8 | 210.7x |
+
+</details>
+
+<details>
+<summary>What it ran on</summary>
+
+| | |
+| --- | --- |
+| Processor | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads |
+| Memory | 16 GB |
+| System | Linux 6.18.44-fc-v5705 x86_64 |
+| Load before the run | 1.9 |
+| bsoup | 2bcfe54 |
+| Blood | blood 0.0.21 (#ecd70744, store vintage #84dcf744) |
+| Python | 3.12.5, Clang 18.1.8  |
+| beautifulsoup4 | 4.15.0 |
+| lxml | 6.2.1 |
+| jsoup | 1.24.1, openjdk 21.0.13.1 2026-11-17 |
+| C++ | g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 |
+| Rust | rustc 1.97.0 (2d8144b78 2026-07-07) |
+| Go | go version go1.27.5 linux/amd64 |
+| Node | v22.24.0 |
+| pugixml | 1.15 |
+| RapidXML | 1.13 |
+| roxmltree | 0.21.3 |
+| etree | 1.8.1 |
+| xmldom | 0.9.12 |
+| fast-xml-parser | 5.12.2 |
+| Runs of each library | 10 |
+
+</details>
+<!-- /xml figures -->
+
+- **The feed** is made up by the script, and is the same every time. **The other file** is `en.xml` of the
+  [Unicode CLDR](https://cldr.unicode.org), release 46.
+- `parse` makes a tree out of the page. `find_all` finds every `<title>`, or every `<language>` in the second file.
+  `items` gets the title, link, date and author of every item of the feed. `text` joins all the text, and `print` writes
+  the document out.
+- `*` marks a different answer from bsoup's. Each library counts nodes and writes XML in its own way, and some leave
+  out the blank text between tags.
+- `-` means that the library has no call for the step.
+
+What to keep in mind:
+
+- **bsoup isn't ahead at everything.** roxmltree joins the text of the feed as fast.
+- **It ran on a shared virtual machine**, not on the computer of the figures for HTML, so don't compare the two. How busy
+  the machine is changes the times by up to 1.7 times from one second to the next. That is why the fastest attempts are
+  here too: they say more about the library, and less about the neighbours.
+- **pugixml and RapidXML check less.** They know nothing of namespaces, and take much XML that isn't well-formed.
+  bsoup resolves every prefix and stops at the first mistake.
+- **`find_all` by name is a look-up** in bsoup, as it is for HTML. The notes it needs are made in `parse`.
+- The timing is as [for HTML](#the-timing-is-the-same), and memory too.
+  [Blood](../tools/bench/xml.blood), [Python](../tools/bench_xml.py) and [the others](../tools/bench/xml) have the programs,
+  and [results.json](../tools/bench/xml/results.json) has every attempt.
+
+To run it, you need what the benchmark for HTML does. pugixml and RapidXML also need `g++`.
+
+```sh
+.venv/bin/python tools/bench_xml.py --runs 10 --save results.json
 ```

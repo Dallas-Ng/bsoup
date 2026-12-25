@@ -1,6 +1,6 @@
 ---
 name: bsoup
-description: Use when Blood code needs to scrape, search, edit or clean up HTML, or when porting Python that uses BeautifulSoup (`bs4`).
+description: Use when Blood code needs to scrape, search, edit or clean up HTML, to read XML such as RSS or Atom feeds and sitemaps, or when porting Python that uses BeautifulSoup (`bs4`).
 ---
 
 # bsoup
@@ -47,6 +47,7 @@ for a in s.query("li.new > a[href]")? {
 | `s.name(n).to_owned()` to keep it past an edit | Holding the view that `name`, `data`, `attr` or `string` gives |
 | `bsoup.Selector.escape(id)` inside a selector | Pasting text you don't control into a selector |
 | `bsoup.Soup.from_bytes(data, bsoup.ByteOptions {})?` for a download | Turning bytes into a `str` yourself |
+| `bsoup.Soup.parse_xml(feed)?` for RSS, Atom, sitemaps and other XML | `Soup.parse`, which reads it as HTML and gives wrong answers |
 
 ## Search
 
@@ -64,6 +65,24 @@ assert s.query("li:-soup-contains('Pea')")?.len() == 1
 - `find*` takes a `Filter` and gives an `Option`; `find_all*`, `query` and `select` give a `Vec`.
 - Compile a selector that you use more than once. `Selector.compile_custom` adds pseudo-classes of your own.
 - `sel.filter(s, n)` looks at `n`'s direct children, `sel.closest(s, n)` looks upwards.
+
+## XML
+
+```blood
+let feed = bsoup.Soup.parse_xml("<item xmlns:dc='urn:dc'><link>https://example.com/</link><dc:creator>Ann</dc:creator></item>")?
+let .Some(link) = feed.find_tag(feed.root(), "link") else { return }
+let .Some(by) = feed.find_tag(feed.root(), "dc:creator") else { return }
+assert feed.text(link) == "https://example.com/"
+assert feed.name(by) == "creator" && feed.prefix(by) == "dc" && feed.namespace(by) == "urn:dc"
+```
+
+- For bytes: `from_bytes(data, bsoup.ByteOptions.xml())`.
+- Anything that isn't well-formed fails with `ParseError`, a bare `&` and `&nbsp;` too. `ParseOptions {
+  format: .RepairedXml }` reads on, but can drop text, or all that follows. Use it only after strict parsing fails.
+- Case counts: `pubDate`, not `pubdate`. `find*` takes `dc:creator` or `creator`, and a selector `dc|creator` or
+  `creator`. `query*` and `select*` know the document's prefixes, and `Selector.compile_with` takes them.
+- `new_tag_in_namespace` and `set_attr_in_namespace` make tags and attributes in a namespace: `("urn:m", "m:thumb", [])`.
+- `class` is one string, and `position` gives `None`.
 
 ## Edit and print
 
@@ -84,7 +103,7 @@ assert s.to_html(root) == "<ul id=\"menu\"><li class=\"dish\">Pea</li><li class=
 
 | Error | From |
 | --- | --- |
-| `bsoup.ParseError { at }` | `parse`, `from_bytes`: only for a malformed `<![...]>` section, or over 1 GB |
+| `bsoup.ParseError { at }` | `parse`, `from_bytes`: only for a malformed `<![...]>` section, or over 1 GB. `parse_xml`: whatever isn't well-formed. With `.RepairedXml`, only the size |
 | `bsoup.SelectorError { at, reason }` | `query*`, `select`, `select_one`, `Selector.compile*` |
 | `bsoup.EditError` | `set_string`, `append`, `insert`, `wrap` and the like, which then change nothing |
 | `bsoup.UnsupportedEncoding { name }` | `from_bytes`, `decode_markup`, `encode` |
@@ -99,8 +118,8 @@ Name them in the function's `fails { ... }`.
 - No `<html>`, `<head>` or `<body>` is added, so don't select through them unless the page has them.
 - Text and comments are nodes too: check `s.is_tag(n)` when you walk `children` or `descendants`.
 - `with_string` compares the whole string, spaces and case included. `:-soup-contains` finds part of one.
-- `s.table_rows(n)` takes the `<table>` itself. For the document it gives no rows.
-- There is no XML mode.
+- `s.table_rows(n)` takes the `<table>` itself. For the document it gives no rows. In XML it needs the namespace of XHTML, and so do the lines of
+  `block_text`.
 
 ## Check your work
 

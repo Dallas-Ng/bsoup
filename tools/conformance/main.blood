@@ -29,9 +29,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std
 }
 
 /// The answer to one case, or `!` and the reason when the library refuses it.
-priv fn answer(c: Case) -> str {
+priv fn answer(move c: Case) -> str {
     match c.op {
-        "bytes" => return from_bytes(c)
+        "bytes" | "xml bytes" => return from_bytes(c)
         "detwingle" => return std.text.to_hex(bsoup.detwingle(std.text.from_hex(c.markup) ?? []))
         "ident" => return bsoup.Selector.escape(hex_text(c.markup))
         "escape" => return entities_from(c.args[0]).escape(hex_text(c.markup))
@@ -40,12 +40,23 @@ priv fn answer(c: Case) -> str {
         _ => {}
     }
     let markup = hex_text(c.markup)
+    // An operation on XML has one of these in front of its name.
+    let repair = c.op.starts_with("repair ")
+    let xml = repair || c.op.starts_with("xml ")
+    let format: bsoup.Format = if repair { .RepairedXml } else if xml { .Xml } else { .Html }
+    let mode: u64 = if repair { 7 } else if xml { 4 } else { 0 }
+    c.op = c.op[mode..c.op.len()].clone()
     try {
-        let s = bsoup.Soup.parse(markup)?
+        let s = bsoup.Soup.parse_with(markup, bsoup.ParseOptions { format, only: only(c) })?
         ask(mut s, c)
     } catch {
         bsoup.ParseError { .. } => "!rejected"
     }
+}
+
+/// What a "part" case limits the parse to.
+priv fn only(c: Case) -> Option<bsoup.Filter> {
+    if c.op == "part" { .Some(filter(c.args)) } else { .None }
 }
 
 priv fn ask(mut s: bsoup.Soup, c: Case) -> str {
@@ -67,7 +78,7 @@ priv fn ask(mut s: bsoup.Soup, c: Case) -> str {
         "lines" => lines(s, c.args)
         "text" => s.text(root)
         "stripped" => std.text.join(s.stripped_strings(root), "|")
-        "dump" => dump(s)
+        "dump" | "part" => dump(s)
         _ => "!op"
     }
 }
@@ -77,10 +88,12 @@ priv fn dump(s: bsoup.Soup) -> str {
     let out = ""
     for n in s.descendants(s.root()) {
         out.push("${s.parents(n).len()} ${"${s.kind(n)}".replace("Kind.", "")} ${s.name(n)}")
+        if s.is_xml() && s.is_tag(n) { out.push(" {${s.prefix(n)}|${s.namespace(n)}}") }
         if s.position(n) is .Some(p) { out.push(" ${p.line}:${p.column}") }
         for a in s.attrs(n) {
             let list = if a.value is .Many(_) { "*" } else { "" }
-            out.push(" ${a.name}$list=<${a.value.to_text()}>")
+            let space = s.attr_namespace(n, a.name)
+            out.push(" ${a.name}$list${if space.is_empty() { "" } else { "{$space}" }}=<${a.value.to_text()}>")
         }
         out.push(" ${s.data(n)}\n")
     }
@@ -92,6 +105,7 @@ priv fn from_bytes(c: Case) -> str {
         from_encoding: if c.args[0].is_empty() { .None } else { .Some(c.args[0].clone()) },
         exclude: if c.args[1].is_empty() { [] } else { [c.args[1].clone()] },
         smart_quotes_to: smart_quotes(c.args[2]),
+        parse: bsoup.ParseOptions { format: if c.op == "xml bytes" { .Xml } else { .Html } },
     }
     try {
         let s = bsoup.Soup.from_bytes(std.text.from_hex(c.markup) ?? [], move options)?
@@ -161,6 +175,8 @@ priv fn css(s: bsoup.Soup, args: Vec<str>) -> str {
         i += 2
     }
     try {
+        // With the prefixes of the document.
+        if args[2] == "own" { return places(all, s.select(start, args[0])?) }
         let sel = bsoup.Selector.compile_custom(args[0], names, custom)?
         let found: Vec<bsoup.Node> = match args[2] {
             "select" => sel.select(s, start)
@@ -186,9 +202,23 @@ priv fn rule(text: str) -> bsoup.Rule {
     }
 }
 
-/// `[axis, start, limit, name rules..., "", string rules..., "", attribute, rule, ...]`
+/// `[axis, start, limit]` and what `filter` takes.
 priv fn find(s: bsoup.Soup, args: Vec<str>) -> str {
     let all = all_nodes(s)
+    let axis: bsoup.Axis = match args[0] {
+        "descendants" => .Descendants
+        "children" => .Children
+        "parents" => .Parents
+        "next_siblings" => .NextSiblings
+        "previous_siblings" => .PreviousSiblings
+        "next_elements" => .NextElements
+        _ => .PreviousElements
+    }
+    places(all, s.find_along(all[number(args[1])], axis, filter(args), number(args[2])))
+}
+
+/// `[..., ..., ..., name rules..., "", string rules..., "", attribute, rule, ...]`
+priv fn filter(args: Vec<str>) -> bsoup.Filter {
     let f = bsoup.Filter.any()
     let i: u64 = 3
     while !args[i].is_empty() {
@@ -205,16 +235,7 @@ priv fn find(s: bsoup.Soup, args: Vec<str>) -> str {
         f = f.with_attr_rule(args[i], rule(args[i + 1]))
         i += 2
     }
-    let axis: bsoup.Axis = match args[0] {
-        "descendants" => .Descendants
-        "children" => .Children
-        "parents" => .Parents
-        "next_siblings" => .NextSiblings
-        "previous_siblings" => .PreviousSiblings
-        "next_elements" => .NextElements
-        _ => .PreviousElements
-    }
-    places(all, s.find_along(all[number(args[1])], axis, f, number(args[2])))
+    f
 }
 
 /// The same list as in tools/conformance.py. The names come first.

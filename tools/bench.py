@@ -203,14 +203,22 @@ def commands(gc_on):
 
 
 def run(command):
-    """What the command prints, as {step: (answer, [ns])}, and its peak memory in bytes."""
+    """What the command prints, as {step: (answer, [ns])}."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
     steps = {name: (int(answer), [*map(int, times)]) for name, answer, *times in map(str.split, child.stdout)}
-    _, status, usage = os.wait4(child.pid, 0)
-    child.returncode = os.waitstatus_to_exitcode(status)
-    if child.returncode:
+    if child.wait():
         sys.exit(f"failed: {' '.join(map(str, command))}")
-    return steps, usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    return steps
+
+
+# On Linux a process starts with the peak memory of the one that starts it, so something small has to.
+SMALL_START = "import os, sys; pid = os.posix_spawnp(sys.argv[1], sys.argv[1:], os.environ); _, status, usage = os.wait4(pid, 0); print(usage.ru_maxrss, file=sys.stderr); sys.exit(status != 0)"
+
+
+def peak_of(command):
+    """The most memory that the command uses, in bytes."""
+    done = subprocess.run([sys.executable, "-ISc", SMALL_START, *map(str, command)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
+    return int(done.stderr.split()[-1]) * (1 if sys.platform == "darwin" else 1024)
 
 
 def machine(timed):
@@ -307,8 +315,8 @@ def compare(path, small, found, runs, folder):
                 (folder / e).mkdir(exist_ok=True)
                 command.append(folder / e)
             print(f"{path.name}, run {k + 1} of {runs}: {NAMES[e][0]}", file=sys.stderr)
-            done[e].append(run(command)[0])
-            peaks[e].append(run([*found[e], path])[1])
+            done[e].append(run(command))
+            peaks[e].append(peak_of([*found[e], path]))
     answers = {e: {s: answer for s, (answer, _) in done[e][0].items()} for e in names}
     for step in STEPS:
         ours, theirs = answers["bsoup"][step], answers["html.parser"][step]

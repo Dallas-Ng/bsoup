@@ -17,6 +17,7 @@ from bench import NAMES, SHARED, STEPS, cell, ms, shared_table, steps_table, sum
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE = "generated.html"
+PAGES = {MADE: "The generated page", "feed.xml": "The RSS feed", "en.xml": "The CLDR file"}
 # Said under the generated page's chart, where someone might quote its first row.
 CAUTION = """
 > [!IMPORTANT]
@@ -39,7 +40,7 @@ def put(path, *texts):
 
 
 def name_of(result):
-    return "The generated page" if result["page"] == MADE else "Wikipedia's article on World War II"
+    return PAGES.get(result["page"], "Wikipedia's article on World War II")
 
 
 def size_of(result):
@@ -102,11 +103,11 @@ def folded(summary, table):
     return f"<details>\n<summary>{summary}</summary>\n\n{table}\n</details>\n"
 
 
-def steps_plot(result):
+def steps_plot(result, steps=STEPS, other="html.parser", name="Beautiful Soup, html.parser"):
     """An SVG with a row for each step: a dot for bsoup, a dot for Beautiful Soup, and how far apart they are."""
     middle, _ = summary(result)
-    ours, theirs = middle["bsoup"], middle["html.parser"]
-    steps = [s for s in STEPS if result["answers"]["bsoup"][s]]
+    ours, theirs = middle["bsoup"], middle[other]
+    steps = [s for s in steps if result["answers"]["bsoup"][s]]
     low = math.floor(math.log10(min(ours[s] for s in steps) / 1e6))
     high = math.ceil(math.log10(max(theirs[s] for s in steps) / 1e6))
     row, gap, name_w, axis_w, than_w, top = 34, 20, 110, 720, 130, 100
@@ -121,7 +122,7 @@ def steps_plot(result):
            '<rect class="ground" width="100%" height="100%"/>',
            f'<text class="soft" x="{gap}" y="30">Milliseconds, the median. Further left is faster. Each gridline is ten times the last.</text>',
            f'<g class="us"><circle class="dot" cx="{gap + 6}" cy="55" r="6"/><text x="{gap + 20}" y="60">bsoup</text></g>',
-           f'<circle class="dot" cx="{gap + 96}" cy="55" r="6"/><text x="{gap + 110}" y="60">Beautiful Soup, html.parser</text>']
+           f'<circle class="dot" cx="{gap + 96}" cy="55" r="6"/><text x="{gap + 110}" y="60">{name}</text>']
     for d in range(low, high + 1):
         x = at(10.0 ** (d + 6))
         out.append(f'<path class="rule" d="M{x:.1f} {top - 8}V{bottom}"/>'
@@ -135,14 +136,15 @@ def steps_plot(result):
     return "\n".join(out) + "\n</svg>\n"
 
 
-def plot(result):
-    """An SVG with a panel for each step: a line from the fastest attempt to the slowest, and a dot at the median. The last panel is memory."""
+def plot(result, steps=(*SHARED, "memory"), names=None):
+    """An SVG with a panel for each step: a line from the fastest attempt to the slowest, and a dot at the median. `memory` can be a step."""
+    names = names or {e: name for e, (name, _) in SHORT.items()}
     middle, peak = summary(result)
     every = {e: {s: (least, middle[e][s], most) for s, (least, _, most, _) in v.items()} for e, v in attempts(result).items()}
     for e, runs in result["peak_bytes"].items():
         # Bytes to megabytes is the same division as nanoseconds to milliseconds.
         every[e]["memory"] = min(runs), peak[e] * 1e6, max(runs)
-    steps = [s for s in SHARED if result["answers"]["bsoup"][s]] + ["memory"]
+    steps = [s for s in steps if s == "memory" or result["answers"]["bsoup"][s]]
     row, name_w, axis_w, value_w, gap, top = 22, 158, 250, 62, 36, 76
     panel_w, panel_h = name_w + axis_w + value_w, 62 + row * len(every) + 48
     height = top + panel_h * math.ceil(len(steps) / 2) - 44
@@ -169,7 +171,7 @@ def plot(result):
                 out.append(f'<text class="soft" font-size="11" text-anchor="middle" x="{x:.1f}" y="{bottom + 16}">{10.0 ** d:,.{max(0, -d)}f}</text>')
         for j, (e, least, median, most) in enumerate(found):
             y = y0 + 51 + j * row
-            name = SHORT[e][0]
+            name = names[e]
             value = f"{median / 1e6:,.0f}" if s == "memory" else cell(result, middle, e, s)
             out.append(f'<g{" class=" + chr(34) + "us" + chr(34) if e == "bsoup" else ""}><text x="{x0}" y="{y + 4}">{name}</text>'
                        f'<path class="line" d="M{at(least):.1f} {y}H{at(most):.1f}"/><circle class="dot" cx="{at(median):.1f}" cy="{y}" r="4.5"/>'

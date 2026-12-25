@@ -60,10 +60,10 @@ DOCS = ROOT / "docs" / "testing.md"
 MARKS = "<!-- upstream -->", "<!-- /upstream -->"
 # Every reason has to be in one of these, so that a new one can't go unnoticed.
 GROUPS = {
-    "It needs lxml, html5lib or XML. bsoup only has the equivalent of `html.parser`": [
-        "XML", "another parser", "a tree that html.parser can't build", "a piece of another parser's tree",
+    "It needs html5lib, lxml's HTML, or something that bsoup's XML doesn't do": [
+        "XML with bytes that aren't in its encoding", "HTML that a test calls XML", "another parser", "a tree that html.parser can't build", "a piece of another parser's tree",
         "another parser's tree, except for selectors", "another parser's tree after an edit", "an answer that depends on the parser",
-        "a strainer given a prefix, which only XML has", "a document class of the test's own", "skipped: Skipped: html5lib-specific problems",
+        "a document class of the test's own", "skipped: Skipped: html5lib-specific problems",
         "skipped: Skipped: lxml not installed, cannot parse XML document",
     ],
     "It is about Python itself: its classes, functions, types, pickles or memory": [
@@ -74,13 +74,14 @@ GROUPS = {
         "a node of another document",
     ],
     "It uses an option or an encoding that bsoup doesn't have": [
-        "a parser option: multi_valued_attributes", "a parser option: string_containers", "a parser option: store_line_numbers",
+        "a parser option: multi_valued_attributes", "a parser option: string_containers", "a parser option: store_line_numbers", "a parser option: huge_tree",
         "custom selectors that Python has compiled already", "a Soup Sieve option", "an error that isn't about syntax", "a second list of encodings to try",
         "another way to handle encoding errors", "looking for a declared encoding with other options",
         "the text of chosen kinds, joined or stripped", "an encoding that bsoup doesn't have",
     ],
     "bsoup answers differently on purpose": [
-        "an escaped star, which is a listed difference", "no encoding left to try, which is a listed difference",
+        "an escaped star, which is a listed difference", "a DOCTYPE that declares an entity, which is a listed difference",
+        "text that lxml loses, which is a listed difference", "no encoding left to try, which is a listed difference",
     ],
 }
 GROUP_OF = {why: group for group, reasons in GROUPS.items() for why in reasons}
@@ -134,7 +135,7 @@ def run(suite, folder, files, binary, only, processes):
     out.mkdir(parents=True)
     env = os.environ | {"UPSTREAM_SUITE": suite, "UPSTREAM_PARSERS": parsers, "UPSTREAM_BINARY": str(binary), "UPSTREAM_RESULTS": str(out),
                         "UPSTREAM_TABLES": str(ROOT / "build" / "upstream" / "python" / "tables"),
-                        "PYTHONPATH": os.pathsep.join([str(HERE), str(folder)]), "PYTHONHASHSEED": "0"}
+                        "PYTHONPATH": os.pathsep.join([str(HERE), str(folder), str(ROOT / "tools")]), "PYTHONHASHSEED": "0"}
     command = [sys.executable, "-m", "pytest", "-p", "recorder", "-p", "no:cacheprovider", "-n", str(processes), "--maxschedchunk", "1", "-q", "--tb=short", *(["-k", only] if only else []), *files]
     r = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
     # 5 is no tests in these files.

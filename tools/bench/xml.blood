@@ -1,0 +1,72 @@
+namespace bench
+
+priv const XML_STEPS: [str; 4] = ["find_all", "items", "text", "print"]
+
+/// `main` for XML, which tools/bench_xml.py runs. After the second page comes the tag that `find_all` looks for.
+priv fn time_xml(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, bsoup.ParseError } {
+    let page = std.sys.Fs.read_text(args[0])?
+    if args.len() == 1 {
+        let _ = bsoup.Soup.parse_xml(page)?
+        return 0
+    }
+    let small = std.sys.Fs.read_text(args[1])?
+    let begun = std.sys.Clock.now()
+    while std.sys.Clock.now() - begun < WARM {
+        let s = bsoup.Soup.parse_xml(small)?
+        for step in XML_STEPS { let _ = run_xml(s, step, args[2]) }
+    }
+    let s = bsoup.Soup.new()
+    let times = ""
+    let spent: u64 = 0
+    let n: u64 = 0
+    while n == 0 || spent < ENOUGH && n < MOST {
+        // The last tree goes before the clock starts, as it does for every library.
+        s = bsoup.Soup.new()
+        let start = std.sys.Clock.now()
+        s = bsoup.Soup.parse_xml(page)?
+        let took = std.sys.Clock.now() - start
+        times.push(" $took")
+        spent += took
+        n += 1
+    }
+    let out = "parse ${s.descendants(s.root()).len()}$times\n"
+    for step in XML_STEPS {
+        let answer = Answer {}
+        times = ""
+        spent = 0
+        n = 0
+        while n == 0 || spent < ENOUGH && n < MOST {
+            answer = Answer {}
+            let start = std.sys.Clock.now()
+            answer = run_xml(s, step, args[2])
+            let took = std.sys.Clock.now() - start
+            times.push(" $took")
+            spent += took
+            n += 1
+        }
+        let size = answer.count
+        for text in answer.texts { size += text.len() }
+        out.push("$step $size$times\n")
+        if args.len() > 3 && answer.texts.len() == 1 { std.sys.Fs.write("${args[3]}/$step", std.bytes.of_str(answer.texts[0]))? }
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}
+
+priv fn run_xml(s: bsoup.Soup, step: str, tag: str) -> Answer {
+    let root = s.root()
+    match step {
+        "find_all" => Answer { count: s.find_all_tags(root, tag).len() }
+        "items" => {
+            let texts: Vec<str> = []
+            for item in s.find_all_tags(root, "item") {
+                for name in ["title", "link", "pubDate", "dc:creator"] {
+                    texts.push(if s.find_tag(item, name) is .Some(n) { s.text(n) } else { "" })
+                }
+            }
+            Answer { texts: move texts }
+        }
+        "text" => Answer { texts: [s.text(root)] }
+        _ => Answer { texts: [s.to_html(root)] }
+    }
+}

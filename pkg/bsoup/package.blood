@@ -1,5 +1,6 @@
 /// `bsoup`: a port of Python's Beautiful Soup. Parses real-world HTML the way Beautiful Soup does
-/// with `html.parser`, then searches, edits and prints the tree, with Soup Sieve's CSS selectors.
+/// with `html.parser`, and XML as it does with lxml, then searches, edits and prints the tree, with Soup
+/// Sieve's CSS selectors.
 /// Pure Blood: no capabilities and no FFI.
 Package {
     name: "bsoup"

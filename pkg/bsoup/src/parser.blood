@@ -1,9 +1,16 @@
 namespace bsoup
 
-/// Markup that Python's `html.parser` gives up on, which only a malformed `<![...]>` section does.
-/// `at` is its byte offset.
+/// Markup that can't be read. In HTML that is only a malformed `<![...]>` section, which Python's
+/// `html.parser` gives up on too. In XML it is anything that isn't well-formed. `at` is the byte offset.
 @derive(Copy, Eq, Show)
 pub struct ParseError { pub at: u64 }
+
+/// The line and column where the markup can't be read. `markup` is what was parsed. If that was bytes, `at` counts
+/// in the text that they decode to.
+pub fn ParseError.position(e: ParseError, markup: str) -> Position {
+    let at = std.text.floor_char_boundary(markup, std.num.min(e.at, markup.len()))
+    step_over(Position { line: 1, column: 0 }, markup[0..at])
+}
 
 /// The longest page that can be read, so that a place in its text always fits in a `u32`.
 priv const MAX_MARKUP: u64 = 1073741824
@@ -15,28 +22,54 @@ pub fn Soup.parse(markup: str) -> Soup fails { ParseError } { Soup.parse_with(ma
 /// `parse`, with options.
 pub fn Soup.parse_with(markup: str, move options: ParseOptions) -> Soup fails { ParseError } {
     if markup.len() > MAX_MARKUP { fail ParseError { at: MAX_MARKUP } }
+    if !(options.format is .Html) {
+        let x = XmlParser { repair: options.format is .RepairedXml, build: Builder.new(move options) }
+        read_xml(mut x, markup)?
+        let XmlParser { build, .. } = move x
+        return finished(move build)
+    }
     let p = Parser {
         build: Builder.new(move options)
         last_gt: std.bytes.rfind_byte(markup, '>') ?? 0
         tag_words: [Word {}; 256]
         attr_words: [Word {}; 256]
     }
-    // Most text is used as it stands in the markup. The rest goes after it.
-    p.build.soup.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
-    // A tag or its end usually brings one node, so this is about how many there will be.
-    let nodes = std.num.min(take_in(mut p.build.soup, markup), markup.len() / 8)
-    // The names that every document starts with were ready to print in the old pool.
-    p.build.soup.tags[NO_NAME.to_u64()].mark = add_mark(mut p.build.soup, "")
-    p.build.soup.tags[DOCUMENT_NAME.to_u64()].mark = add_mark(mut p.build.soup, "[document]")
-    p.build.soup.cells.reserve(nodes + nodes / 4)
-    p.build.soup.attrs.reserve(nodes + nodes / 2)
+    prepare(mut p.build.soup, markup)
     // `html.parser` scans once as if more input could follow, then again from where that stopped.
     let at = p.scan(markup, 0, false)?
     let _ = p.scan(markup, at, true)?
     p.build.flush(markup)
-    while !p.build.stack.is_empty() { let _ = p.build.pop_open() }
-    let Builder { soup, .. } = move p.build
-    soup.sorted = soup.cells.len().to_u32()
+    let Parser { build, .. } = move p
+    finished(move build)
+}
+
+/// Gets an empty `Soup` ready for what `markup` holds.
+priv fn prepare(mut s: Soup, markup: str) {
+    // Most text is used as it stands in the markup. The rest goes after it.
+    s.pool = std.text.with_capacity(markup.len() + markup.len() / 8 + 256)
+    // A tag or its end usually brings one node, so this is about how many there will be.
+    let tags: u64 = 0
+    if s.xml {
+        // Nothing asks where in the markup a tag of XML was.
+        s.pool.push(markup)
+        tags = std.bytes.count_byte(markup, '<')
+    } else {
+        tags = take_in(mut s, markup)
+    }
+    let nodes = std.num.min(tags, markup.len() / 8)
+    // The names that every document starts with were ready to print in the old pool.
+    s.tags[NO_NAME.to_u64()].mark = add_mark(mut s, "")
+    s.tags[DOCUMENT_NAME.to_u64()].mark = add_mark(mut s, "[document]")
+    s.cells.reserve(nodes + nodes / 4)
+    s.attrs.reserve(nodes + nodes / 2)
+}
+
+/// Closes what is still open, and returns the document.
+priv fn finished(move b: Builder) -> Soup {
+    while !b.stack.is_empty() { let _ = b.pop_open() }
+    let Builder { soup, .. } = move b
+    // An empty document is as `Soup.new` makes it, so that a tree put into it gets its fast lookup back.
+    if soup.cells.len() > 1 || !soup.xml { soup.sorted = soup.cells.len().to_u32() }
     soup
 }
 
@@ -53,7 +86,22 @@ pub enum DuplicateAttr {
 pub struct ParseOptions {
     /// Keep only the top-level tags or strings this matches, with everything inside them.
     pub only: Option<Filter> = .None
+    /// In XML a repeated attribute is an error, whatever this says.
     pub duplicate_attr: DuplicateAttr = .Replace
+    /// What to read the markup as.
+    pub format: Format = .Html
+}
+
+/// What markup can be read as.
+@derive(Copy, Eq, Show)
+pub enum Format {
+    /// HTML, as `Soup.parse` does. Nearly nothing is an error.
+    Html
+    /// XML, as `Soup.parse_xml` does. It has to be well-formed.
+    Xml
+    /// XML that may have mistakes in it, which are repaired the way lxml does. That often leaves out what comes
+    /// after one.
+    RepairedXml
 }
 
 /// `>` as a number.
@@ -319,7 +367,7 @@ priv fn Builder.special(mut b: Builder, page: str, kind: Kind, from: u64, to: u6
 priv fn Builder.open_tag(mut b: Builder, page: str, name: u32, from: u64, w: Written, stays: bool) -> bool {
     b.flush(page)
     let k = name.to_u64()
-    if b.stack.len() == 1 && b.options.only is .Some(_) && !b.admits(k, from) { return false }
+    if b.stack.len() == 1 && b.options.only is .Some(_) && !b.admits(k, NO_NAME, from) { return false }
     let tally = b.tallies[k]
     let many = b.soup.attrs.len() - from
     let plain = if many == 0 {
@@ -354,18 +402,88 @@ priv fn Builder.open_tag(mut b: Builder, page: str, name: u32, from: u64, w: Wri
 
 /// Whether `ParseOptions.only` lets a top-level tag in. If not, this drops its attributes.
 @cold
-priv fn Builder.admits(mut b: Builder, k: u64, from: u64) -> bool {
+priv fn Builder.admits(mut b: Builder, k: u64, prefix: u32, from: u64) -> bool {
     if b.options.only is .Some(f) {
         let attrs = [Attr {
             name: b.soup.attr_names.texts[b.soup.attrs[i].name.to_u64()].clone()
             value: .One(text_at(b.soup, b.soup.attrs[i].text).to_owned())
         } for i in from..b.soup.attrs.len()]
-        if !admits_tag(f, b.soup.tag_names.texts[k], attrs) {
+        if !admits_tag(f, b.soup.tag_names.texts[prefix.to_u64()], b.soup.tag_names.texts[k], attrs) {
             b.soup.attrs.truncate(from)
             return false
         }
     }
     true
+}
+
+// For XML, whose reader is in another file, where the methods above can't be seen.
+
+/// `plain` says whether there is nothing in it to escape.
+@inline
+priv fn add_markup(mut b: Builder, page: str, from: u64, to: u64, plain: bool) {
+    let first = !b.pending
+    b.push_markup(page, from, to)
+    b.plain = first && plain
+}
+
+/// Adds the line break at `at` in the markup as a string of its own, unless something else comes before it or
+/// `ParseOptions.only` may leave it out.
+@inline
+priv fn add_line_break(mut b: Builder, at: u64) -> bool {
+    if b.pending || b.stack.len() == 1 { return false }
+    let _ = b.add_node(Cell { kind: .Text, state: PLAIN, at: at.to_u32(), rest: 1 })
+    b.joint = NOWHERE
+    true
+}
+
+/// Adds the text that the pool has from `start` on. In the markup it is before `end`.
+priv fn add_from_pool(mut b: Builder, page: str, start: u64, end: u64) {
+    let d: [u8] = b.soup.pool
+    let next = peek(page, end + 1)
+    if b.pending || d[start] <= ' ' || b.stack.len() == 1 || next == '!' || next == '?' {
+        // It may be only a part of a string, or blank.
+        let text = b.soup.pool[start..b.soup.pool.len()].clone()
+        b.push_text(page, text)
+        return
+    }
+    let _ = b.add_node(Cell { kind: .Text, at: start.to_u32(), rest: (b.soup.pool.len() - start).to_u32() })
+    b.joint = NOWHERE
+}
+
+/// Adds `text` as a node of its own.
+priv fn add_alone(mut b: Builder, page: str, kind: Kind, text: str) {
+    b.flush(page)
+    b.push_text(page, text)
+    b.add_pending(kind)
+}
+
+/// The same for the markup from `from` to `to`.
+priv fn add_special(mut b: Builder, page: str, kind: Kind, from: u64, to: u64) { b.special(page, kind, from, to) }
+
+/// Adds a tag of XML, with the attributes that `soup.attrs` has from `from` on, and returns its place in
+/// `Soup.cells`, or `NIL` if it isn't kept. If it `stays` open, what follows goes inside it.
+@inline
+priv fn add_xml_tag(mut b: Builder, page: str, name: u32, from: u64, rest: u32, stays: bool) -> u32 {
+    b.flush(page)
+    let k = name.to_u64()
+    let cell = Cell { kind: .Tag, name, state: VOID, at: from.to_u32(), rest }
+    if b.stack.len() == 1 && b.options.only is .Some(_) && !b.admits(k, prefix_of(b.soup, cell), from) { return NIL }
+    let many = b.soup.attrs.len() - from
+    cell.many = std.num.min(many, MANY).to_u8()
+    let at = b.add_node(cell)
+    if many >= MANY { b.soup.crowds.insert(from.to_u32(), many.to_u32()) }
+    b.soup.tags[k].tags.push(at)
+    b.joint = NOWHERE
+    if stays { b.stack.push(Open { at, name }) }
+    at
+}
+
+/// Closes the innermost tag of XML, if it was `kept`.
+@inline
+priv fn close_xml_tag(mut b: Builder, page: str, kept: bool) {
+    b.flush(page)
+    b.joint = NOWHERE
+    if kept { let _ = b.pop_open() }
 }
 
 priv fn Builder.end_tag(mut b: Builder, page: str, name: view str) {

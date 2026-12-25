@@ -51,7 +51,8 @@ assert s.decode_contents(div, raw) == "<p>caf\u{e9} & <br/></p>"
 
 `html5` writes `&` as it is where it can't be read as the start of an entity.
 
-You can also set the fields of a `Formatter` yourself.
+You can also set the fields of a `Formatter` yourself. In XML no tag's text is raw, so `raw_text_tags` does
+nothing there.
 
 | Field | What it sets |
 | --- | --- |
@@ -91,3 +92,15 @@ assert page.encode(page.root(), "ascii", bsoup.DecodeOptions {})? == b"<meta cha
 ```
 
 An encoding that bsoup can't write fails with `UnsupportedEncoding`.
+
+## XML
+
+The same calls print [XML](parsing.md#parse-xml) as XML. A document starts with a new declaration, whatever its
+own one said, and `encoding: .None` leaves the encoding out of it.
+
+```blood
+let x = bsoup.Soup.parse_xml("<url><loc>https://example.com/</loc><priority></priority></url>")?
+let body = "<url><loc>https://example.com/</loc><priority/></url>"
+assert x.to_html(x.root()) == "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n$body"
+assert x.decode(x.root(), bsoup.DecodeOptions { encoding: .None }) == "<?xml version=\"1.0\"?>\n$body"
+```

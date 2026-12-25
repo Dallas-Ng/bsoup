@@ -1,0 +1,14 @@
+[package]
+name = "bench-xml"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+roxmltree = "=0.21.3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[workspace]

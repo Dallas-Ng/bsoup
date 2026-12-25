@@ -6,15 +6,17 @@ another project, read [pkg/bsoup/skills/bsoup/SKILL.md](pkg/bsoup/skills/bsoup/S
 ## Rules
 
 - **Python decides.** The right answer is whatever Beautiful Soup 4.15.0 and Soup Sieve 4.1.6 give on
-  Python 3.12.5 with `html.parser`. Read their source before you change behaviour. List a deliberate
-  difference in [docs/from-python.md](docs/from-python.md#differences).
+  Python 3.12.5: with `html.parser` for HTML, and with `"xml"`, which is lxml 6.2.1, for XML. XML that isn't
+  well-formed is a `ParseError` without `Format.RepairedXml`. Read their source before you change behaviour. List a
+  deliberate difference in [docs/from-python.md](docs/from-python.md#differences).
 - **No capabilities.** `pkg/bsoup/package.blood` has `caps: []`. The library never reads files, the network, the
   clock or the environment.
 - **No quadratic scans.** Pages can be hostile. Remember a search that failed (see `no_gt` and its
   neighbours in `pkg/bsoup/src/parser.blood`), and bound anything that recurses.
 - **No symbolic links.** Blood won't install a package that has one.
 - **Don't edit `*_data.blood`.** `tools/gen_tables.py` writes them.
-- **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there.
+- **Don't edit between `<!-- figures -->` marks.** `tools/publish_bench.py` writes what is there, and
+  `tools/bench_xml.py` between `<!-- xml figures -->` marks.
 
 ## Commits and pull requests
 
@@ -26,7 +28,8 @@ body uses [the template](.github/pull_request_template.md), including when you c
 | File in `pkg/bsoup/src/` | What it does |
 | --- | --- |
 | `tree.blood` | `Soup`, `Node`, attributes, text, and moving around |
-| `parser.blood`, `scan.blood`, `names.blood` | Markup to a tree |
+| `parser.blood`, `scan.blood`, `names.blood` | HTML to a tree |
+| `xml.blood` | XML to a tree, with the builder in `parser.blood` |
 | `encoding.blood`, `cjk.blood` | Bytes to text, and back. The second has the encodings of East Asia |
 | `filter.blood`, `search.blood` | `Filter`, `Rule`, and the `find` calls |
 | `css/` | Selectors: `parse.blood` compiles them, `match.blood` runs them |
@@ -34,7 +37,7 @@ body uses [the template](.github/pull_request_template.md), including when you c
 | `block.blood`, `table.blood` | `block_text` and `table_rows`, which Beautiful Soup doesn't have either |
 | `edit.blood` | Changing the tree |
 | `output.blood`, `sink.blood`, `entity.blood` | A tree to markup |
-| `bsoup_tests.blood` | The tests |
+| `bsoup_tests.blood`, `xml_tests.blood` | The tests |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the other folders.
 

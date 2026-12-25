@@ -1,0 +1,35 @@
+/// Reads an RSS feed.
+namespace examples.feed
+
+pub struct Item {
+    pub title: str
+    pub url: str
+    /// Who wrote it, if the feed says so.
+    pub by: str
+}
+
+/// What is in the feed that `data` holds, as it was downloaded.
+pub fn items(data: [u8]) -> Vec<Item> fails { bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let s = bsoup.Soup.from_bytes(data, bsoup.ByteOptions.xml())?
+    [Item { title: text_in(s, n, "title"), url: text_in(s, n, "link"), by: text_in(s, n, "dc:creator") }
+        for n in s.find_all_tags(s.root(), "item")]
+}
+
+/// The text of the first `name` inside `n`, or nothing.
+priv fn text_in(s: bsoup.Soup, n: bsoup.Node, name: str) -> str {
+    if s.find_tag(n, name) is .Some(found) { s.clean_text(found) } else { "" }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.UnsupportedEncoding } {
+    let feed = """
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>Kitchen news</title>
+<item><title><![CDATA[Tea & jam]]></title><link>https://example.com/tea</link><dc:creator>Ann</dc:creator></item>
+<item><title>Pea soup</title><link>https://example.com/pea</link></item>
+</channel>
+</rss>
+"""
+    for i in items(std.bytes.of_str(feed))? { examples.say("${i.title} ${i.url} ${i.by}")? }
+}

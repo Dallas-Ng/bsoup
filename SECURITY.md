@@ -17,6 +17,7 @@ bsoup reads pages from strangers, so these all count:
 
 - It has no capabilities, so it can't read files or use the network.
 - Reading a page takes time and memory in proportion to its size. Over 1 GB fails with `ParseError`.
+- In XML, it never replaces an entity that the document declares, and never loads another file.
 
 ## What is left to you
 

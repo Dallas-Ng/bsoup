@@ -1,6 +1,6 @@
 # bsoup
 
-> Beautiful Soup 4 for the Blood language: parse HTML, search it with CSS selectors, edit it and print it.
+> Beautiful Soup 4 for the Blood language: parse HTML and XML, search it with CSS selectors, edit it and print it.
 
 Add it to a Blood 0.0.21 project: `blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup`
 

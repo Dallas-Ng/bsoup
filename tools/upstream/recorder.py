@@ -28,6 +28,7 @@ import pytest
 import soupsieve
 from bs4 import BeautifulSoup, Tag, dammit, element
 from bs4.builder._htmlparser import BeautifulSoupHTMLParser, HTMLParserTreeBuilder
+from bs4.dammit import EncodingDetector
 from bs4.element import NavigableString, PageElement
 from bs4.filter import ElementFilter, MatchRule, SoupStrainer, TagNameMatchRule
 from bs4.formatter import Formatter, HTMLFormatter, XMLFormatter
@@ -35,7 +36,7 @@ from soupsieve import css_match
 
 KINDS = {
     BeautifulSoup: "Document", Tag: "Tag", NavigableString: "Text", element.CData: "CData", element.Comment: "Comment",
-    element.ProcessingInstruction: "ProcessingInstruction", element.Declaration: "Declaration", element.Doctype: "Doctype",
+    element.ProcessingInstruction: "ProcessingInstruction", element.XMLProcessingInstruction: "ProcessingInstruction", element.Declaration: "Declaration", element.Doctype: "Doctype",
     element.Stylesheet: "Stylesheet", element.Script: "Script", element.TemplateString: "Template",
     element.RubyTextString: "RubyText", element.RubyParenthesisString: "RubyParenthesis",
 }
@@ -137,6 +138,7 @@ class Twin:
                 if n.sourceline is not None and id(n) not in self.moved:
                     line += f" {n.sourceline}:{n.sourcepos}"
                 line += f" {n.prefix + ":" if n.prefix else ""}{n.name}"
+                line += f" {{{n.namespace or ''}}}" if self.nodes[0].is_xml else ""
                 for name, v in attrs.items():
                     line += f" {name}{'*' if isinstance(v, list) else ''}=<{' '.join(v) if isinstance(v, list) else v}>"
             else:
@@ -224,7 +226,7 @@ def twin_of(node, selecting=False):
 def plant(twin, node):
     if isinstance(node, Tag):
         twin.add(node)
-        twin.ask(["edit.new_tag", "0", node.prefix or "", node.name, *written(attrs_of(node))], "\n" + twin.state())
+        twin.ask(["edit.new_tag", "0", node.prefix or "", node.name, "", *written(attrs_of(node))], "\n" + twin.state())
     else:
         twin.add(node)
         twin.ask(["edit.new_string", "0", f"{kind_of(node)}:{text_of(node)}"], "\n" + twin.state())
@@ -327,7 +329,7 @@ def answer(step):
     def hook(original, node, args, kwargs):
         try:
             twin = twin_of(node)
-            check(not isinstance(twin.nodes[0], BeautifulSoup) or not twin.nodes[0].is_xml, "XML")
+            check(is_xml_builder(twin.nodes[0].builder) == twin.nodes[0].is_xml, "HTML that a test calls XML")
             twin.sync()
             with warnings.catch_warnings(action="ignore"):
                 ask, show = step(twin, node, *args, **kwargs)
@@ -546,7 +548,7 @@ def step_clear(twin, node, decompose=False):
 def step_new_tag(twin, node, name, namespace=None, nsprefix=None, attrs=None, sourceline=None, sourcepos=None, string=None, **kw):
     check(sourceline is None and sourcepos is None, "a new tag with a line number")
     both = {**kw, **(attrs or {})}
-    made = ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, *written(attrs_of(Tag(name="x", attrs=both, builder=HTMLParserTreeBuilder())))]
+    made = ["edit.new_tag", str(twin.at[id(node)]), nsprefix or "", name, (namespace or "") if node.is_xml else "", *written(attrs_of(Tag(name="x", attrs=both, builder=type(node.builder)())))]
     return made if string is None else [made, ["edit.string", str(len(twin.nodes)), text_of(string)]]
 
 
@@ -565,6 +567,23 @@ def step_set_string(twin, node, string):
 # Documents
 
 BUILDER_OPTIONS = {"on_duplicate_attribute"}
+
+
+def is_xml_builder(builder):
+    return type(builder).__name__ == "LXMLTreeBuilderForXML"
+
+
+def check_xml(soup, markup):
+    """How bsoup has to read this XML."""
+    from well_formed import loses_entities, loses_text, well_formed
+    try:
+        text = markup if isinstance(markup, str) else EncodingDetector.strip_byte_order_mark(markup)[0].decode(soup.original_encoding)
+    except UnicodeDecodeError:
+        raise LeftOut("XML with bytes that aren't in its encoding")
+    check("<!ENTITY" not in text, "a DOCTYPE that declares an entity, which is a listed difference")
+    whole = well_formed(text)
+    check(not (loses_entities if whole else loses_text)(text), "text that lxml loses, which is a listed difference")
+    return "xml" if whole else "repair"
 
 
 def new_soup(original, soup, args, kwargs):
@@ -590,19 +609,21 @@ def new_soup(original, soup, args, kwargs):
         own = builder is not None and not isinstance(builder, type)
         extra = set(a) - set(names)
         check(not failed or builder is None, "a parser made by the test")
-        if not failed and type(soup.builder) is not HTMLParserTreeBuilder:
+        xml = not failed and is_xml_builder(soup.builder)
+        if not failed and not xml and type(soup.builder) is not HTMLParserTreeBuilder:
             again(soup)
             return
-        check(not own or type(builder) is HTMLParserTreeBuilder and vars(builder).keys() == vars(HTMLParserTreeBuilder()).keys()
-              and builder.string_containers == HTMLParserTreeBuilder().string_containers
-              and builder.cdata_list_attributes == HTMLParserTreeBuilder().cdata_list_attributes, "a parser made by the test")
-        check(all(getattr(soup.builder, x, None) is getattr(HTMLParserTreeBuilder(), x, None) for x in ("attribute_dict_class", "attribute_value_list_class")) if not failed else True,
+        usual = type(soup.builder)() if xml else HTMLParserTreeBuilder()
+        check(not own or type(builder) is type(usual) and vars(builder).keys() == vars(usual).keys()
+              and builder.string_containers == usual.string_containers
+              and builder.cdata_list_attributes == usual.cdata_list_attributes, "a parser made by the test")
+        check(all(getattr(soup.builder, x, None) is getattr(usual, x, None) for x in ("attribute_dict_class", "attribute_value_list_class")) if not failed else True,
               "a dictionary class of the test's own")
         check(not a.get("element_classes"), "node classes of the test's own")
         check(extra <= BUILDER_OPTIONS, "a parser option: " + ", ".join(sorted(extra - BUILDER_OPTIONS)))
         repeated = a.get("on_duplicate_attribute")
         check(repeated in (None, BeautifulSoupHTMLParser.REPLACE, BeautifulSoupHTMLParser.IGNORE), "a parser option with a Python function")
-        first = ["first" if repeated == BeautifulSoupHTMLParser.IGNORE else ""]
+        first = ["xml" if xml else "first" if repeated == BeautifulSoupHTMLParser.IGNORE else ""]
         if isinstance(markup, bytes):
             raw = markup
             first = ["bytes", *first, a.get("from_encoding") or "", " ".join(a.get("exclude_encodings") or [])]
@@ -611,6 +632,8 @@ def new_soup(original, soup, args, kwargs):
             check(not re.search("[\ud800-\udfff]", markup), "markup with half a surrogate pair")
             raw = markup.encode()
             first = ["text", *first]
+        if xml:
+            first[first.index("xml")] = check_xml(soup, markup)
         check_encoding(a.get("from_encoding"))
         if a.get("parse_only") is not None:
             first += filter_args(a["parse_only"])
@@ -636,7 +659,6 @@ def again(soup):
     same tree again, bsoup can still be asked about it. Only searches by selector are, and only the ones
     where Python itself gives html.parser's tree the same answer."""
     check(os.environ["UPSTREAM_SUITE"] == "soupsieve", "another parser")
-    check(not soup.is_xml, "XML")
     raw = str(soup)
     copy = BeautifulSoup(raw, "html.parser")
     check(shape(copy) == shape(soup), "a tree that html.parser can't build")
@@ -766,7 +788,7 @@ def hook_rules(rules_of):
             [value] = args
             rules = [rule(r) for r in rules_of(self)]
             check(rules and (value is None or isinstance(value, str)), "a search rule given something that isn't text")
-            made = ["edit.new_tag", "0", "", "a", *([] if value is None else ["x", "one", text_of(value)])]
+            made = ["edit.new_tag", "0", "", "a", "", *([] if value is None else ["x", "one", text_of(value)])]
             Run.single.append((trace("", made, ["matches", "1", "0", "0", "x", str(len(rules)), *rules]), str(bool(result)).lower(),
                                f"{rules} on {value!r}", lambda have: have[2]))
         except LeftOut as why:
@@ -791,10 +813,12 @@ def hook_creation(original, strainer, args, kwargs):
             markup = html.escape(args[0])
         else:
             prefix, name, attrs = args
-            check(prefix is None, "a strainer given a prefix, which only XML has")
             check(all(isinstance(v, str) for v in (attrs or {}).values()), "an attribute value that isn't text")
-            markup = f"<{name}{''.join(f' {k}="{html.escape(v)}"' for k, v in (attrs or {}).items())}></{name}>"
-        Run.single.append((trace(markup, first=["text", "", *filter_args(strainer)]), bool(result), f"parse only: {markup}",
+            tag, declared = (f"{prefix}:{name}", f' xmlns:{prefix}="urn:x"') if prefix else (name, "")
+            markup = f"<{tag}{declared}{''.join(f' {k}="{html.escape(v)}"' for k, v in (attrs or {}).items())}></{tag}>"
+        # Only XML has prefixes.
+        how = "xml" if len(args) > 1 and prefix else ""
+        Run.single.append((trace(markup, first=["text", how, *filter_args(strainer)]), bool(result), f"parse only: {markup}",
                            lambda have: "\n1 " in have[0]))
     except LeftOut as why:
         leave_out(str(why))
@@ -829,7 +853,7 @@ def hook_escape(name, entities):
         if Run.active and not Run.depth:
             if (args or tuple(kwargs.values())) == (True,):
                 # bsoup only does this when it prints an attribute.
-                made = ["edit.new_tag", "0", "", "a", "x", "one", value]
+                made = ["edit.new_tag", "0", "", "a", "", "x", "one", value]
                 Run.single.append((trace("", made, ["decode", "1", "", "", entities, "/", "", " ", ""]), f"<a x={result}></a>", name, lambda have: have[2]))
             else:
                 Run.single.append(({"op": "escape", "markup": value.encode().hex(), "args": [entities]}, result, name))

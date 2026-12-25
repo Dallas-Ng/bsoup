@@ -345,7 +345,25 @@ pub fn Soup.find(s: Soup, n: Node, f: Filter) -> Option<Node> { s.find_one_along
 pub fn Soup.find_all(s: Soup, n: Node, f: Filter) -> Vec<Node> { s.find_along(n, .Descendants, f, 0) }
 
 /// The first tag called `name` inside `n`: Beautiful Soup's `soup.title`.
-pub fn Soup.find_tag(s: Soup, n: Node, name: str) -> Option<Node> { s.find(n, Filter.tag(name)) }
+pub fn Soup.find_tag(s: Soup, n: Node, name: str) -> Option<Node> {
+    // Making a filter would take longer than most of these searches.
+    let colon: u64 = 0
+    while colon < name.len() && name.byte(colon) != ':' { colon += 1 }
+    let prefixed = colon < name.len()
+    let local: view str = if prefixed { name[(colon + 1)..name.len()] } else { name }
+    // A name can have a colon in it, too.
+    if local.is_empty() || prefixed && (colon == 0 || s.tag_names.has_colon) { return s.find(n, Filter.tag(name)) }
+    let id = known_name(s.tag_names, local)
+    if id == NIL { return .None }
+    let w = TagWalk {}
+    if !start_walk(mut w, s, n.at, id, true) { return s.find(n, Filter.tag(name)) }
+    loop {
+        let i = next_named(mut w, s)
+        if i == NIL { return .None }
+        if !prefixed || s.tag_names.texts[prefix_of(s, s.cells[i]).to_u64()] == name[0..colon] { return some_node(i) }
+        continue
+    }
+}
 
 /// Every tag called `name` inside `n`.
 pub fn Soup.find_all_tags(s: Soup, n: Node, name: str) -> Vec<Node> { s.find_all(n, Filter.tag(name)) }

@@ -48,8 +48,8 @@ Neither `<li>` was closed, and the page still reads.
 - **It doesn't run JavaScript.** A page that builds itself in the browser is mostly empty to bsoup.
 - **It isn't a sanitiser.** Removing `<script>` doesn't make HTML safe to show. See
   [Security](../SECURITY.md).
-- **It isn't a browser.** There is one parser, the equivalent of Python's `html.parser`, so a few
-  broken pages read differently from what a browser shows. There is no XML mode.
+- **It isn't a browser.** It reads HTML as Python's `html.parser` does, so a few broken pages read
+  differently from what a browser shows.
 
 ## Status
 

@@ -1,7 +1,7 @@
 # bsoup
 
 Beautiful Soup for [Blood](https://github.com/anomalyco/blood). Give it HTML, however broken, and get
-back a tree you can search, edit and print.
+back a tree you can search, edit and print. It reads XML too, such as RSS and Atom feeds.
 
 - **The same answers as Python.** bsoup is a port of [Beautiful Soup 4](https://www.crummy.com/software/BeautifulSoup/)
   and its CSS engine, [Soup Sieve](https://github.com/facelessuser/soupsieve), and is
@@ -24,7 +24,8 @@ build the tree a browser would, which is more work.
 <!-- /figures -->
 
 [Benchmarks](docs/benchmarks.md) has searching, printing and memory too, how it is kept fair and what it
-doesn't show.
+doesn't show. It also has [how XML compares](docs/benchmarks.md#xml): bsoup reads a 10 MB feed in 15 ms, and Beautiful
+Soup in 4.1 seconds.
 
 ## Install
 
@@ -87,8 +88,8 @@ repository:
 
 ## Status
 
-Version 0.2.0. The API may still change. There is one parser, the equivalent of Python's
-`html.parser`, so there is no XML mode.
+Version 0.2.0. The API may still change. HTML is read as Python's `html.parser` does, and
+[XML](docs/parsing.md#parse-xml) as lxml does. XML that isn't well-formed is an error unless you ask for repairs.
 [Differences](docs/from-python.md#differences) has the whole list.
 
 - To change bsoup, see [CONTRIBUTING.md](CONTRIBUTING.md).

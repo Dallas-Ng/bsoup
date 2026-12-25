@@ -92,6 +92,8 @@ priv const PLAIN: u8 = 8
 /// the text of a string or the last attribute of a tag, that tag's `>`, and every end tag that comes before
 /// this node. Good while `Soup.sorted` is.
 priv const JOINED: u8 = 16
+/// A processing instruction that ends in `?>`, as those of XML do.
+priv const XML_END: u8 = 32
 
 /// One node. A page has a great many, so this holds only numbers, and exactly 32 bytes of them: two
 /// fit in a cache line. Strings and tags use `at` and `rest` for different things.
@@ -113,15 +115,46 @@ priv struct Cell {
     // Where a string's text is in `Soup.pool`, or a tag's attributes in `Soup.attrs`.
     at: u32 = 0
     // The length of a string's text. For a tag the parser made, one more than where it starts in the
-    // markup. For one that has a prefix, `PREFIXED` and the prefix's place in `Soup.tag_names`.
+    // markup. For one with a prefix or a namespace, `PREFIXED` and their place in `Soup.spaces`. No tag
+    // needs both: as in Beautiful Soup, those of XML don't know where they start.
     rest: u32 = 0
 }
 
 /// `Cell.many` of a tag with this many attributes or more, which `Soup.crowds` counts.
 priv const MANY: u64 = 255
 
-/// Set in `Cell.rest` for a prefix. No place in the markup is this high: see `MAX_MARKUP`.
+/// Set in `Cell.rest` for a place in `Soup.spaces`. No place in the markup is this high: see `MAX_MARKUP`.
 priv const PREFIXED: u32 = 0x80000000
+
+/// The prefix and the namespace of a tag.
+@derive(Copy)
+priv struct Space {
+    // A place in `Soup.tag_names`: `NO_NAME` for none.
+    prefix: u32
+    // A place in `Soup.uris`: `NO_URI` when it isn't known.
+    uri: u32 = NO_URI
+    // The last of `Soup.scopes` that was in force where the tag is, or `NIL`.
+    scope: u32 = NIL
+}
+
+/// What an `xmlns:prefix` attribute of a parsed document said.
+@derive(Copy)
+priv struct Scope {
+    prefix: u32
+    uri: u32
+    // The one before it that was still in force, or `NIL`.
+    outer: u32
+}
+
+// Where these are in `Soup.uris` of a document that has any namespaces.
+priv const NO_URI: u32 = 0
+priv const XML_URI: u32 = 1
+priv const XMLNS_URI: u32 = 2
+priv const XHTML_URI: u32 = 3
+priv const SVG_URI: u32 = 4
+priv const USUAL_URIS: [str; 5] = [
+    "", "http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2000/xmlns/", "http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg",
+]
 
 /// One attribute of a tag, in 16 bytes.
 @derive(Copy)
@@ -133,6 +166,8 @@ priv struct AttrCell {
     // If the markup around the value is ` name="value"`, or that with single quotes, the way it would print,
     // and has nothing that `Entities.Minimal` escapes: how much of that comes before the value. Otherwise 0.
     written: u8 = 0
+    // The namespace, as a place in `Soup.uris`. Only XML has any.
+    uri: u16 = 0
     // The value. A list has one space between its items.
     text: Span
 }
@@ -159,6 +194,12 @@ pub struct Soup {
     priv blocks: Vec<(u32, u32)>
     priv tag_names: NameTable
     priv tags: Vec<TagInfo>
+    priv spaces: Vec<Space>
+    priv scopes: Vec<Scope>
+    // How many of those the document itself had when it was parsed.
+    priv declared_scopes: u64
+    // Every namespace, each kept once. Empty until there is one.
+    priv uris: NameTable
     priv attr_names: NameTable
     priv attr_info: Vec<AttrInfo>
     // How many of the first cells are the document's nodes, numbered in document order. An edit that
@@ -171,6 +212,8 @@ pub struct Soup {
     priv encoding: Option<str>
     priv declared: Option<str>
     priv replaced: bool
+    // Whether it is XML, where no name has rules of its own.
+    priv xml: bool
 }
 
 /// An empty document.
@@ -184,6 +227,10 @@ pub fn Soup.new() -> Soup {
         blocks: [],
         tag_names: new_names(),
         tags: Vec.with_capacity(FEW_NAMES),
+        spaces: [],
+        scopes: [],
+        declared_scopes: 0,
+        uris: no_names(),
         attr_names: new_names(),
         attr_info: [],
         sorted: 0,
@@ -192,6 +239,7 @@ pub fn Soup.new() -> Soup {
         encoding: .None,
         declared: .None,
         replaced: false,
+        xml: false,
     }
     let _ = tag_name_id(mut s, "")
     let _ = tag_name_id(mut s, "[document]")
@@ -284,6 +332,9 @@ pub fn Soup.declared_encoding(s: Soup) -> Option<str> { s.declared.clone() }
 /// Whether a byte or character reference could not be decoded and became U+FFFD.
 pub fn Soup.contains_replacement_characters(s: Soup) -> bool { s.replaced }
 
+/// Whether the document was parsed as XML.
+pub fn Soup.is_xml(s: Soup) -> bool { s.xml }
+
 @inline
 priv fn some_node(at: u32) -> Option<Node> { if at == NIL { .None } else { .Some(Node { at }) } }
 
@@ -293,15 +344,56 @@ pub fn Soup.kind(s: Soup, n: Node) -> Kind { s.cells[n.at].kind }
 /// Whether `n` is a tag or the document.
 pub fn Soup.is_tag(s: Soup, n: Node) -> bool { s.cells[n.at].kind.is_tag() }
 
-/// A tag's name, `[document]` for the document, or empty for text.
+/// A tag's name without its prefix, `[document]` for the document, or empty for text.
 pub fn Soup.name(s: Soup, n: Node) -> view str { name_at(s, n.at) }
 
-/// A tag's namespace prefix, or empty. Only `new_tag_with_prefix` sets one.
-pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s.cells[n.at]).to_u64()] }
+/// A tag's namespace prefix, or empty. Only XML and `new_tag_with_prefix` give a tag one.
+pub fn Soup.prefix(s: Soup, n: Node) -> view str { s.tag_names.texts[prefix_of(s, s.cells[n.at]).to_u64()] }
+
+/// The namespace of a tag in XML, such as `http://www.w3.org/2005/Atom`, or empty when it has none.
+pub fn Soup.namespace(s: Soup, n: Node) -> view str { uri_text(s, uri_of(s, n.at)) }
+
+/// The namespace of attribute `name` in XML, or empty when it has none.
+pub fn Soup.attr_namespace(s: Soup, n: Node, name: str) -> view str {
+    let i = find_attr(s, n.at, name)
+    uri_text(s, if i == NOWHERE { NO_URI } else { s.attrs[i].uri.to_u32() })
+}
+
+@inline
+priv fn uri_text(s: Soup, uri: u32) -> view str { if uri == NO_URI { "" } else { s.uris.texts[uri.to_u64()] } }
+
+/// The place in `Soup.uris` of the namespace of the node at `at`.
+@inline
+priv fn uri_of(s: Soup, at: u32) -> u32 { space_of(s, s.cells[at]).uri }
+
+/// The place in `Soup.uris` for `uri`, which is new if the document has not had it before.
+priv fn uri_id(mut s: Soup, uri: view str) -> u32 {
+    if s.uris.texts.is_empty() {
+        s.uris = new_names()
+        for usual in USUAL_URIS { let _ = add_name(mut s.uris, usual) }
+    }
+    let id = recall_name(mut s.uris, uri)
+    if id == NIL { add_name(mut s.uris, uri) } else { id }
+}
+
+/// The most namespaces that attributes can be in. Any others count as none.
+priv const MAX_ATTR_URIS: u32 = 0xffff
+priv fn attr_uri(uri: u32) -> u16 { if uri > MAX_ATTR_URIS { 0 } else { uri.to_u16() } }
+
+/// The name of an attribute without its prefix.
+priv fn local_name(name: view str) -> view str {
+    if find_byte(name, 0, ':') is .Some(colon) { name[(colon + 1)..name.len()] } else { name }
+}
+
+/// The prefix and the namespace of a node.
+@inline
+priv fn space_of(s: Soup, c: Cell) -> Space {
+    if c.kind is .Tag && c.rest >= PREFIXED { s.spaces[(c.rest - PREFIXED).to_u64()] } else { Space { prefix: NO_NAME } }
+}
 
 /// The place of a node's prefix in `Soup.tag_names`.
 @inline
-priv fn prefix_of(c: Cell) -> u32 { if c.kind is .Tag && c.rest >= PREFIXED { c.rest - PREFIXED } else { NO_NAME } }
+priv fn prefix_of(s: Soup, c: Cell) -> u32 { space_of(s, c).prefix }
 
 @inline
 priv fn name_at(s: Soup, at: u32) -> view str { s.tag_names.texts[s.cells[at].name.to_u64()] }
@@ -317,7 +409,7 @@ pub fn Soup.set_name(mut s: Soup, n: Node, name: str) {
 /// The text of a text, comment or other string node, unescaped. Empty for a tag.
 pub fn Soup.data(s: Soup, n: Node) -> view str { data_at(s, n.at) }
 
-/// Where `n` started in the markup, when `n` is a tag the parser made.
+/// Where `n` started in the markup, when `n` is a tag the parser made. `None` in XML, as in Beautiful Soup.
 pub fn Soup.position(s: Soup, n: Node) -> Option<Position> {
     let c = s.cells[n.at]
     if !(c.kind is .Tag) || c.rest == 0 || c.rest >= PREFIXED { return .None }
@@ -609,6 +701,14 @@ pub fn Soup.set_attr(mut s: Soup, n: Node, name: str, value: str) {
     put_attr(mut s, n.at, name, ONE, text)
 }
 
+/// `set_attr` for an attribute in a namespace of XML: `("http://www.w3.org/1999/xlink", "xlink:href", "/x")`. The
+/// document has to declare the prefix as well, with an `xmlns` attribute.
+pub fn Soup.set_attr_in_namespace(mut s: Soup, n: Node, uri: str, name: str, value: str) {
+    s.set_attr(n, name, value)
+    let i = find_attr(s, n.at, name)
+    if i != NOWHERE { s.attrs[i].uri = attr_uri(uri_id(mut s, uri)) }
+}
+
 /// Sets attribute `name` to a list, which prints joined with spaces.
 pub fn Soup.set_attr_list(mut s: Soup, n: Node, name: str, items: Vec<str>) {
     if !(s.cells[n.at].kind is .Tag) { return }
@@ -641,7 +741,7 @@ priv fn put_attr(mut s: Soup, at: u32, name: str, form: u8, text: Span) {
     print_anew(mut s, at, PLAIN)
     let i = find_attr(s, at, name)
     if i != NOWHERE {
-        s.attrs[i] = AttrCell { name: s.attrs[i].name, form, text }
+        s.attrs[i] = AttrCell { name: s.attrs[i].name, uri: s.attrs[i].uri, form, text }
         return
     }
     let id = attr_name_id(mut s, name)
@@ -791,8 +891,7 @@ priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool
         return if stripped { strip(text_at(s, string_of(c))).to_owned() } else { text_at(s, string_of(c)).to_owned() }
     }
     if s.cells[at].first == NIL { return "" }
-    let d: [u8] = s.pool
-    let out = if at == 0 { std.text.with_capacity(d.len() / 2) } else { "" }
+    let out = if at == 0 { std.text.with_capacity(s.pool.len() / 2) } else { "" }
     // Text is put together here first, and checked while it is in the cache.
     let batch: [u8; 1024] = [0; 1024]
     let held: u64 = 0
@@ -815,7 +914,7 @@ priv fn joined(s: Soup, at: u32, separator: str, separated: bool, stripped: bool
                 }
                 first = false
             }
-            held = gather(mut out, mut batch, held, d, from, to)
+            held = gather(mut out, mut batch, held, s.pool, from, to)
         }
     }
     flush(mut out, batch[0..held])
@@ -829,6 +928,9 @@ priv fn edges(pool: str, span: Span, stripped: bool) -> (u64, u64) {
     if stripped { strip_ends(pool, from, to) } else { (from, to) }
 }
 
+/// From this length on, `joined` adds a piece by itself.
+priv const LONG_PIECE: u64 = 128
+
 /// Adds a piece of text to `out`. Only whole ones come here, so they are always valid.
 @inline
 priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? () }
@@ -837,29 +939,33 @@ priv fn flush(mut out: str, text: [u8]) { std.text.push_utf8(mut out, text) ?? (
 /// room. Returns how many bytes `batch` has then.
 @inline(always)
 @overflow(wrap)
-priv fn gather(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+priv fn gather(mut out: str, mut batch: [u8], held: u64, text: str, from: u64, to: u64) -> u64 {
+    let d: [u8] = text
     // Most are short enough for two steps.
     if to - from <= STEP * 2 && from + STEP * 2 <= d.len() && held + STEP * 2 <= batch.len() {
         std.simd.u8x32.store(std.simd.u8x32.load(d, from), mut batch, held)
         std.simd.u8x32.store(std.simd.u8x32.load(d, from + STEP), mut batch, held + STEP)
         return held + (to - from)
     }
-    put_other(mut out, mut batch, held, d, from, to)
+    put_other(mut out, mut batch, held, text, from, to)
 }
 
 @inline(never)
 @overflow(wrap)
-priv fn put_other(mut out: str, mut batch: [u8], held: u64, d: [u8], from: u64, to: u64) -> u64 {
+priv fn put_other(mut out: str, mut batch: [u8], held: u64, text: str, from: u64, to: u64) -> u64 {
+    let d: [u8] = text
     let n = to - from
     let at = held
+    // A long piece needs no second check, so it doesn't go by way of the batch.
+    if n >= LONG_PIECE {
+        flush(mut out, batch[0..at])
+        out.push(text[from..to])
+        return 0
+    }
     // Leaves room for another two steps.
     if at + std.num.max(n, STEP) + STEP > batch.len() {
         flush(mut out, batch[0..at])
         at = 0
-        if n + STEP > batch.len() {
-            flush(mut out, d[from..to])
-            return 0
-        }
     }
     let i: u64 = 0
     while i < n && from + i + STEP <= d.len() {
@@ -952,6 +1058,7 @@ priv fn same_value(s: Soup, a: AttrCell, b: AttrCell) -> bool {
 /// nothing. Returns whether they print as they are in the markup from `at` to `end`.
 @inline(never)
 priv fn type_attrs(mut s: Soup, page: str, tag: u32, from: u64, at: u64, end: u64) -> bool {
+    if s.xml { return false }
     let content_type = false
     let charset = false
     let to = at
@@ -1038,6 +1145,7 @@ priv fn add_tag(mut s: Soup, name: u32, from: u64) -> u32 {
 
 /// Adds a string node that is not in the tree yet.
 priv fn add_string(mut s: Soup, kind: Kind, held: Span) -> u32 {
-    s.cells.push(Cell { kind, at: held.at, rest: held.len })
+    let state = if s.xml && kind is .ProcessingInstruction { XML_END } else { 0 }
+    s.cells.push(Cell { kind, state, at: held.at, rest: held.len })
     s.cells.len().to_u32() - 1
 }

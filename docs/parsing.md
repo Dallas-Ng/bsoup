@@ -1,7 +1,7 @@
 # Parsing
 
-Turn text or bytes into a `Soup`: what the parser does with broken markup, how it finds the encoding of
-a download, and how to keep only part of a big page.
+Turn text or bytes into a `Soup`: what the parser does with broken markup, how to read XML, how it finds the
+encoding of a download, and how to keep only part of a big page.
 
 ## Parse text
 
@@ -53,7 +53,7 @@ assert first.query_attr("a", "href")? == ["/one"]
 ### Where a tag was
 
 `position` gives the line, counted from 1, and the column, counted from 0, of a tag's start in the
-markup. It gives `None` for text and for tags you made yourself.
+markup. It gives `None` for text, for tags you made yourself, and in XML.
 
 ```blood
 let lines = bsoup.Soup.parse("<ul>\n  <li>x</li>\n</ul>")?
@@ -61,6 +61,113 @@ if lines.query_one("li")? is .Some(li) {
     assert lines.position(li) == .Some(bsoup.Position { line: 2, column: 2 })
 }
 ```
+
+## Parse XML
+
+`Soup.parse_xml` reads RSS and Atom feeds, sitemaps and other XML, as `BeautifulSoup(markup, "xml")` does.
+`Soup.parse` would read them by the rules of HTML, and give wrong answers without an error: it takes the
+address in `<link>https://...</link>` out of its tag, for one.
+
+```blood
+let feed = bsoup.Soup.parse_xml("""
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<item>
+  <title><![CDATA[Tea & jam]]></title>
+  <link>https://example.com/tea</link>
+  <pubDate>Mon, 5 Jan 2026 09:00:00 GMT</pubDate>
+  <dc:creator>Ann</dc:creator>
+</item>
+</channel>
+</rss>
+""")?
+for item in feed.find_all_tags(feed.root(), "item") {
+    let .Some(link) = feed.find_tag(item, "link") else { continue }
+    let .Some(date) = feed.find_tag(item, "pubDate") else { continue }
+    assert feed.text(link) == "https://example.com/tea"
+    assert feed.text(date) == "Mon, 5 Jan 2026 09:00:00 GMT"
+}
+assert feed.query_text("item > title")? == ["Tea & jam"]
+```
+
+`ParseOptions { format: .Xml }` does the same in `parse_with`. A feed that you download is bytes:
+
+```blood
+let sitemap = bsoup.Soup.from_bytes(b"<urlset><url><loc>https://example.com/</loc></url></urlset>", bsoup.ByteOptions.xml())?
+assert sitemap.query_text("loc")? == ["https://example.com/"]
+```
+
+| In XML | What happens |
+| --- | --- |
+| `<pubDate>` | Names keep their case, and `pubdate` finds nothing |
+| `<link>`, `<script>`, `<pre>` | No tag has rules of its own |
+| `<p></p>` and `<p/>` | Both print as `<p/>` |
+| `class="a b"` | One value, not a list |
+| `<p>`, `<table>` | Only those of XHTML count for `block_text` and `table_rows` |
+| `<![CDATA[a & b]]>` | Becomes ordinary text |
+| `<?xml version="1.0"?>` | Is dropped, and [printing](printing.md#xml) writes a new one |
+
+### Prefixes and namespaces
+
+`name` gives a tag's name without its prefix. A search finds a tag by either.
+
+```blood
+let .Some(by) = feed.find_tag(feed.root(), "dc:creator") else { return }
+assert feed.name(by) == "creator"
+assert feed.prefix(by) == "dc"
+assert feed.namespace(by) == "http://purl.org/dc/elements/1.1/"
+assert feed.find_tag(feed.root(), "creator") == .Some(by)
+```
+
+An attribute's prefix is a part of its name: `s.attr(n, "xlink:href")`. As in Beautiful Soup, a prefix that
+the document never declares is dropped, and if two prefixes stand for one namespace, the one declared
+last is given to all its tags.
+
+### XML that isn't well-formed
+
+XML has to be well-formed, so anything else fails with `ParseError`. A tag that isn't closed, a bare `&`
+and an entity of HTML such as `&nbsp;` are the usual reasons.
+
+```blood
+let bad = "<item><title>Tea & jam</title></item>"
+let stopped = try {
+    let _ = bsoup.Soup.parse_xml(bad)?
+    0
+} catch {
+    bsoup.ParseError { at } => at
+}
+assert bad[0..stopped] == "<item><title>Tea "
+assert bsoup.ParseError { at: stopped }.position(bad) == bsoup.Position { line: 1, column: 17 }
+```
+
+`ParseOptions { format: .RepairedXml }` reads on after a mistake, as Beautiful Soup does with lxml:
+
+```blood
+let mended = bsoup.Soup.parse_with(bad, bsoup.ParseOptions { format: .RepairedXml })?
+assert mended.query_text("title")? == ["Tea  jam"]
+```
+
+A repair can lose text without telling you, so parse strictly first and repair only what fails.
+
+| The mistake | What the repair does |
+| --- | --- |
+| A bare `&`, or an entity that XML doesn't have | Leaves it out |
+| A tag that is never closed | Closes it at the end |
+| An end tag with the wrong name | Closes the innermost open tag |
+| `<a b=1>` | Leaves out the attribute, and makes the rest of the tag text |
+| A `<` that starts no tag, as in `a < b` | Drops everything from there on |
+| Anything but comments and instructions after the outermost tag, or text before it | Drops everything from there on |
+
+Blank lines before `<?xml ...?>` are an error too, but so common in feeds that bsoup allows them. As in
+Beautiful Soup, the declaration then becomes a node, and prints after the new one.
+
+Entities that a document declares in its DOCTYPE are never replaced, since a small file could grow without
+end that way. Using one is an error too, which a repair leaves out. bsoup never loads another file, so of a
+DOCTYPE only an `<!ATTLIST` inside it matters: it can declare namespaces, and say that a value is a list of words
+with one space between them.
+
+An empty text gives an empty document, to [build](editing.md#make-nodes) XML in.
 
 ## Keep only part of a page
 
@@ -102,7 +209,7 @@ assert w.text(w.root()) == "caf\u{e9}"
 | Ask the `Soup` | To learn |
 | --- | --- |
 | `original_encoding()` | What the bytes were decoded with. `None` if you parsed a `str` |
-| `declared_encoding()` | What the markup claimed |
+| `declared_encoding()` | What the markup claimed. Always `None` for XML, as in Beautiful Soup |
 | `contains_replacement_characters()` | Whether something could not be decoded and became U+FFFD |
 
 ### Encodings

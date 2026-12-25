@@ -78,7 +78,7 @@ priv const MAX_AROUND: u64 = 1000
 ///   blank lines at the start of a block in it, and all whitespace at the end of one, are left out.
 ///
 /// It leaves out comments, and scripts, styles and templates unless `n` is one. It doesn't know what a style
-/// sheet hides.
+/// sheet hides. In XML, only tags of XHTML are blocks, cells or scripts.
 pub fn Soup.block_text(s: Soup, n: Node) -> str {
     let c = s.cells[n.at]
     let l = BlockText { out: if n.at == 0 { new_long_sink(s.pool.len() / 2) } else { new_sink(STEP * 4) } }
@@ -89,7 +89,7 @@ pub fn Soup.block_text(s: Soup, n: Node) -> str {
         if here.kind.is_tag() {
             let role = role_at(s, at)
             if !(role is .Inline) { start_block(mut l, at, role) }
-            if here.first != NIL && !s.tags[here.name.to_u64()].is_template {
+            if here.first != NIL && !is_unseen(s, at) {
                 at = here.first
                 continue
             }
@@ -110,7 +110,13 @@ pub fn Soup.block_text(s: Soup, n: Node) -> str {
     finish(move l.out)
 }
 
-priv fn role_at(s: Soup, at: u32) -> Role { s.tags[s.cells[at].name.to_u64()].role }
+/// The role of the tag at `at`. In XML only the tags of XHTML have one.
+@inline
+priv fn role_at(s: Soup, at: u32) -> Role { if is_html_tag(s, at) { s.tags[s.cells[at].name.to_u64()].role } else { .Inline } }
+
+/// Whether a reader never sees what is in the tag at `at`. In HTML, the text of scripts and styles says so itself.
+@inline
+priv fn is_unseen(s: Soup, at: u32) -> bool { is_template(s, at) || s.xml && named_one_of(s, at, ["script", "style"]) }
 
 /// Whether the node at `at` is a `<pre>` or `<textarea>`, or inside one.
 priv fn keeps_around(s: Soup, at: u32) -> bool {

@@ -318,7 +318,7 @@ priv fn XmlParser.xml_text(mut p: XmlParser, src: str, i: u64) -> u64 fails { Pa
             let (after, _) = p.xml_reference(src, at, mut text)?
             at = after
             // One that stands for nothing makes no text.
-            if !text.is_empty() { add_text(mut p.build, src, text) }
+            if !text.is_empty() { add_piece(mut p.build, src, text) }
             continue
         }
         let (end, plain) = text_end(d, at)

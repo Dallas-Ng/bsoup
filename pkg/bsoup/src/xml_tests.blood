@@ -274,3 +274,16 @@ test "nodes with namespaces of their own can be copied one by one" {
     let copies = out.find_all_tags(out.root(), "t")
     assert copies.len() == n && out.namespace(copies[n - 1]) == "u${n - 1}" && out.prefix(copies[0]) == "p"
 }
+
+test "blocks and tables of XHTML" {
+    let body = "<p>One <b>t</b>wo</p><script>x()</script><table><tr><td rowspan='2'>a</td><td>b</td></tr><tr><td>c<style>y</style></td></tr></table>"
+    let page = Soup.parse_xml("<html xmlns='http://www.w3.org/1999/xhtml'>$body</html>")?
+    assert page.block_text(page.root()) == "One two\na\tb\nc"
+    let .Some(table) = page.find_tag(page.root(), "table") else { assert false; return }
+    assert page.table_rows(table) == [["a", "b"], ["a", "c"]]
+    // The same names mean nothing in other XML.
+    let other = Soup.parse_xml("<shop><table><td>oak</td></table><script>text</script></shop>")?
+    assert other.block_text(other.root()) == "oaktext"
+    let .Some(oak) = other.find_tag(other.root(), "table") else { assert false; return }
+    assert other.table_rows(oak).is_empty()
+}

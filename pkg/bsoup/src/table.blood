@@ -1,0 +1,260 @@
+namespace bsoup
+
+// Tables as rows of text. Beautiful Soup has nothing like it. `pandas.read_html` does much the same.
+
+/// The text of each cell of the table `n`, row by row, as `clean_text` gives it. A cell with a `colspan` or
+/// `rowspan` is repeated in every place it covers. Rows may differ in length. A table inside a cell is part of
+/// that cell's text. For another tag, such as a `<tbody>`, this gives the rows inside it that aren't in a table of
+/// their own, so for the whole document it gives none. Templates are left out, unless `n` is one.
+/// In XML, only tables of XHTML count.
+///
+/// A small page could ask for more cells than fit in memory, so what spans add is limited: to 2 million cells
+/// and 32 MB of text, plus four times what the table has itself. After that, spans count as 1.
+pub fn Soup.table_rows(s: Soup, n: Node) -> Vec<Vec<str>> {
+    let t = Table {}
+    read_cells(mut t, s, n.at)
+    if !t.wide.is_empty() { fill_spans(mut t) }
+    move t.rows
+}
+
+/// How many cells spans may add to a table, and how many bytes of text. For each that it has itself, they
+/// may add `SPARE_TIMES` more.
+priv const SPARE_CELLS: u64 = 2_000_000
+priv const SPARE_BYTES: u64 = 32_000_000
+priv const SPARE_TIMES: u64 = 4
+
+/// The most that HTML lets a cell span.
+priv const MOST_COLUMNS: u64 = 1000
+priv const MOST_ROWS: u64 = 65534
+
+/// What `read_cells` finds.
+priv struct Table {
+    rows: Vec<Vec<str>> = []
+    // The first row of each row group. A row group may have none, and then the next starts there too.
+    groups: Vec<u64> = []
+    // The cells that span more than one place.
+    wide: Vec<Wide> = []
+}
+
+/// A cell that spans several columns or rows: which one it is of which row. `down` is 0 for one that goes on
+/// to the end of the row group.
+@derive(Copy)
+priv struct Wide {
+    row: u64
+    cell: u64
+    across: u64
+    down: u64
+}
+
+/// A cell, row or row group that the walk is inside of.
+@derive(Copy)
+priv struct Within {
+    at: u32
+    // The row for the cells in it, or `NOWHERE` if there is no `<tr>` around them.
+    tr: u64 = NOWHERE
+    // The cell that its text is for, or `NOWHERE`.
+    row: u64 = NOWHERE
+    cell: u64 = NOWHERE
+}
+
+/// Collects the rows inside `top` in one walk. A cell or row without an end tag holds the ones after it, so
+/// reading everything inside each cell could take the square of the time.
+priv fn read_cells(mut t: Table, s: Soup, top: u32) {
+    let colspan = known_name(s.attr_names, "colspan")
+    let rowspan = known_name(s.attr_names, "rowspan")
+    // What the walk is inside of, innermost last.
+    let open: Vec<Within> = [Within { at: top }]
+    // The nested table that the walk is inside of.
+    let nested = NIL
+    // The row for cells that have no `<tr>`, once there is one.
+    let implied = NOWHERE
+    let at = s.cells[top].first
+    while at != NIL {
+        let c = s.cells[at]
+        let into = if c.kind.is_tag() && is_unseen(s, at) { NIL } else { c.first }
+        let now = open[open.len() - 1]
+        if !c.kind.is_tag() {
+            if now.cell != NOWHERE && collects(s.cells[now.at].texts, c.kind) {
+                add_words(mut t.rows[now.row][now.cell], data_at(s, at))
+            }
+        } else if nested == NIL {
+            match role_at(s, at) {
+                .Cell => {
+                    let row = if now.tr != NOWHERE { now.tr } else { implied }
+                    if row == NOWHERE {
+                        row = t.rows.len()
+                        implied = row
+                        t.rows.push([])
+                    }
+                    let cell = t.rows[row].len()
+                    // Most cells hold one string, or nothing, and need no walk.
+                    let one = c.first != NIL && s.cells[c.first].next == NIL && !s.cells[c.first].kind.is_tag()
+                    if one { into = NIL }
+                    let known = one && collects(c.texts, s.cells[c.first].kind)
+                    t.rows[row].push(if known { strip(data_at(s, c.first)).to_owned() } else { "" })
+                    if c.many > 0 {
+                        let across = span_of(s, at, colspan, 1, MOST_COLUMNS)
+                        let down = span_of(s, at, rowspan, 0, MOST_ROWS)
+                        if across != 1 || down != 1 { t.wide.push(Wide { row, cell, across, down }) }
+                    }
+                    if into != NIL { open.push(Within { at, tr: now.tr, row, cell }) }
+                }
+                .Row => {
+                    open.push(Within { at, tr: t.rows.len() })
+                    implied = NOWHERE
+                    // Rows are often as long as the one before.
+                    let room = if t.rows.is_empty() { 0 } else { std.num.min(t.rows[t.rows.len() - 1].len(), 32) }
+                    t.rows.push(Vec.with_capacity(room))
+                }
+                .RowGroup => {
+                    open.push(Within { at })
+                    implied = NOWHERE
+                    t.groups.push(t.rows.len())
+                }
+                .Table => { nested = at }
+                _ => {}
+            }
+        }
+        if into != NIL {
+            at = into
+            continue
+        }
+        // On to the next node, out of everything that ends here.
+        loop {
+            if at == nested { nested = NIL }
+            if open[open.len() - 1].at == at {
+                let ended = open.pop() ?? now
+                // What follows a row group is in another one.
+                if ended.tr == NOWHERE && ended.cell == NOWHERE {
+                    implied = NOWHERE
+                    t.groups.push(t.rows.len())
+                }
+            }
+            if s.cells[at].next != NIL {
+                at = s.cells[at].next
+                break
+            }
+            at = s.cells[at].parent
+            if at == top { return }
+        }
+    }
+}
+
+/// Adds `text` to that of a cell, after a space if it has some already.
+priv fn add_words(mut cell: str, text: str) {
+    let words = strip(text)
+    if words.is_empty() { return }
+    if !cell.is_empty() { cell.push(" ") }
+    cell.push(words)
+}
+
+/// How far the tag at `at` spans, by the attribute whose name has the number `id`: between `least` and `most`,
+/// or 1 if it doesn't say.
+priv fn span_of(s: Soup, at: u32, id: u32, least: u64, most: u64) -> u64 {
+    let i = attr_numbered(s, at, id)
+    let n = if i == NOWHERE { NOWHERE } else { leading_number(text_at(s, s.attrs[i].text)) }
+    if n == NOWHERE || n < least { 1 } else { std.num.min(n, most) }
+}
+
+/// The number that `text` starts with, by HTML's rules for parsing non-negative integers, or `NOWHERE`.
+/// Anything past a million is the same.
+priv fn leading_number(text: str) -> u64 {
+    let i: u64 = 0
+    while is_css_space(peek(text, i)) { i += 1 }
+    let sign = peek(text, i)
+    if sign == '-' || sign == '+' { i += 1 }
+    if !is_digit_byte(peek(text, i)) { return NOWHERE }
+    let n: u64 = 0
+    while is_digit_byte(peek(text, i)) {
+        n = std.num.min(n * 10 + (peek(text, i) - '0').to_u64(), 1_000_000)
+        i += 1
+    }
+    if sign == '-' && n > 0 { NOWHERE } else { n }
+}
+
+/// A place in a column that a cell above covers. The cell is the one at `at` in `row`, once its spans are filled
+/// in, and it covers the rows before `end`.
+@derive(Copy)
+priv struct Held {
+    row: u64 = 0
+    at: u64 = 0
+    end: u64 = 0
+}
+
+/// Puts the text of each cell that spans several places in all of them, the way HTML lays out a table. Where two
+/// cells cover the same place, the one that comes first has that column to itself.
+priv fn fill_spans(mut t: Table) {
+    let spare = SPARE_CELLS
+    let spare_bytes = SPARE_BYTES
+    for row in t.rows {
+        spare += row.len() * SPARE_TIMES
+        for text in row { spare_bytes += text.len() * SPARE_TIMES }
+    }
+    // A cell or row that wasn't closed can hold a cell of a row that began before the last one.
+    t.wide.sort_by { a, b => std.num.by_key(a, b) { w => w.row } }
+    // For each column, what covers it from above. The last one is always covered in the row that comes next.
+    let held: Vec<Held> = []
+    let next: u64 = 0
+    let group: u64 = 0
+    for r in 0..t.rows.len() {
+        if held.is_empty() && !(next < t.wide.len() && t.wide[next].row == r) { continue }
+        while group < t.groups.len() && t.groups[group] <= r { group += 1 }
+        let end = if group < t.groups.len() { t.groups[group] } else { t.rows.len() }
+        let cells: Vec<str> = std.mem.take(mut t.rows[r])
+        let out: Vec<str> = Vec.with_capacity(std.num.max(cells.len(), held.len()))
+        for i in 0..cells.len() {
+            while covering(t, held, out.len(), r) is .Some(text) { out.push(text) }
+            let across: u64 = 1
+            let down: u64 = 1
+            if next < t.wide.len() && t.wide[next].row == r && t.wide[next].cell == i {
+                let w = t.wide[next]
+                next += 1
+                let rows = if w.down == 0 { end - r } else { std.num.min(w.down, end - r) }
+                let more = w.across * rows - 1
+                if more <= spare && more * cells[i].len() <= spare_bytes {
+                    spare -= more
+                    spare_bytes -= more * cells[i].len()
+                    across = w.across
+                    down = rows
+                } else {
+                    spare = 0
+                }
+            }
+            let at = out.len()
+            out.push(std.mem.take(mut cells[i]))
+            for k in at..(at + across) {
+                if k > at {
+                    if covering(t, held, k, r) is .Some(text) {
+                        out.push(text)
+                        continue
+                    }
+                    out.push(out[at].clone())
+                }
+                if down > 1 {
+                    for _ in held.len()..std.num.max(held.len(), k + 1) { held.push(Held {}) }
+                    held[k] = Held { row: r, at, end: r + down }
+                }
+            }
+        }
+        let used = out.len()
+        while out.len() < held.len() {
+            if covering(t, held, out.len(), r) is .Some(text) {
+                out.push(text)
+                used = out.len()
+            } else if spare > 0 {
+                spare -= 1
+                out.push("")
+            } else {
+                held.clear()
+            }
+        }
+        out.truncate(used)
+        t.rows[r] = move out
+        while !held.is_empty() && held[held.len() - 1].end <= r + 1 { held.truncate(held.len() - 1) }
+    }
+}
+
+/// The text of the cell above that covers column `k` in row `r`, if there is one.
+priv fn covering(t: Table, held: Vec<Held>, k: u64, r: u64) -> Option<str> {
+    if k < held.len() && held[k].end > r { .Some(t.rows[held[k].row][held[k].at].clone()) } else { .None }
+}

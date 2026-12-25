@@ -43,7 +43,7 @@ pages = [
 title = "Reference"
 pages = [
     { page = "api-parse", title = "Parsing and encodings", summary = "Every public name that turns markup or bytes into a Soup.", source = ["parser", "xml", "encoding"] },
-    { page = "api-tree", title = "Tree, attributes and text", summary = "Every public name for looking around a parsed document.", source = ["tree"] },
+    { page = "api-tree", title = "Tree, attributes and text", summary = "Every public name for looking around a parsed document.", source = ["tree", "block", "table"] },
     { page = "api-search", title = "Search and filters", summary = "Every public name for finding nodes without CSS.", source = ["filter", "search"] },
     { page = "api-css", title = "CSS selectors and queries", summary = "Every public name for finding nodes with CSS.", source = ["query", "css/match", "css/selector"] },
     { page = "api-edit", title = "Editing", summary = "Every public name that changes the tree.", source = ["edit"] },

@@ -2,25 +2,20 @@
 namespace examples.table
 
 /// The cells of the first table in `html`, row by row.
-pub fn table_rows(html: str) -> Vec<Vec<str>> fails { bsoup.ParseError, bsoup.SelectorError } {
+pub fn first_table(html: str) -> Vec<Vec<str>> fails { bsoup.ParseError } {
     let s = bsoup.Soup.parse(html)?
-    let rows: Vec<Vec<str>> = []
-    let .Some(first) = s.find_tag(s.root(), "table") else { return rows }
-    let cell = bsoup.Selector.compile("th, td")?
-    for tr in s.find_all_tags(first, "tr") {
-        // `filter` looks at direct children only.
-        rows.push([s.clean_text(c) for c in cell.filter(s, tr)])
-    }
-    rows
+    if s.find_tag(s.root(), "table") is .Some(table) { s.table_rows(table) } else { [] }
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError, bsoup.SelectorError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, bsoup.ParseError } {
+    // London and Leeds share the cell with their country.
     let page = """
 <table>
-  <tr><th>City</th><th>Population</th></tr>
-  <tr><td>Singapore</td><td>6,040,000</td></tr>
-  <tr><td><b>London</b></td><td>8,950,000</td></tr>
+  <tr><th>Country</th><th>City</th><th>Population</th></tr>
+  <tr><td>Singapore</td><td>Singapore</td><td>6,040,000</td></tr>
+  <tr><td rowspan=2>England</td><td><b>London</b></td><td>8,950,000</td></tr>
+  <tr><td>Leeds</td><td>812,000</td></tr>
 </table>
 """
-    for row in table_rows(page)? { examples.say(std.text.join(row, " | "))? }
+    for row in first_table(page)? { examples.say(std.text.join(row, " | "))? }
 }

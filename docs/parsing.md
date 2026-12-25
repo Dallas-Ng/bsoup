@@ -105,6 +105,7 @@ assert sitemap.query_text("loc")? == ["https://example.com/"]
 | `<link>`, `<script>`, `<pre>` | No tag has rules of its own |
 | `<p></p>` and `<p/>` | Both print as `<p/>` |
 | `class="a b"` | One value, not a list |
+| `<p>`, `<table>` | Only those of XHTML count for `block_text` and `table_rows` |
 | `<![CDATA[a & b]]>` | Becomes ordinary text |
 | `<?xml version="1.0"?>` | Is dropped, and [printing](printing.md#xml) writes a new one |
 

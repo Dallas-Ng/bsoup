@@ -98,16 +98,17 @@ if w.find_next_sibling(h2, bsoup.Filter.any()) is .Some(p) { assert w.name(p) ==
 
 ### Words run together, or come apart
 
-`text` adds nothing between strings, and `clean_text` adds a space between all of them. Neither knows which
-tags start a new line.
+`text` adds nothing between strings, and `clean_text` adds a space between all of them. `block_text` knows
+which tags start a new line, and leaves the words in it whole.
 
 ```blood
 let v = bsoup.Soup.parse("<p>Leek</p><p>Pe<b>a</b></p>")?
 assert v.text(v.root()) == "LeekPea"
 assert v.clean_text(v.root()) == "Leek Pe a"
+assert v.block_text(v.root()) == "Leek\nPea"
 ```
 
-Take the text of each block by itself, or see [Text block by block](pages-for-models.md#text-block-by-block).
+See [Text block by block](pages-for-models.md#text-block-by-block).
 
 ### Two classes find either one
 

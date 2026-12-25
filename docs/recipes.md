@@ -52,21 +52,21 @@ to that instead. [examples/links.blood](../examples/links.blood) picks links by 
 
 ## Read a table into rows
 
-`filter` takes the cells that are direct children of each row.
+`table_rows` gives the text of every cell, row by row.
 
 ```blood
-let rows: Vec<Vec<str>> = []
 if s.query_one("table")? is .Some(table) {
-    let cell = bsoup.Selector.compile("th, td")?
-    for tr in s.find_all_tags(table, "tr") {
-        rows.push([s.clean_text(c) for c in cell.filter(s, tr)])
-    }
+    assert s.table_rows(table) == [["Fruit", "Price"], ["Apple", "2"], ["Pear", "3"]]
 }
-assert rows == [["Fruit", "Price"], ["Apple", "2"], ["Pear", "3"]]
 ```
 
-It ignores `colspan` and `rowspan`, and takes rows of nested tables too. See
-[examples/table.blood](../examples/table.blood).
+- A cell with a `colspan` or `rowspan` is repeated in every place it covers, so columns stay in line.
+- Rows can differ in length. A row without cells is empty.
+- The text of a table inside a cell is part of that cell. Rows in a `<template>` are left out.
+- It reads a table whose `</td>` and `</tr>` tags are missing too.
+
+A page can ask for a huge table with a few spans. Past a limit that ordinary tables don't reach, a cell is
+no longer repeated. [examples/table.blood](../examples/table.blood) is a whole program.
 
 ## Follow a next page link
 

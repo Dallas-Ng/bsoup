@@ -403,7 +403,7 @@ priv fn add_markup(mut b: Builder, page: str, from: u64, to: u64, plain: bool) {
 }
 
 @inline
-priv fn add_text(mut b: Builder, page: str, text: str) { b.push_text(page, text) }
+priv fn add_piece(mut b: Builder, page: str, text: str) { b.push_text(page, text) }
 
 /// Adds `text` as a node of its own.
 priv fn add_alone(mut b: Builder, page: str, kind: Kind, text: str) {

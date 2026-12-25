@@ -8,9 +8,10 @@ test "collects external links" {
 }
 
 test "reads a table" {
-    assert examples.table.table_rows("<table><tr><th>a<td>b<tr><td>c</table>")?.len() == 2
-    assert examples.table.table_rows("<table><tr><th>a</th><td> b <i>c</i></td></tr></table>")? == [["a", "b c"]]
-    assert examples.table.table_rows("<p>none")?.is_empty()
+    assert examples.table.first_table("<table><tr><th>a<td>b<tr><td>c</table>")? == [["a", "b"], ["c"]]
+    assert examples.table.first_table("<table><tr><th rowspan=2>a</th><td> b <i>c</i></td></tr><tr><td>d</td></tr></table>")?
+        == [["a", "b c"], ["a", "d"]]
+    assert examples.table.first_table("<p>none")?.is_empty()
 }
 
 test "cleans a page" {

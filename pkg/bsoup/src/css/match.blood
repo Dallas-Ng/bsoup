@@ -882,10 +882,17 @@ priv fn classes_of(mut m: Matcher, s: Soup, at: u32) -> u64 {
 @inline
 priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
     let a = s.attrs[i]
+    // The usual case.
+    if classes.len() == 1 { return has_class(s, a, classes[0]) }
     for class in classes {
-        if !(if is_list(s, a) { has_item(s, a, class) } else { has_word(text_at(s, attr_span(s, a)), class) }) { return false }
+        if !has_class(s, a, class) { return false }
     }
     true
+}
+
+@inline
+priv fn has_class(s: Soup, a: AttrCell, class: str) -> bool {
+    if is_list(s, a) { has_item(s, a, class) } else { has_word(text_at(s, attr_span(s, a)), class) }
 }
 
 priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {

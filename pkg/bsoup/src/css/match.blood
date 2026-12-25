@@ -187,12 +187,22 @@ priv fn matches_tag_and_classes(s: Soup, at: u32, tag_id: u32, class_id: u32, cl
     if tag_id != NO_NAME && c.name != tag_id { return false }
     if classes.is_empty() { return true }
     let i = attr_numbered(s, at, class_id)
-    if i == NOWHERE { return false }
-    if classes.len() == 1 {
-        let a = s.attrs[i]
-        return if is_list(s, a) { has_item(s, a, classes[0]) } else { has_word(text_at(s, attr_span(s, a)), classes[0]) }
+    i != NOWHERE && has_classes(s, i, classes)
+}
+
+/// Adds every child of the node at `at` that `matches_tag_and_classes` to `out` if `all`. Otherwise returns the
+/// first one, or `NIL`.
+@inline
+priv fn children_like(s: Soup, at: u32, tag_id: u32, class_id: u32, classes: Vec<str>, all: bool, mut out: Vec<Node>) -> u32 {
+    let i = s.cells[at].first
+    while i != NIL {
+        if matches_tag_and_classes(s, i, tag_id, class_id, classes) {
+            if !all { return i }
+            out.push(Node { at: i })
+        }
+        i = s.cells[i].next
     }
-    has_classes(s, i, classes)
+    NIL
 }
 
 /// Direct child-chain matching for `:scope > A` and `:scope > A > B` without allocating a `Matcher`
@@ -208,15 +218,7 @@ priv fn try_scope_chain(only: Compound, s: Soup, n: Node, all: bool, mut out: Ve
     if is_bare_scope(p) {
         let class_id = if only.classes.is_empty() { NIL } else { known_name(s.attr_names, "class") }
         if !only.classes.is_empty() && class_id == NIL { return (NIL, true) }
-        let i = s.cells[n.at].first
-        while i != NIL {
-            if matches_tag_and_classes(s, i, x_tag, class_id, only.classes) {
-                if !all { return (i, true) }
-                out.push(Node { at: i })
-            }
-            i = s.cells[i].next
-        }
-        return (NIL, true)
+        return (children_like(s, n.at, x_tag, class_id, only.classes, all, mut out), true)
     }
     if is_tag_or_class(p) && p.related.len() == 1 && p.related[0].relation is .Parent && is_bare_scope(p.related[0]) {
         let p_tag = if p.tag.is_empty() { NO_NAME } else { known_name(s.tag_names, p.tag) }
@@ -227,14 +229,8 @@ priv fn try_scope_chain(only: Compound, s: Soup, n: Node, all: bool, mut out: Ve
         let i = s.cells[n.at].first
         while i != NIL {
             if matches_tag_and_classes(s, i, p_tag, class_id, p.classes) {
-                let j = s.cells[i].first
-                while j != NIL {
-                    if matches_tag_and_classes(s, j, x_tag, class_id, only.classes) {
-                        if !all { return (j, true) }
-                        out.push(Node { at: j })
-                    }
-                    j = s.cells[j].next
-                }
+                let found = children_like(s, i, x_tag, class_id, only.classes, all, mut out)
+                if found != NIL { return (found, true) }
             }
             i = s.cells[i].next
         }
@@ -481,7 +477,7 @@ priv fn keep_inside(mut m: Matcher, s: Soup, c: Compound, name: u32, steps: u64,
         let first = Cover { id: c.id }
         if m.start != 0 {
             // What is before the tag being searched only matters if it is around it.
-            first.next = first_from(all.len(), m.start + 1) { x => all[x] }
+            first.next = std.slice.partition_point(all) { i => i <= m.start }
             let up = m.start
             while up != NIL && !holds(mut m, s, up, c) { up = parent_tag(s, up) }
             if up != NIL {
@@ -886,13 +882,17 @@ priv fn classes_of(mut m: Matcher, s: Soup, at: u32) -> u64 {
 @inline
 priv fn has_classes(s: Soup, i: u64, classes: Vec<str>) -> bool {
     let a = s.attrs[i]
-    if classes.len() == 1 {
-        return if is_list(s, a) { has_item(s, a, classes[0]) } else { has_word(text_at(s, attr_span(s, a)), classes[0]) }
-    }
+    // The usual case.
+    if classes.len() == 1 { return has_class(s, a, classes[0]) }
     for class in classes {
-        if !(if is_list(s, a) { has_item(s, a, class) } else { has_word(text_at(s, attr_span(s, a)), class) }) { return false }
+        if !has_class(s, a, class) { return false }
     }
     true
+}
+
+@inline
+priv fn has_class(s: Soup, a: AttrCell, class: str) -> bool {
+    if is_list(s, a) { has_item(s, a, class) } else { has_word(text_at(s, attr_span(s, a)), class) }
 }
 
 priv fn attr_holds(mut m: Matcher, s: Soup, at: u32, t: AttrTest) -> bool {
@@ -1294,13 +1294,8 @@ priv fn text_holds(mut m: Matcher, s: Soup, at: u32, t: TextTest) -> bool {
         }
         // The first place at or after the start of `at`.
         let hits = m.texts[0].hits.values_view()[k]
-        let lo: u64 = 0
-        let hi = hits.len()
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2
-            if hits[mid] < from { lo = mid + 1 } else { hi = mid }
-        }
-        if lo < hits.len() && hits[lo] + text.len() <= to { return true }
+        let i = std.slice.partition_point(hits) { hit => hit < from }
+        if i < hits.len() && hits[i] + text.len() <= to { return true }
     }
     false
 }

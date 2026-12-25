@@ -11,6 +11,7 @@ each kind of change. They are the same for people and for agents.
 | `docs/` | The documentation, with the order of its pages in `site.toml` and the words it explains in `terms.toml` |
 | `changelog/` | [What changed](#changelog): a file for each version, and one for what comes next |
 | `examples/` | Short programs with tests, and a scraper to copy |
+| `tests/` | The tests of `bsoup` that only use what is public |
 | `site/` | The landing page and the look of the documentation. [Its README](site/README.md) has how to run it |
 | `tools/` | Scripts, listed below, the site's builder in `site/`, and the Blood programs that some of the scripts run |
 

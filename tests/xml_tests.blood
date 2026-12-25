@@ -1,0 +1,256 @@
+namespace tests
+
+/// More than any place in a text.
+priv const NOWHERE: u64 = 0xffffffffffffffff
+
+priv const FEED: str = """
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<item><title><![CDATA[Tea & jam]]></title><link>https://x.test/1</link><pubDate>Mon</pubDate><dc:creator>Ann</dc:creator></item>
+<item><title>A &lt;b&gt; &#38; c</title><link>https://x.test/2</link><pubDate/><creator>Bob</creator></item>
+</channel>
+</rss>
+"""
+
+priv fn xml_text(markup: str) -> str fails { bsoup.ParseError } {
+    let s = bsoup.Soup.parse_xml(markup)?
+    without_declaration(s)
+}
+
+/// What `s` prints after its declaration.
+priv fn without_declaration(s: bsoup.Soup) -> str {
+    let out = s.to_html(s.root())
+    out[39..out.len()].clone()
+}
+
+priv fn whole(s: bsoup.Soup) -> str { s.to_html(s.root()) }
+
+/// Where `markup` stops being well-formed, or `NOWHERE`.
+priv fn stops_at(markup: str) -> u64 {
+    try {
+        let _ = bsoup.Soup.parse_xml(markup)?
+        NOWHERE
+    } catch { bsoup.ParseError { at } => at }
+}
+
+priv fn names(s: bsoup.Soup, found: Vec<bsoup.Node>) -> str { std.text.join([s.text(n) for n in found], " ") }
+
+test "a feed" {
+    let s = bsoup.Soup.parse_xml(FEED)?
+    let root = s.root()
+    assert s.is_xml() && !bsoup.Soup.parse(FEED)?.is_xml()
+    assert names(s, s.find_all_tags(root, "link")) == "https://x.test/1 https://x.test/2"
+    assert names(s, s.find_all_tags(root, "title")) == "Tea & jam A <b> & c"
+    assert names(s, s.find_all_tags(root, "pubDate")) == "Mon "
+    assert s.find_all_tags(root, "pubdate").is_empty()
+    // A name finds a tag whatever its prefix, and one with a prefix only that.
+    assert names(s, s.find_all_tags(root, "creator")) == "Ann Bob"
+    assert names(s, s.find_all_tags(root, "dc:creator")) == "Ann"
+    assert names(s, s.find_all(root, bsoup.Filter.tags(["dc:creator", "link"]))) == "https://x.test/1 Ann https://x.test/2"
+    let .Some(by) = s.find_tag(root, "dc:creator") else { assert false; return }
+    assert s.name(by) == "creator" && s.prefix(by) == "dc" && s.namespace(by) == "http://purl.org/dc/elements/1.1/"
+    assert s.position(by) is .None
+    assert s.to_html(by) == "<dc:creator>Ann</dc:creator>"
+    // What was printed reads the same again.
+    assert whole(bsoup.Soup.parse_xml(s.to_html(root))?) == s.to_html(root)
+}
+
+test "names have no rules of their own in XML" {
+    let markup = "<A CLASS='x' class='a  b'><br>x</br><script>1 &lt; 2</script><pre>  </pre><meta charset='x'/><template><p/></template></A>"
+    assert xml_text(markup)? == "<A CLASS=\"x\" class=\"a  b\"><br>x</br><script>1 &lt; 2</script><pre> </pre><meta charset=\"x\"/><template><p/></template></A>"
+    let s = bsoup.Soup.parse_xml(markup)?
+    let .Some(top) = s.find_tag(s.root(), "A") else { assert false; return }
+    assert s.attr_value(top, "class") == .Some(.One("a  b"))
+    assert s.text(s.root()) == "x1 < 2 "
+    // So have those that are made for it.
+    s.append(top, s.new_tag("script", [("class", "a b")]))?
+    s.append(top, s.new_string_of(.ProcessingInstruction, "p x"))?
+    assert s.to_html(top).ends_with("</template><script class=\"a b\"/><?p x?></A>")
+}
+
+test "the declaration of XML" {
+    let s = bsoup.Soup.parse_xml("<?xml version='1.0' encoding='koi8-r'?><a/>")?
+    let root = s.root()
+    assert s.to_html(root) == "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<a/>"
+    assert s.decode(root, bsoup.DecodeOptions { encoding: .None }) == "<?xml version=\"1.0\"?>\n<a/>"
+    assert std.text.from_utf8(s.encode(root, "latin-1", bsoup.DecodeOptions {})?)? == "<?xml version=\"1.0\" encoding=\"latin-1\"?>\n<a/>"
+    assert s.prettify(root) == "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<a/>\n"
+    // Blank lines before it make it an instruction.
+    assert xml_text("\n <?xml version='1.0'?><a>&amp;</a>")? == "<?xml version='1.0'?><a>&amp;</a>"
+}
+
+test "XML from bytes" {
+    let options = bsoup.ByteOptions.xml()
+    let s = bsoup.Soup.from_bytes(b"<?xml version='1.0' encoding='windows-1251'?><a>\xcf\xf0</a>", move options)?
+    assert s.text(s.root()) == "Пр" && s.original_encoding() == .Some("windows-1251")
+    // A `<meta>` says nothing in XML.
+    let meta = bsoup.Soup.from_bytes(b"<a><meta charset='koi8-r'/>\xc3\xa9</a>", bsoup.ByteOptions.xml())?
+    assert meta.text(meta.root()) == "é"
+}
+
+test "namespaces go by where they are declared" {
+    // The last prefix for a namespace is the one that all its tags get, as in Beautiful Soup.
+    assert xml_text("<a:x xmlns:a='u' xmlns:b='u'><a:y a:k='1'/></a:x>")? == "<b:x xmlns:a=\"u\" xmlns:b=\"u\"><b:y b:k=\"1\"/></b:x>"
+    assert xml_text("<r xmlns:a='u'><b:x xmlns:b='u'><a:q/></b:x><a:y/></r>")? == "<r xmlns:a=\"u\"><b:x xmlns:b=\"u\"><b:q/></b:x><a:y/></r>"
+    // One that isn't declared goes, and two attributes may then be one.
+    assert xml_text("<n:a k='1' n:k='2' m:j='3'/>")? == "<a j=\"3\" k=\"2\"/>"
+    let s = bsoup.Soup.parse_xml("<feed xmlns='u'><e/><x xmlns=''><y/></x><e/></feed>")?
+    assert [s.namespace(n).to_owned() for n in s.descendants(s.root())] == ["u", "u", "", "", "u"]
+    // They come along to another document.
+    let t = bsoup.Soup.new()
+    let p = bsoup.Soup.parse_xml("<p:a xmlns:p='u'><p:b/><c/><?p?></p:a>")?
+    let .Some(from) = p.find_tag(p.root(), "a") else { assert false; return }
+    let to = t.adopt(p, from)
+    assert t.to_html(to) == p.to_html(from)
+    assert t.namespace(to) == "u" && t.prefix(to) == "p"
+}
+
+test "XML that isn't well-formed fails where it goes wrong" {
+    let wrong: Vec<(str, u64)> = [
+        ("<a><b></a>", 6), ("<a>", 3), ("<a/><b/>", 4), ("<a/>x", 4), ("x<a/>", 0), ("<a>\r\n &nbsp;</a>", 6), ("<a>x & y</a>", 5), ("<a>&#0;</a>", 3),
+        ("<a>&#xD800;</a>", 3), ("<a>]]></a>", 3), ("<a k=1/>", 5), ("<a k/>", 4), ("<a k='1' k='2'/>", 9), ("<a k='1'j='2'/>", 8), ("<a k='<'/>", 6),
+        ("<a k='", 5), ("<a k='&x;'/>", 6), ("<a\x01/>", 2), ("<a>\u{ffff}</a>", 3), ("<1/>", 1), ("<a", 2), ("<a/", 2), ("</a>", 0), ("<a></a", 3), ("<a></ab>", 3),
+        ("<a><!-- -- --></a>", 8), ("<a><!--", 3), ("<a><![CDATA[x</a>", 3), ("<![CDATA[x]]>", 0), ("<a><?xml x?></a>", 3), ("<a><?p", 3), ("<a><??></a>", 5),
+        ("<a/><!DOCTYPE a>", 4), ("<!DOCTYPE a><!DOCTYPE a><a/>", 12), ("<!DOCTYPE a [<!ENTITY x '>'><a/>", 28), ("<!DOCTYPE a PUBLIC 'x'><a/>", 22), ("<!doctype a><a/>", 0),
+    ]
+    for (markup, at) in wrong { assert "$markup ${stops_at(markup)}" == "$markup $at" }
+    assert bsoup.ParseError { at: 9 }.position("<a>\n<é>&") == bsoup.Position { line: 2, column: 4 }
+    assert bsoup.ParseError { at: 99 }.position("") == bsoup.Position { line: 1, column: 0 }
+    // An empty document is one to build in.
+    let s = bsoup.Soup.parse_xml("")?
+    s.append(s.root(), s.new_tag("urlset", []))?
+    assert s.to_html(s.root()) == "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<urlset/>"
+}
+
+test "a DOCTYPE declares nothing that counts" {
+    let bomb = "<!DOCTYPE a [<!ENTITY x \"xx>\"><!ENTITY y '&x;&x;'>%z;<!ATTLIST a k CDATA 'v'>]>"
+    assert xml_text("$bomb<a/>")? == "<!DOCTYPE a>\n<a/>"
+    assert stops_at("$bomb<a>&y;</a>") == bomb.len() + 3
+    assert stops_at("<!DOCTYPE a [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><a>&x;</a>") == 57
+}
+
+test "only part of some XML" {
+    for (name, want) in [("dc:creator", "<dc:creator>Ann</dc:creator>"), ("creator", "<dc:creator>Ann</dc:creator><creator>Bob</creator>")] {
+        let s = bsoup.Soup.parse_with(FEED, bsoup.ParseOptions { format: .Xml, only: .Some(bsoup.Filter.tag(name)) })?
+        assert without_declaration(s) == want
+    }
+}
+
+test "a selector goes by namespace and case in XML" {
+    let s = bsoup.Soup.parse_xml(FEED)?
+    let root = s.root()
+    assert names(s, s.select(root, "dc|creator")?) == "Ann"
+    assert names(s, s.select(root, "creator")?) == "Ann Bob"
+    assert names(s, s.select(root, "item > pubDate")?) == "Mon " && s.select(root, "pubdate")?.is_empty()
+    // Without the prefixes of a document, a selector needs its own.
+    let spaces: Map<str, str> = Map.new()
+    spaces.insert("x", "http://purl.org/dc/elements/1.1/")
+    let own = bsoup.Selector.compile_with("x|creator", spaces)?
+    assert names(s, own.select(s, root)) == "Ann" && bsoup.Selector.compile("dc|creator")?.select(s, root).is_empty()
+    let svg = bsoup.Soup.parse_xml("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><a xlink:href='/1'/><a href='/2'/><input checked=''/></svg>")?
+    assert svg.select(svg.root(), "[xlink|href]")?.len() == 1 && svg.select(svg.root(), "[href]")?.len() == 1
+    assert svg.select(svg.root(), "[*|href]")?.len() == 2
+    // A parent counts only in the right namespace.
+    let html: Map<str, str> = Map.new()
+    html.insert("", "http://www.w3.org/1999/xhtml")
+    assert bsoup.Selector.compile_with("*|svg > a, svg > *|a", html)?.select(svg, svg.root()).is_empty()
+    // Only a tag of HTML can be checked.
+    assert svg.select(svg.root(), ":checked")?.is_empty()
+    let page = bsoup.Soup.parse_xml("<html xmlns='http://www.w3.org/1999/xhtml'><input type='checkbox' checked=''/></html>")?
+    assert page.select(page.root(), ":checked")?.len() == 1
+}
+
+test "a tag and an attribute can be made in a namespace" {
+    let s = bsoup.Soup.parse_xml("<feed xmlns:m='urn:m' xmlns:l='urn:l'/>")?
+    let .Some(feed) = s.find_tag(s.root(), "feed") else { assert false; return }
+    let tag = s.new_tag_in_namespace("urn:m", "m:thumb", [("w", "1")])
+    s.append(feed, tag)?
+    s.set_attr_in_namespace(tag, "urn:l", "l:href", "/x")
+    assert s.to_html(tag) == "<m:thumb l:href=\"/x\" w=\"1\"/>"
+    assert s.namespace(tag) == "urn:m" && s.attr_namespace(tag, "l:href") == "urn:l" && s.attr_namespace(tag, "w") == ""
+    assert s.select(feed, "m|thumb[l|href]")?.len() == 1
+    // It is what reading it again gives.
+    let again = bsoup.Soup.parse_xml(s.to_html(s.root()))?
+    assert again.select(again.root(), "m|thumb[l|href]")?.len() == 1
+}
+
+test "a DOCTYPE says how to read some attributes" {
+    let list = "<!DOCTYPE a [<!ATTLIST a k NMTOKENS 'v' j CDATA #IMPLIED xmlns CDATA 'u' xmlns:p CDATA #FIXED 'w'><!ATTLIST a k CDATA #IMPLIED xmlns CDATA 'z'>]>"
+    let s = bsoup.Soup.parse_xml("$list<a k=' x  y ' j=' x  y '><p:b/><a xmlns='own'/></a>")?
+    assert without_declaration(s) == "<!DOCTYPE a>\n<a j=\" x  y \" k=\"x y\" xmlns=\"u\" xmlns:p=\"w\"><p:b/><a xmlns=\"own\" xmlns:p=\"w\"/></a>"
+    assert [s.namespace(n).to_owned() for n in s.descendants(s.root())] == ["", "u", "w", "own"]
+}
+
+priv fn repaired(markup: str) -> str fails { bsoup.ParseError } {
+    without_declaration(bsoup.Soup.parse_with(markup, bsoup.ParseOptions { format: .RepairedXml })?)
+}
+
+test "XML can be repaired" {
+    let cases: Vec<(str, str)> = [
+        // As lxml does it.
+        ("<r><p>x<b>y</p>z</r>", "<r><p>x<b>y</b>z</p></r>"), ("<r><a>x", "<r><a>x</a></r>"), ("<r>a &nbsp; b & c</r>", "<r>a  b  c</r>"),
+        ("<r a='1' a='2' b>x</r>", "<r a=\"2\">x</r>"), ("<r a='1 < 2'/>", "<r a=\"1 &lt; 2\"/>"), ("<r><a b=1>x</a>y</r>", "<r><a>1&gt;x</a></r>"),
+        ("<r>x\x01y</r>", "<r>xy</r>"), ("<r>&#0;&#x110000;</r>", "<r>\u{fffd}</r>"), ("<r a='&#0;' b='\x01'/>", "<r/>"), ("<r><!-- a -- b --></r>", "<r><!-- a -- b --></r>"),
+        ("<r><!-- x</r>", "<r/>"), ("<r>a < b</r>", "<r>a </r>"), ("<r/><r/>", "<r/>"), ("x<r/>", ""), ("<?xml version='1.0'><r/>", "<r/>"), ("<!DOCTYPE r PUBLIC 'x'><r/>", "<!DOCTYPE r PUBLIC \"x\">\n<r/>"),
+        // Where lxml would lose something.
+        ("<r><a>x &amp; y</b> &lt;</r>", "<r><a>x &amp; y</a> &lt;</r>"), ("<r>a]]>b</r>", "<r>a]]&gt;b</r>"), ("<r><!-- a ---></r>", "<r><!-- a ---></r>"),
+        ("<!DOCTYPE r [<!ENTITY e 'x'> junk <!ATTLIST r k>]><r>&e;</r>", "<!DOCTYPE r>\n<r/>"),
+    ]
+    for (markup, want) in cases { assert "$markup ${repaired(markup)?}" == "$markup $want" }
+    // What needs none is the same with and without it.
+    assert repaired(FEED)? == xml_text(FEED)?
+}
+
+test "nodes with namespaces of their own can be copied one by one" {
+    let n = 100000u64
+    let items = ""
+    for i in 0..n { items.push("<i xmlns:p='u$i'><p:t/></i>") }
+    let s = bsoup.Soup.parse_xml("<r>$items</r>")?
+    let out = bsoup.Soup.parse_xml("")?
+    for item in s.find_all_tags(s.root(), "i") {
+        let copy = out.adopt(s, item)
+        out.append(out.root(), copy)?
+    }
+    let copies = out.find_all_tags(out.root(), "t")
+    assert copies.len() == n && out.namespace(copies[n - 1]) == "u${n - 1}" && out.prefix(copies[0]) == "p"
+}
+
+test "blocks and tables of XHTML" {
+    let body = "<p>One <b>t</b>wo</p><script>x()</script><table><tr><td rowspan='2'>a</td><td>b</td></tr><tr><td>c<style>y</style></td></tr></table>"
+    let page = bsoup.Soup.parse_xml("<html xmlns='http://www.w3.org/1999/xhtml'>$body</html>")?
+    assert page.block_text(page.root()) == "One two\na\tb\nc"
+    let .Some(table) = page.find_tag(page.root(), "table") else { assert false; return }
+    assert page.table_rows(table) == [["a", "b"], ["a", "c"]]
+    // The same names mean nothing in other XML.
+    let other = bsoup.Soup.parse_xml("<shop><table><td>oak</td></table><script>text</script></shop>")?
+    assert other.block_text(other.root()) == "oaktext"
+    let .Some(oak) = other.find_tag(other.root(), "table") else { assert false; return }
+    assert other.table_rows(oak).is_empty()
+}
+
+test "names that come up again are read the same way" {
+    let rows = "<n:a n:k=\"1\" k2='2' b:j=\"3\" d=\"x > y\" e=\"&lt;\"/><b:q><c/></b:q>".repeat(3)
+    let plain = "<a b:j=\"3\" d=\"x &gt; y\" e=\"&lt;\" k=\"1\" k2=\"2\"/><b:q><c/></b:q>".repeat(3)
+    let prefixed = "<n:a b:j=\"3\" d=\"x &gt; y\" e=\"&lt;\" k2=\"2\" n:k=\"1\"/><b:q><c/></b:q>".repeat(3)
+    assert xml_text("<r xmlns:b='u'>$rows<x xmlns:n='v'>$rows</x>$rows${" ".repeat(99)}</r>")? == "<r xmlns:b=\"u\">$plain<x xmlns:n=\"v\">$prefixed</x>$plain </r>"
+    // Inside `<x>` the prefix stands for something, and after it no longer.
+    let s = bsoup.Soup.parse_xml("<r xmlns:b='u'>$rows<x xmlns:n='v'>$rows</x>$rows${" ".repeat(99)}</r>")?
+    assert [s.namespace(n).to_owned() for n in s.find_all_tags(s.root(), "a")] == ["", "", "", "v", "v", "v", "", "", ""]
+    assert [s.has_attr(n, "n:k") for n in s.find_all_tags(s.root(), "a")] == [false, false, false, true, true, true, false, false, false]
+    // What isn't well-formed still fails there.
+    for wrong in ["<c k='1' k='2'/>", "<c k='<'/>", "<c k='&x;'/>", "<c k='1'k2='2'/>", "<c/ >", "<c k2='1' k2/>", "</c>"] {
+        assert stops_at("<r><c k='0' k2='0'/>$wrong${" ".repeat(99)}</r>") != NOWHERE
+    }
+    // A tag that turns out to be unusual is read again from its start.
+    let bad = "<r><c k=\"\" n=\"\"/><c k=\"\u{1}\" n=\"&amp;\" new=\"\"/>${" ".repeat(99)}</r>"
+    assert stops_at(bad) != NOWHERE
+    assert whole(bsoup.Soup.parse_with(bad, bsoup.ParseOptions { format: .RepairedXml })?).contains("<c k=\"\u{fffd}\" n=\"&amp;\" new=\"\"/>")
+}
+
+test "the first tag by name, with a prefix or without" {
+    let s = bsoup.Soup.parse_xml("<r xmlns:p='u' xmlns:q='v'><q:a>1</q:a><p:a>2</p:a><a>3</a></r>")?
+    for (name, text) in [("a", "1"), ("p:a", "2"), ("q:a", "1"), ("x:a", ""), (":a", ""), ("a:", ""), ("", ""), ("p:q:a", ""), ("p:b", "")] {
+        assert (if s.find_tag(s.root(), name) is .Some(n) { s.text(n) } else { "" }) == text
+    }
+}

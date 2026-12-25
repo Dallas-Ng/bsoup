@@ -1,4 +1,4 @@
 Workspace {
-    members: ["pkg/bsoup", "examples", "site/live", "tools/bench", "tools/conformance", "tools/site"]
+    members: ["pkg/bsoup", "examples", "tests", "site/live", "tools/bench", "tools/conformance", "tools/site"]
     toolchain: "0.0.21"
 }

@@ -376,7 +376,7 @@ priv fn shrink_blank(mut s: Soup, held: Span) -> Span {
 }
 
 /// Adds a comment, declaration or other string that stands alone.
-priv fn Builder.special(mut b: Builder, page: str, kind: Kind, from: u64, to: u64) {
+priv fn add_special(mut b: Builder, page: str, kind: Kind, from: u64, to: u64) {
     b.flush(page)
     b.push_markup(page, from, to)
     b.add_pending(kind)
@@ -478,9 +478,6 @@ priv fn add_alone(mut b: Builder, page: str, kind: Kind, text: str) {
     b.push_text(page, text)
     b.add_pending(kind)
 }
-
-/// The same for the markup from `from` to `to`.
-priv fn add_special(mut b: Builder, page: str, kind: Kind, from: u64, to: u64) { b.special(page, kind, from, to) }
 
 /// Adds a tag of XML, with the attributes that `soup.attrs` has from `from` on, and returns its place in
 /// `Soup.cells`, or `NIL` if it isn't kept. If it `stays` open, what follows goes inside it.
@@ -710,7 +707,7 @@ priv fn Parser.scan(mut p: Parser, src: str, from: u64, last: bool) -> u64 fails
                 k = p.declaration(src, i)?
             } else if next == '?' {
                 if p.find_gt(src, i + 2) is .Some(end) {
-                    p.build.special(src, .ProcessingInstruction, i + 2, end)
+                    add_special(mut p.build, src, .ProcessingInstruction, i + 2, end)
                     k = .Some(end + 1)
                 }
             } else if i + 1 < n {
@@ -816,13 +813,7 @@ priv fn find_raw_close(src: str, from: u64, name: str) -> u64 {
 }
 
 /// Whether the ASCII, lower-case `want` is at `at` in `s`, in any case.
-priv fn fold_at(s: str, at: u64, want: str) -> bool {
-    if at + want.len() > s.len() { return false }
-    for i in 0..want.len() {
-        if std.text.ascii_lower(s.byte(at + i)) != want.byte(i) { return false }
-    }
-    true
-}
+priv fn fold_at(s: str, at: u64, want: str) -> bool { word_at(s, at, s.len(), want) }
 
 /// The end of the digits of the numeric reference at `amp`, or `NOWHERE` when something other than a
 /// plain terminator follows them.
@@ -875,7 +866,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
         while std.text.find_sub_in(src, from, src.len(), "--") is .Some(dash) {
             let gt = skip_space(src, dash + 2)
             if peek(src, gt) == '>' {
-                p.build.special(src, .Comment, i + 4, dash)
+                add_special(mut p.build, src, .Comment, i + 4, dash)
                 return .Some(gt + 1)
             }
             from = dash + 1
@@ -889,7 +880,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
         // Python drops one character after the keyword, whatever it is.
         let from = i + 9
         if from < gt { from += scalar_len(src.byte(from)) }
-        p.build.special(src, .Doctype, from, gt)
+        add_special(mut p.build, src, .Doctype, from, gt)
         return .Some(gt + 1)
     }
     p.bogus_comment(src, i)
@@ -898,7 +889,7 @@ priv fn Parser.declaration(mut p: Parser, src: str, i: u64) -> Option<u64> fails
 /// `<!x>` and `</?>` are comments that lost their dashes.
 priv fn Parser.bogus_comment(mut p: Parser, src: str, i: u64) -> Option<u64> {
     let .Some(gt) = p.find_gt(src, i + 2) else { return .None }
-    p.build.special(src, .Comment, i + 2, gt)
+    add_special(mut p.build, src, .Comment, i + 2, gt)
     .Some(gt + 1)
 }
 
@@ -921,9 +912,9 @@ priv fn Parser.marked_section(mut p: Parser, src: str, i: u64) -> Option<u64> fa
         if double { gt = if peek(src, gt) == ']' { skip_space(src, gt + 1) } else { NOWHERE } }
         if gt != NOWHERE && peek(src, gt) == '>' {
             if fold_at(src, from, "cdata[") {
-                p.build.special(src, .CData, from + 6, first)
+                add_special(mut p.build, src, .CData, from + 6, first)
             } else {
-                p.build.special(src, .Declaration, from, first)
+                add_special(mut p.build, src, .Declaration, from, first)
             }
             return .Some(gt + 1)
         }

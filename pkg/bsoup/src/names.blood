@@ -72,14 +72,20 @@ priv fn new_names() -> NameTable {
 @inline
 @overflow(wrap)
 priv fn known_name(t: NameTable, name: str) -> u32 {
+    let id = recent_name(t, name)
+    if id != NIL { id } else { find_name(t, name) }
+}
+
+/// The number for `name` if it is in `NameTable.recent`, or `NIL`.
+@inline
+priv fn recent_name(t: NameTable, name: str) -> u32 {
     let slot = quick_hash(name)
     let guess = t.recent[slot].to_u64()
     if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
-    let near = near_name(t, name, slot)
-    if near != NIL { near } else { find_name(t, name) }
+    near_name(t, name, slot)
 }
 
-/// The number for `name` if it is next to `slot` in `NameTable.recent`, or `NIL`.
+/// `recent_name`, for a name that is next to `slot`.
 @inline(never)
 priv fn near_name(t: NameTable, name: str, slot: u64) -> u32 {
     for i in 1..4u64 {
@@ -111,11 +117,8 @@ priv fn find_name(t: NameTable, name: str) -> u32 {
 /// `known_name`, for a name that is about to be used again.
 @inline
 priv fn recall_name(mut t: NameTable, name: str) -> u32 {
-    let slot = quick_hash(name)
-    let guess = t.recent[slot].to_u64()
-    if guess < t.texts.len() && t.texts[guess] == name { return guess.to_u32() }
-    let near = near_name(t, name, slot)
-    if near != NIL { return near }
+    let recent = recent_name(t, name)
+    if recent != NIL { return recent }
     let id = find_name(t, name)
     if id != NIL { place_name(mut t, name, id) }
     id

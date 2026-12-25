@@ -1,12 +1,77 @@
 namespace bsoup
 
-/// The index among `ENTITY_NAMES` of `name`, which has no `&` or `;`.
+/// The character references of HTML5.
+priv struct EntityTable {
+    // Every name in byte order, run together, and where each starts. After those comes the end of the last.
+    names: str
+    names_at: [u16; 2126]
+    // The text that each stands for.
+    values: str
+    values_at: [u16; 2126]
+    // Whether each is also valid without its semicolon.
+    bare: [bool; 2125]
+    // What to escape, in order, as `first scalar << 32 | second scalar or 0`, and which name to write for it.
+    keys: [u64; 1481]
+    written: [u16; 1481]
+}
+
+priv const ENTITY: EntityTable = read_entities()
+
+/// Unpacks `ENTITY_TEXT`. Each entry in it has:
+///
+/// - How many letters its name has in common with the one before: a digit, or a capital from 10 on.
+/// - The rest of its name.
+/// - A mark: `;`, `:` when printing uses this name, `,` when it is valid without a semicolon, or `.` for both.
+/// - Its text, which has no digits or capitals.
+priv fn read_entities() -> EntityTable {
+    let d: [u8] = ENTITY_TEXT
+    let names = ""
+    let names_at: [u16; 2126] = [0; 2126]
+    let values = ""
+    let values_at: [u16; 2126] = [0; 2126]
+    let bare: [bool; 2125] = [false; 2125]
+    let found: Vec<(u64, u16)> = []
+    let before: u64 = 0
+    let i: u64 = 0
+    for k in 0..bare.len() {
+        let same = (if d[i] <= '9' { d[i] - '0' } else { d[i] - 'A' + 10 }).to_u64()
+        let at = names.len()
+        names.push(names[before..before + same].clone())
+        before = at
+        let rest = i + 1
+        i = rest
+        while std.text.is_ascii_alnum(d[i]) { i += 1 }
+        names.push(ENTITY_TEXT[rest..i])
+        let mark = d[i]
+        let from = i + 1
+        i = from
+        while i < d.len() && !std.text.is_ascii_digit(d[i]) && !(d[i] >= 'A' && d[i] <= 'Z') { i += 1 }
+        values.push(ENTITY_TEXT[from..i])
+        names_at[k + 1] = names.len().to_u16()
+        values_at[k + 1] = values.len().to_u16()
+        bare[k] = mark == ',' || mark == '.'
+        if mark == ':' || mark == '.' {
+            let second = from + scalar_len(d[from])
+            found.push(((char_at(d, from).to_u64() << 32) | (if second < i { char_at(d, second).to_u64() } else { 0 }), k.to_u16()))
+        }
+    }
+    found.sort_by { a, b => a.0.cmp(b.0) }
+    let keys: [u64; 1481] = [0; 1481]
+    let written: [u16; 1481] = [0; 1481]
+    for k in 0..keys.len() {
+        keys[k] = found[k].0
+        written[k] = found[k].1
+    }
+    EntityTable { names, names_at, values, values_at, bare, keys, written }
+}
+
+/// The place in `ENTITY` of `name`, which has no `&` or `;`.
 priv fn entity_index(name: str) -> Option<u64> {
     let lo: u64 = 0
-    let hi: u64 = ENTITY_BARE.len()
+    let hi: u64 = ENTITY.bare.len()
     while lo < hi {
         let mid = lo + (hi - lo) / 2
-        match std.text.cmp(ENTITY_NAMES[ENTITY_NAMES_AT[mid].to_u64()..ENTITY_NAMES_AT[mid + 1].to_u64()], name) {
+        match std.text.cmp(ENTITY.names[ENTITY.names_at[mid].to_u64()..ENTITY.names_at[mid + 1].to_u64()], name) {
             .Equal => return .Some(mid)
             .Less => { lo = mid + 1 }
             .Greater => { hi = mid }
@@ -40,7 +105,7 @@ priv fn common_entity(name: str) -> str {
 
 /// Adds the text that entity `k` stands for.
 priv fn push_entity(mut out: str, k: u64) {
-    out.push(ENTITY_VALUES[ENTITY_VALUES_AT[k].to_u64()..ENTITY_VALUES_AT[k + 1].to_u64()])
+    out.push(ENTITY.values[ENTITY.values_at[k].to_u64()..ENTITY.values_at[k + 1].to_u64()])
 }
 
 /// Replaces every character reference in `s`, the way HTML5 reads an attribute value and Python's
@@ -105,7 +170,7 @@ priv fn unescape_one(s: str, amp: u64, mut out: str) -> u64 {
     while end >= i + 2 {
         if s.is_char_boundary(end) {
             if entity_index(s[i..end]) is .Some(k) {
-                if ENTITY_BARE[k] {
+                if ENTITY.bare[k] {
                     push_entity(mut out, k)
                     return end
                 }
@@ -158,7 +223,7 @@ priv fn push_html5_scalar(mut out: str, n: u64) {
 /// The Windows-1252 reading of 0x80..=0x9f. The five bytes it leaves undefined stay as they are.
 priv fn windows_1252_scalar(n: u64) -> u32 {
     let c = CHARSET_HIGH[WINDOWS_1252.to_u64() * 128 + n - 128]
-    if c == 0xffff { n.to_u32() } else { c.to_u32() }
+    if c == 0 { n.to_u32() } else { c.to_u32() }
 }
 
 /// Which characters printing turns into entities.
@@ -196,37 +261,33 @@ priv fn escape_into(mut out: Sink, pool: str, from: u64, to: u64, e: Entities) {
     }
 }
 
-/// The name written for `key`, a packed `ESCAPE_KEYS` entry.
+/// The place of `key` in `ENTITY.keys`.
 priv fn escape_name(key: u64) -> Option<u64> {
     let block = key >> 36
+    let at: u64 = 0
     if block >= ESCAPE_BLOCKS {
-        let lo: u64 = 0
-        let hi: u64 = ESCAPE_KEYS.len()
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2
-            if ESCAPE_KEYS[mid] < key { lo = mid + 1 } else { hi = mid }
-        }
-        return if lo < ESCAPE_KEYS.len() && ESCAPE_KEYS[lo] == key { .Some(lo) } else { .None }
+        at = std.slice.partition_point(ENTITY.keys) { x => x < key }
+    } else {
+        at = ESCAPE_BLOCK_AT[block].to_u64()
+        // Where it is if everything before it in the block has a name of its own, as in Greek and Cyrillic.
+        let guess = at + ((key >> 32) & 15)
+        if guess < ENTITY.keys.len() && ENTITY.keys[guess] == key { return .Some(guess) }
+        while at < ENTITY.keys.len() && ENTITY.keys[at] < key { at += 1 }
     }
-    let at = ESCAPE_BLOCK_AT[block].to_u64()
-    // Where it is if everything before it in the block has a name of its own, as in Greek and Cyrillic.
-    let guess = at + ((key >> 32) & 15)
-    if guess < ESCAPE_KEYS.len() && ESCAPE_KEYS[guess] == key { return .Some(guess) }
-    while at < ESCAPE_KEYS.len() && ESCAPE_KEYS[at] < key { at += 1 }
-    if at < ESCAPE_KEYS.len() && ESCAPE_KEYS[at] == key { .Some(at) } else { .None }
+    if at < ENTITY.keys.len() && ENTITY.keys[at] == key { .Some(at) } else { .None }
 }
 
 /// How many blocks of 16 characters `ESCAPE_BLOCK_AT` covers: all up to the long gap in `never_named`.
 priv const ESCAPE_BLOCKS: u64 = 0x2b0
 
-/// The first of `ESCAPE_KEYS` in or after each block.
+/// The first of `ENTITY.keys` in or after each block.
 priv const ESCAPE_BLOCK_AT: [u16; 688] = escape_blocks()
 
 priv fn escape_blocks() -> [u16; 688] {
     let out: [u16; 688] = [0; 688]
     let k: u64 = 0
     for block in 0..ESCAPE_BLOCKS {
-        while k < ESCAPE_KEYS.len() && ESCAPE_KEYS[k] >> 36 < block { k += 1 }
+        while k < ENTITY.keys.len() && ENTITY.keys[k] >> 36 < block { k += 1 }
         out[block] = k.to_u16()
     }
     out
@@ -298,11 +359,12 @@ priv fn put_named_one(mut out: Sink, pool: str, at: u64, to: u64, every_amp: boo
     end
 }
 
-/// Adds the entity whose name is at `k` in `ESCAPE_NAMES`.
+/// Adds the entity written for the one at `k` in `ENTITY.keys`.
 @inline
 priv fn put_name(mut out: Sink, k: u64) {
+    let name = ENTITY.written[k].to_u64()
     put_byte(mut out, '&')
-    put(mut out, ESCAPE_NAMES, ESCAPE_NAMES_AT[k].to_u64(), ESCAPE_NAMES_AT[k + 1].to_u64())
+    put(mut out, ENTITY.names, ENTITY.names_at[name].to_u64(), ENTITY.names_at[name + 1].to_u64())
     put_byte(mut out, ';')
 }
 

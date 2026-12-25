@@ -146,11 +146,7 @@ priv fn finish_list(mut c: ListContext, at: u64, mut ids: u64) -> Vec<Compound> 
     let sel = take_compound(mut c, mut ids)
     if c.started {
         if c.usage is .Has {
-            sel.relation = c.relation
-            measure(mut sel, at)?
-            let last = c.items.len() - 1
-            c.items[last].related.push(move sel)
-            measure(mut c.items[last], at)?
+            relate(mut c, move sel, at)?
         } else {
             sel.related = std.mem.take(mut c.before)
             measure(mut sel, at)?
@@ -172,6 +168,15 @@ priv fn finish_list(mut c: ListContext, at: u64, mut ids: u64) -> Vec<Compound> 
         }
     }
     std.mem.take(mut c.items)
+}
+
+/// Ends an alternative of `:has()`, which is what the last of `c.items` relates to.
+priv fn relate(mut c: ListContext, move sel: Compound, at: u64) fails { SelectorError } {
+    sel.relation = c.relation
+    measure(mut sel, at)?
+    let last = c.items.len() - 1
+    c.items[last].related.push(move sel)
+    measure(mut c.items[last], at)?
 }
 
 /// Takes the compound being read, numbered along with its attribute tests, and starts a new one.
@@ -210,11 +215,7 @@ priv fn add_combinator(mut c: ListContext, at: u64, mark: u8, mut ids: u64, mut 
         if mark == ',' {
             if !c.started { bad(at, "expected a selector before ,")? }
             let sel = take_compound(mut c, mut ids)
-            sel.relation = c.relation
-            measure(mut sel, at)?
-            let last = c.items.len() - 1
-            c.items[last].related.push(move sel)
-            measure(mut c.items[last], at)?
+            relate(mut c, move sel, at)?
             c.items.push(Compound {})
             c.relation = .HasDescendant
             c.started = false

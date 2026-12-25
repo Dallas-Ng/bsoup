@@ -5,9 +5,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>bsoup: Beautiful Soup for Blood</title>
-<meta name="description" content="Parse any HTML in Blood, find what you need with CSS selectors, edit it and print it again. A port of Python's Beautiful Soup 4.">
+<meta name="description" content="Parse any HTML or XML in Blood, find what you need with CSS selectors, edit it and print it again. A port of Python's Beautiful Soup 4.">
 <meta property="og:title" content="bsoup: Beautiful Soup for Blood">
-<meta property="og:description" content="Parse any HTML in Blood, find what you need with CSS selectors, edit it and print it again.">
+<meta property="og:description" content="Parse any HTML or XML in Blood, find what you need with CSS selectors, edit it and print it again.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bsoup.dallasng.me/">
 <meta property="og:image" content="https://bsoup.dallasng.me/card.png">
@@ -391,15 +391,15 @@ blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup</code></pre></div>
   <div class="wrap row">
     <div class="about stay">
       <h2>From a web page to the data in it</h2>
-      <p>Collect prices, links or tables from sites with no API, or clean up HTML you already have. bsoup does every step after the download.</p>
+      <p>Collect prices, links or tables from sites with no API, or clean up HTML you already have. It reads XML too, such as RSS and Atom feeds. bsoup does every step after the download.</p>
       <p class="go"><a href="docs/guide/">Read the guide</a></p>
     </div>
     <table class="job">
       <tbody>
-        <tr><th scope="row">Read</th><td>A page as text, or as the bytes you downloaded, whatever state it is in</td><td><code>parse</code> <code>from_bytes</code></td></tr>
+        <tr><th scope="row">Read</th><td>A page as text or as the bytes you downloaded, whatever state it is in, or an XML feed</td><td><code>parse</code> <code>parse_xml</code></td></tr>
         <tr><th scope="row">Find</th><td>By CSS selector, or by name, class, attribute, text or regular expression</td><td><code>query</code> <code>find_all</code></td></tr>
         <tr><th scope="row">Change</th><td>Add, move, rewrite or remove tags, text and attributes</td><td><code>append</code> <code>decompose</code></td></tr>
-        <tr><th scope="row">Print</th><td>Clean HTML, indented HTML, or the words line by line</td><td><code>to_html</code> <code>block_text</code></td></tr>
+        <tr><th scope="row">Print</th><td>Clean HTML or XML, indented or not, or the words line by line</td><td><code>to_html</code> <code>block_text</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -513,6 +513,7 @@ blood pkg add github:dallas-ng/bsoup@v0.2.0 --path pkg/bsoup</code></pre></div>
         <button type="button" role="tab" id="t-list" aria-controls="p-list" aria-selected="false" tabindex="-1"><span>Lists</span></button>
         <button type="button" role="tab" id="t-filter" aria-controls="p-filter" aria-selected="false" tabindex="-1"><span>Filters</span></button>
         <button type="button" role="tab" id="t-bytes" aria-controls="p-bytes" aria-selected="false" tabindex="-1"><span>Old encodings</span></button>
+        <button type="button" role="tab" id="t-feed" aria-controls="p-feed" aria-selected="false" tabindex="-1"><span>XML</span></button>
       </div>
       <div class="both" role="tabpanel" id="p-python" aria-labelledby="t-python">
         <h3><a href="https://www.crummy.com/software/BeautifulSoup/">Beautiful Soup</a>, in Python</h3>
@@ -570,6 +571,18 @@ assert found.len() == 2
 )?
 
 assert s.text(s.root()) == "Суп"
+</code></pre>
+      </div>
+      <div class="both" role="tabpanel" id="p-feed" aria-labelledby="t-feed" hidden>
+        <h3>Read a feed, with its namespaces</h3>
+<pre tabindex="0"><code class="blood">let s = bsoup.Soup.parse_xml("""
+&lt;rss xmlns:dc="http://purl.org/dc/elements/1.1/"&gt;
+&lt;item&gt;&lt;title&gt;Pea soup&lt;/title&gt;
+&lt;dc:creator&gt;Ann&lt;/dc:creator&gt;&lt;/item&gt;&lt;/rss&gt;
+""")?
+
+assert s.query_text("item &gt; title")? == ["Pea soup"]
+assert s.query_text("dc|creator")? == ["Ann"]
 </code></pre>
       </div>
     </div>

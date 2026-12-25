@@ -227,7 +227,8 @@ addEventListener('DOMContentLoaded', () => {
   }
 
   // Dialogs: the menu on a narrow screen, what is on this page, and search. On a wide screen, what is on
-  // this page drops down from its button and leaves the rest of the page in use.
+  // this page drops down from its button and leaves the rest of the page in use. On a wider one still, the
+  // styles keep it in view as a sidebar.
   const menu = $('#Menu')
   const contents = $('#Contents')
   const search = $('#Search')
@@ -274,6 +275,11 @@ addEventListener('DOMContentLoaded', () => {
       if (id === current.id) a.setAttribute('aria-current', 'true')
       else a.removeAttribute('aria-current')
     }
+    // A long list follows the reading. Only the list scrolls: scrollIntoView could stop the page's own scrolling.
+    const box = contents.getBoundingClientRect()
+    const row = links.get(current.id).getBoundingClientRect()
+    if (row.top < box.top + 40) contents.scrollTop += row.top - box.top - 40
+    else if (row.bottom > box.bottom - 40) contents.scrollTop += row.bottom - box.bottom + 40
   }
   if (headings.length) {
     const seen = new IntersectionObserver(entries => {
